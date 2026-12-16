@@ -429,7 +429,7 @@
       if (it && !it.getAttribute('data-sb-synced')) {
         it.setAttribute('data-sb-synced', '1');
         it.innerHTML = '<tr class="table__empty-row"><td colspan="' + icols + '">' +
-          '<div class="table__empty">' +
+          '<div class="table__empty">' + ico('folder', 'sd-empty-ico') +
             '<b>لا فواتير بعد</b>' +
             '<span>الدفع غير موصول بعد، والحساب على الباقة المجانية. أول فاتورة هتظهر هنا بعد أول اشتراك.</span>' +
           '</div></td></tr>';
@@ -619,11 +619,29 @@
       '</div></div>';
   }
 
+  function ico(name, cls) {
+    var P = {
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+      image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+      coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+      dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+      settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+      arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+      shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+      mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+      sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+      folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
+    };
+    return '<svg class="' + (cls || 'sd-ico') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || '') + '</svg>';
+  }
+
   var ICONS = {
-    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.3 3.1-5.4 7-5.4s7 2.1 7 5.4"/></svg>',
-    cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="7" width="18" height="13" rx="2.5"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.2-2.2h4.6L15.5 7"/></svg>',
-    img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 16l4.5-4.5 4 4 3-3L21 17"/><circle cx="8.5" cy="9" r="1.4"/></svg>',
-    coin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.5 10h3.8a1.8 1.8 0 010 3.6H9.5"/></svg>'
+    users: ico('users'),
+    cam: ico('camera'),
+    img: ico('image'),
+    coin: ico('coins')
   };
 
   function renderLogin(host, msg) {
@@ -953,7 +971,11 @@
       if (!q) return true;
       return ((u.email || '') + ' ' + (u.full_name || '')).toLowerCase().indexOf(q) > -1;
     });
-    if (!rows.length) { host.innerHTML = '<p style="color:#6B6357">لا مستخدمين مطابقين.</p>'; return; }
+    if (!rows.length) {
+      host.innerHTML = '<div class="table__empty">' + ico('users', 'sd-empty-ico') +
+        '<b>لا مستخدمين مطابقين</b><span>جرّب بريداً أو اسماً آخر.</span></div>';
+      return;
+    }
     host.innerHTML =
       '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px">' +
       '<thead><tr style="text-align:start;color:#6B6357;font-size:.78rem">' +
@@ -1165,18 +1187,18 @@
       'font-family:IBM Plex Sans Arabic,system-ui,sans-serif';
     side.innerHTML =
       '<div style="font-weight:800;font-size:.95rem;margin-bottom:14px;padding-inline-start:8px">لوحة المالك</div>' +
-      '<button data-nav="top" class="adm-side__i">لوحة التحكم</button>' +
-      '<button data-nav="accounts" class="adm-side__i">الحسابات</button>' +
-      '<button data-nav="sessions" class="adm-side__i">الجلسات</button>' +
-      '<button data-nav="settings" class="adm-side__i">الإعدادات</button>' +
+      '<button data-nav="top" class="adm-side__i">' + ico('dashboard') + 'لوحة التحكم</button>' +
+      '<button data-nav="accounts" class="adm-side__i">' + ico('users') + 'الحسابات</button>' +
+      '<button data-nav="sessions" class="adm-side__i">' + ico('camera') + 'الجلسات</button>' +
+      '<button data-nav="settings" class="adm-side__i">' + ico('settings') + 'الإعدادات</button>' +
       '<div style="flex:1"></div>' +
-      '<a href="/app" class="adm-side__i">← التطبيق</a>' +
-      '<a href="/" class="adm-side__i">← العودة للموقع</a>';
+      '<a href="/app" class="adm-side__i">' + ico('arrowLeft') + 'التطبيق</a>' +
+      '<a href="/" class="adm-side__i">' + ico('arrowLeft') + 'العودة للموقع</a>';
     document.body.appendChild(side);
     document.body.style.paddingInlineStart = '210px';
 
     var st = document.createElement('style');
-    st.textContent = '#adm-side .adm-side__i{display:block;width:100%;text-align:start;padding:9px 10px;border:0;' +
+    st.textContent = '#adm-side .adm-side__i{display:flex;align-items:center;gap:9px;width:100%;text-align:start;padding:9px 10px;border:0;' +
       'background:none;border-radius:8px;font:inherit;font-size:.88rem;color:#35312A;cursor:pointer;text-decoration:none}' +
       '#adm-side .adm-side__i:hover{background:#F7F4EF}' +
       '@media(max-width:760px){#adm-side{position:static;width:auto;flex-direction:row;flex-wrap:wrap;gap:6px;' +
