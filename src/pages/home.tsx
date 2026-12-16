@@ -32,7 +32,7 @@ function Uploader() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
           <span className="tag">مجاني للتجربة</span>
-          <Link to="/gallery" style={{ fontSize: '.82rem', textDecoration: 'underline', textUnderlineOffset: 3 }}>شاهد أمثلة جاهزة</Link>
+          <Link to="/gallery" style={{ fontSize: '.82rem', textDecoration: 'underline', textUnderlineOffset: 3, whiteSpace: 'nowrap' }}>شاهد أمثلة جاهزة</Link>
         </div>
       </div>
 
