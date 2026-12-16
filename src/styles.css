@@ -75,6 +75,23 @@ ul { margin: 0; padding: 0; list-style: none; }
   outline-offset: 2px;
 }
 
+/* ---------- press and focus belong to the product ---------- */
+/* the browser's blue flash on tap is gone; a real press gets a soft brand wash instead */
+* { -webkit-tap-highlight-color: transparent; }
+
+.side a:active, .side button:active,
+.topbar a:active, .topbar button:active,
+.nav a:active, .nav button:active,
+.iconbtn:active, .linkbtn:active, .seg__btn:active,
+.gal__open:active, .gal__sel:active, .gal__item:active {
+  background-color: var(--clay-soft);
+  color: var(--clay-2);
+}
+
+.btn:active { background-color: var(--paper-2); }
+.btn--clay:active { background-color: var(--clay-2); color: var(--white); }
+.btn--ghost:active { background-color: var(--clay-soft); color: var(--clay-2); border-color: var(--clay-soft); }
+
 /* ---------- layout ---------- */
 .wrap { width: 100%; max-width: var(--wrap); margin-inline: auto; padding-inline: 20px; }
 .section { padding-block: clamp(56px, 8vw, 108px); }
