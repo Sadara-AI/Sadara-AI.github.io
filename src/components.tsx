@@ -11,6 +11,7 @@ const LUCIDE: Record<string, string> = {
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  menu: '<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -478,10 +479,24 @@ export function AppShell({ title, children }: { title: string; children: React.R
     { to: '/app/billing', label: 'الاشتراك والرصيد', icon: 'wallet' },
     { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
   ]
+  const [drawer, setDrawer] = useState(false)
+  const loc = useLocation()
+  useEffect(() => { setDrawer(false) }, [loc.pathname])
+  useEffect(() => {
+    if (!drawer) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false) }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [drawer])
   return (
-    <div className="shell">
-      <aside className="side">
-        <div className="side__brand"><Brand /></div>
+    <div className={`shell${drawer ? ' is-drawer' : ''}`}>
+      <aside className="side" id="app-side">
+        <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label="إغلاق القائمة"><Ico name="x" /></button></div>
         <div className="side__label">مساحة العمل</div>
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} className={({ isActive }) => (isActive ? 'is-active' : '')}>
@@ -501,8 +516,10 @@ export function AppShell({ title, children }: { title: string; children: React.R
           <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? `الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً` : 'جارٍ تحميل الرصيد…'}</div>
         </Link>
       </aside>
+      <button type="button" className="scrim" tabIndex={-1} aria-label="إغلاق القائمة" onClick={() => setDrawer(false)} />
       <div style={{ minWidth: 0 }}>
         <div className="appbar">
+          <button type="button" className="appbar__burger" onClick={() => setDrawer(true)} aria-label="فتح القائمة" aria-expanded={drawer} aria-controls="app-side"><Ico name="menu" /></button>
           <h1>{title}</h1>
           <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
             <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" /><b className="mono">840</b><span aria-hidden="true">رصيد</span></Link>
