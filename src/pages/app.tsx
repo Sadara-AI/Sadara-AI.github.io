@@ -163,15 +163,27 @@ export function Billing() {
       </div>
 
       <h2 style={{ fontSize: '1.1rem', margin: '26px 0 12px' }}>الفواتير</h2>
-      <table className="table">
-        <thead><tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الحالة</th></tr></thead>
-        <tbody>
-          {[['1 ديسمبر 2026', 'باقة Pro · شهري', '$20', 'مدفوعة'], ['1 نوفمبر 2026', 'باقة Pro · شهري', '$20', 'مدفوعة'], ['1 أكتوبر 2026', 'تجربة مجانية', '$0', 'منتهية']].map((r) => (
-            <tr key={r[0]}><td className="muted">{r[0]}</td><td>{r[1]}</td><td className="mono">{r[2]}</td><td><span className="tag tag--pine">{r[3]}</span></td></tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="tiny muted" style={{ marginTop: 12 }}>بيانات تجريبية للعرض فقط.</div>
+      <div className="table-wrap">
+        <table className="table table--inv">
+          <colgroup>
+            <col style={{ width: '22%' }} />
+            <col />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '18%' }} />
+          </colgroup>
+          <thead><tr><th>التاريخ</th><th>البيان</th><th className="num">المبلغ</th><th className="center">الحالة</th></tr></thead>
+          <tbody>
+            <tr className="table__empty-row">
+              <td colSpan={4}>
+                <div className="table__empty">
+                  <b>لا فواتير بعد</b>
+                  <span>الدفع غير موصول بعد، والحساب على الباقة المجانية. أول فاتورة هتظهر هنا بعد أول اشتراك.</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </AppShell>
   )
 }
