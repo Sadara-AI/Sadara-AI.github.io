@@ -219,7 +219,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .hero__title em { font-style: normal; color: var(--clay); }
 .hero__sub { max-width: 54ch; margin: 18px auto 0; text-align: center; }
 .hero__cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
-.hero__note { text-align: center; margin-top: 14px; font-size: .82rem; color: var(--muted); }
+.hero__note { text-align: center; margin-top: clamp(26px, 3.2vw, 34px); font-size: .82rem; color: var(--muted); }
 .hero__art { margin-top: clamp(30px, 4vw, 48px); }
 
 .uploader {
