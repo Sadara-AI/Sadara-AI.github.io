@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { SiteFooter, SiteHeader } from './components'
+import { faqs } from './data'
 import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './pages/marketing'
 import { Blog, BlogPost } from './pages/content'
 import { Login, Signup } from './pages/auth'
@@ -42,6 +43,35 @@ function setMeta(attr: 'name' | 'property', key: string, value: string) {
     document.head.appendChild(el)
   }
   el.setAttribute('content', value)
+}
+
+const FAQ_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.slice(0, 8).map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+}
+
+function SeoFaq() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const id = 'sd-faq-ld'
+    const existing = document.getElementById(id)
+    if (pathname !== '/faq') {
+      if (existing) existing.remove()
+      return
+    }
+    if (existing) return
+    const el = document.createElement('script')
+    el.id = id
+    el.type = 'application/ld+json'
+    el.textContent = JSON.stringify(FAQ_LD)
+    document.head.appendChild(el)
+  }, [pathname])
+  return null
 }
 
 function Seo() {
@@ -91,6 +121,7 @@ export default function App() {
     <BrowserRouter basename={base === '/' ? undefined : base.replace(/\/$/, '')}>
       <ScrollTop />
       <Seo />
+      <SeoFaq />
       <Routes>
         <Route path="/" element={m(<Home />)} />
         <Route path="/pricing" element={m(<Pricing />)} />
