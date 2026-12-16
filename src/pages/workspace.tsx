@@ -480,7 +480,8 @@ export function MyGallery() {
           </span>
         </div>
       )}
-      {noteView && <div className="notice" role="status" style={{ marginBottom: 14 }}>{noteView}</div>}
+      {/* while the viewer is open its own confirmation is the only one: never two, never a clipped leftover */}
+      {noteView && !cur && <div className="notice" role="status" style={{ marginBottom: 14 }}>{noteView}</div>}
 
       {loading ? (
         <div className="gal">{[0, 1, 2, 3].map((i) => <div key={i} className="gal__item"><span className="skel" style={{ position: 'absolute', inset: 0, borderRadius: 0 }} /></div>)}</div>
@@ -500,7 +501,7 @@ export function MyGallery() {
             const on = sel.includes(p.id)
             return (
               <div key={p.id} className={`gal__item${on ? ' is-on' : ''}`}>
-                <button type="button" className="gal__open" onClick={() => setOpen(i)} aria-label={`عرض ${p.title}`}>
+                <button type="button" className="gal__open" onClick={() => { setNote(''); setSaved(null); setOpen(i) }} aria-label={`عرض ${p.title}`}>
                   {p.url ? <img src={p.url} alt="" loading="lazy" /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
                 </button>
                 <button type="button" className="gal__sel" aria-pressed={on} aria-label={on ? 'إلغاء التحديد' : 'تحديد'} onClick={() => toggle(p.id)}>{on && <Ico name="check" />}</button>
