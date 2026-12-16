@@ -344,11 +344,11 @@
   .a-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1023px) {
-  .a-side { transform: translateX(100%); transition: transform .22s ease; box-shadow: var(--shadow-pop); max-width: 85vw; }
+  .a-side { transform: translateX(100%); transition: transform .22s ease; box-shadow: var(--shadow-pop); width: 264px; max-width: 85vw; }
   [dir='ltr'] .a-side { transform: translateX(-100%); }
   .a-shell.is-drawer .a-side { transform: none; }
   .a-side__close { display: grid; }
-  .a-scrim { display: block; position: fixed; inset: 0; z-index: 35; border: 0; background: rgba(41, 39, 36, .3); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .a-scrim { display: block; position: fixed; inset: 0; z-index: 35; border: 0; background: rgba(41, 39, 36, .34); opacity: 0; pointer-events: none; transition: opacity .2s; }
   .a-shell.is-drawer .a-scrim { opacity: 1; pointer-events: auto; }
   .a-body { padding-inline-start: 0; }
   .a-top { padding: 0 16px; }
