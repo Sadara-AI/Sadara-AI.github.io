@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { planInfo, readStore, useAccount } from './cloud'
+import { planInfo, readHdr, readStore, useAccount, writeHdr } from './cloud'
 
 const LUCIDE: Record<string, string> = {
   dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
@@ -361,7 +361,10 @@ function Notifications() {
 function UserMenu() {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [user, setUser] = useState<{ email: string; name: string }>({ email: '', name: '' })
+  const [user, setUser] = useState<{ email: string; name: string }>(() => {
+    const h = readHdr()
+    return { email: h.email || '', name: h.name || '' }
+  })
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const loc = useLocation()
@@ -383,9 +386,15 @@ function UserMenu() {
         c.auth.getSession().then((r) => {
           const u = r.data.session?.user
           if (!u || !alive) return
-          setUser((p) => ({ ...p, email: u.email || '' }))
+          const email = u.email || ''
+          setUser((p) => ({ ...p, email }))
+          writeHdr({ email })
           c.from('profiles').select('full_name').eq('id', u.id).maybeSingle().then((res) => {
-            if (alive && res.data?.full_name) setUser((p) => ({ ...p, name: res.data!.full_name! }))
+            if (alive && res.data?.full_name) {
+              const name = res.data.full_name as string
+              setUser((p) => ({ ...p, name }))
+              writeHdr({ name })
+            }
           })
         })
       })
@@ -431,14 +440,17 @@ function UserMenu() {
     window.location.replace('/')
   }
 
+  const known = !!(user.name || user.email)
   const label = user.name || 'حسابي'
   const sub = user.email || 'باقة Pro'
 
   return (
     <div className="um" ref={wrap} onKeyDown={onKey}>
       <button ref={btn} className="um__btn" aria-haspopup="menu" aria-expanded={open} aria-controls="um-list" onClick={() => setOpen(!open)}>
-        <span className="um__avatar">{initials(user.name || user.email)}</span>
-        <span className="um__txt"><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{sub}</small></span>
+        <span className="um__avatar">{known ? initials(user.name || user.email) : ''}</span>
+        <span className="um__txt">{known
+          ? <><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{sub}</small></>
+          : <><span className="skel skel--txt" aria-hidden="true" /><span className="skel skel--sub" aria-hidden="true" /></>}</span>
         <Ico name="chevronDown" className="um__chev" />
       </button>
       {open && (
@@ -464,6 +476,9 @@ function UserMenu() {
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { acct } = useAccount()
+  const [hdr] = useState(() => readHdr())
+  const cachedCredits = typeof hdr.credits === 'number' ? hdr.credits : null
+  useEffect(() => { if (acct) writeHdr({ credits: acct.credits }) }, [acct])
   const plan = planInfo(acct?.plan || 'free')
   const [store, setStore] = useState(readStore())
   useEffect(() => {
@@ -476,7 +491,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
     { to: '/app/studio', label: 'جلسة جديدة', icon: 'camera' },
     { to: '/app/products', label: 'المنتجات', icon: 'box' },
     { to: '/app/gallery', label: 'صوري', icon: 'image' },
-    { to: '/app/billing', label: 'الاشتراك والرصيد', icon: 'wallet' },
+    { to: '/app/billing', label: 'الاشتراك والرصيد', short: 'الرصيد', icon: 'wallet' },
     { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
   ]
   const [drawer, setDrawer] = useState(false)
@@ -497,10 +512,13 @@ export function AppShell({ title, children }: { title: string; children: React.R
     <div className={`shell${drawer ? ' is-drawer' : ''}`}>
       <aside className="side" id="app-side">
         <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label="إغلاق القائمة"><Ico name="x" /></button></div>
+        <div className="side__who">{(hdr.name || hdr.email)
+          ? <><b>{hdr.name || 'حسابي'}</b>{hdr.email ? <small dir="ltr">{hdr.email}</small> : null}</>
+          : <span className="skel skel--txt" aria-hidden="true" />}</div>
         <div className="side__label">مساحة العمل</div>
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} className={({ isActive }) => (isActive ? 'is-active' : '')}>
-            <Ico name={n.icon} /> {n.label}
+            <Ico name={n.icon} /> <span className="lbl-full">{n.label}</span><span className="lbl-short">{n.short || n.label}</span>
           </NavLink>
         ))}
         <div className="side__label">أخرى</div>
@@ -511,7 +529,9 @@ export function AppShell({ title, children }: { title: string; children: React.R
           {store ? <div><b>متجري · شوبيفاي</b><small dir="ltr">{store}</small></div> : <div><b>اربط متجرك</b><small>شوبيفاي · سلة قريباً</small></div>}
         </Link>
         <Link to="/app/billing" className="side__credits" style={{ marginTop: 8 }}>
-          <div className="row between small"><span>الرصيد المتبقي</span><b>{acct ? acct.credits : '—'}</b></div>
+          <div className="row between small"><span>الرصيد المتبقي</span>{acct
+            ? <b>{acct.credits}</b>
+            : cachedCredits !== null ? <b>{cachedCredits}</b> : <span className="skel skel--num" aria-hidden="true" />}</div>
           <div className="meter"><i style={{ width: `${acct && plan.allowance ? Math.min(100, Math.round((acct.credits / plan.allowance) * 100)) : 0}%` }} /></div>
           <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? `الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً` : 'جارٍ تحميل الرصيد…'}</div>
         </Link>
@@ -522,7 +542,11 @@ export function AppShell({ title, children }: { title: string; children: React.R
           <button type="button" className="appbar__burger" onClick={() => setDrawer(true)} aria-label="فتح القائمة" aria-expanded={drawer} aria-controls="app-side"><Ico name="menu" /></button>
           <h1>{title}</h1>
           <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
-            <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" /><b className="mono">{acct ? acct.credits : '—'}</b><span aria-hidden="true">رصيد</span></Link>
+            <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" />{acct
+              ? <b className="mono">{acct.credits}</b>
+              : cachedCredits !== null
+                ? <b className="mono">{cachedCredits}</b>
+                : <span className="skel skel--num" aria-hidden="true" />}<span aria-hidden="true">رصيد</span></Link>
             <Notifications />
             <UserMenu />
           </div>
