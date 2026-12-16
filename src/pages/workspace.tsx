@@ -518,6 +518,8 @@ export function MyGallery() {
             <div className="lb__img">
               {cur.url ? <img src={cur.full || cur.url} alt={cur.title} /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
             </div>
+            {/* the save confirmation has to show where the button was pressed, not behind the overlay */}
+            {note && <p className="lb__note" role="status">{note}</p>}
             <div className="lb__bar">
               <div><b>{cur.title}</b><small>{cur.demo ? cur.sub : fmtDate(cur.date)}</small></div>
               <div className="row gap-8">
