@@ -4,6 +4,7 @@
     function txt(el, v) { if (el && el.textContent !== v) { el.textContent = v; } }
     function cta(el) {
           if (!el) { return; }
+          if (el.closest && el.closest('.uploader')) { return; }
           if (el.tagName === 'A' && el.getAttribute('href') === '/signup') { txt(el, 'ابدأ مجاناً'); }
           if (el.tagName === 'A' && el.getAttribute('href') === '/login') { txt(el, 'تسجيل الدخول'); }
     }
