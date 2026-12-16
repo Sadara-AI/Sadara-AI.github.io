@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { planInfo, readHdr, readStore, useAccount, writeHdr } from './cloud'
+import { jobBadgeStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr } from './cloud'
 
 const LUCIDE: Record<string, string> = {
   dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
@@ -476,6 +476,30 @@ function UserMenu() {
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { acct } = useAccount()
+  const cl = useCloud()
+  const [badge, setBadge] = useState(jobBadgeStore.get())
+  const [toast, setToast] = useState('')
+  useEffect(() => jobBadgeStore.sub(setBadge), [])
+  // the job finishes on the server: this poll is what tells him from any panel, not just the gallery
+  useEffect(() => {
+    if (cl.status !== 'in' || !cl.sb) return
+    let stop = false
+    const tick = async () => {
+      const r = await cl.sb.from('jobs').select('id').eq('user_id', cl.user!.id).eq('status', 'done').eq('seen', false)
+      if (stop) return
+      const n = (r.data || []).length
+      if (n > jobBadgeStore.get()) setToast('اكتملت صورة جديدة في صوري.')
+      jobBadgeStore.set(n)
+    }
+    void tick()
+    const t = window.setInterval(tick, 20000)
+    return () => { stop = true; window.clearInterval(t) }
+  }, [cl])
+  useEffect(() => {
+    if (!toast) return
+    const t = window.setTimeout(() => setToast(''), 6000)
+    return () => window.clearTimeout(t)
+  }, [toast])
   const [hdr] = useState(() => readHdr())
   const cachedCredits = typeof hdr.credits === 'number' ? hdr.credits : null
   useEffect(() => { if (acct) writeHdr({ credits: acct.credits }) }, [acct])
@@ -510,6 +534,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
   }, [drawer])
   return (
     <div className={`shell${drawer ? ' is-drawer' : ''}`}>
+      {toast && <div className="toast" role="status">{toast}</div>}
       <aside className="side" id="app-side">
         <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label="إغلاق القائمة"><Ico name="x" /></button></div>
         <div className="side__who">{(hdr.name || hdr.email)
@@ -519,6 +544,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} aria-label={n.label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
             <Ico name={n.icon} /> <span className="lbl-full" aria-hidden="true">{n.label}</span><span className="lbl-short" aria-hidden="true">{n.short || n.label}</span>
+            {n.to === '/app/gallery' && badge > 0 && <b className="side__badge" aria-label={`${badge} صورة جديدة`}>{badge}</b>}
           </NavLink>
         ))}
         <div className="side__label">أخرى</div>
