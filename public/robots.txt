@@ -1,0 +1,33 @@
+# استوديو صدارة — robots.txt
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /login
+Disallow: /signup
+Disallow: /admin
+
+# Answer engines and AI crawlers are welcome on the public pages.
+User-agent: GPTBot
+Allow: /
+Disallow: /app
+Disallow: /admin
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /app
+Disallow: /admin
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /app
+Disallow: /admin
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /app
+Disallow: /admin
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://fashion.sadara-ai.com/sitemap.xml
