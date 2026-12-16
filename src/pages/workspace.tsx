@@ -289,7 +289,7 @@ export function Products() {
 /* my images                                                           */
 /* ------------------------------------------------------------------ */
 
-type Pic = { id: string; url: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean }
+type Pic = { id: string; url: string; full?: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean }
 
 export function MyGallery() {
   const cl = useCloud()
@@ -307,7 +307,7 @@ export function MyGallery() {
       .then(async (r: { error?: unknown; data?: Record<string, unknown>[] }) => {
         const rows = r.data || []
         // generated files live in a private bucket: rows carry the storage path, never a public URL
-        const paths = rows.map((im) => String(im.url || '')).filter((u) => u && !isHttps(u))
+        const paths = rows.flatMap((im) => [String(im.url || ''), String(im.thumb_url || '')]).filter((u) => u && !isHttps(u))
         const signed: Record<string, string> = {}
         if (paths.length) {
           const s = await cl.sb.storage.from('generated').createSignedUrls(paths, 3600)
@@ -320,7 +320,13 @@ export function MyGallery() {
           const path = raw && !isHttps(raw) ? raw : ''
           return {
             id: String(im.id),
-            url: isHttps(raw) ? raw : signed[path] || '',
+            // the grid gets the thumbnail; the full file is signed separately for the viewer and downloads
+            url: (() => {
+              const tp = String(im.thumb_url || '')
+              if (tp && !isHttps(tp)) return signed[tp] || signed[path] || ''
+              return isHttps(raw) ? raw : signed[path] || ''
+            })(),
+            full: isHttps(raw) ? raw : signed[path] || '',
             path,
             pub: !!im.is_public,
             title: im.kind === 'sample' ? 'صورة عيّنة' : 'صورة مولّدة',
@@ -354,7 +360,7 @@ export function MyGallery() {
     const ok = items.filter((p) => p.url)
     ok.forEach((p, i) => window.setTimeout(() => {
       const a = document.createElement('a')
-      a.href = p.url
+      a.href = p.full || p.url
       a.download = `sadara-${p.id}.jpg`
       a.rel = 'noopener'
       document.body.appendChild(a); a.click(); a.remove()
@@ -445,7 +451,7 @@ export function MyGallery() {
         <div className="lb" role="dialog" aria-modal="true" aria-label={cur.title} onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(null) }}>
           <div className="lb__box">
             <div className="lb__img">
-              {cur.url ? <img src={cur.url} alt={cur.title} /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
+              {cur.url ? <img src={cur.full || cur.url} alt={cur.title} /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
             </div>
             <div className="lb__bar">
               <div><b>{cur.title}</b><small>{cur.demo ? cur.sub : fmtDate(cur.date)}</small></div>
