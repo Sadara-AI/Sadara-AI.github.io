@@ -17,16 +17,16 @@
 - تكاملات: تطبيق سلة، واستيراد كتالوج من رابط متجر شوبيفاي.
 
 ## الصفحات
-- [الرئيسية](https://fashion.sadara-ai.com/): نظرة عامة وأمثلة قبل/بعد.
-- [الباقات](https://fashion.sadara-ai.com/pricing): الأسعار والرصيد الشهري لكل باقة.
-- [العارضون](https://fashion.sadara-ai.com/models): العارضون والعارضات المتاحون وعدد الأوضاعيات.
-- [المعرض](https://fashion.sadara-ai.com/gallery): أمثلة نتائج من تشكيلات.
-- [حالات الاستخدام](https://fashion.sadara-ai.com/use-cases): عبايات، أزياء، أحذية، إكسسوارات.
-- [التكاملات](https://fashion.sadara-ai.com/integrations): سلة وشوبيفاي.
-- [الأسئلة الشائعة](https://fashion.sadara-ai.com/faq): أسئلة ما قبل الاشتراك وبعده.
-- [المدونة](https://fashion.sadara-ai.com/blog): مقالات عن تصوير المنتجات والأزياء.
-- [من نحن](https://fashion.sadara-ai.com/about): الفريق والقصة.
-- [تواصل مع الدعم](https://fashion.sadara-ai.com/help): قنوات الدعم.
+- [الرئيسية](https://studio.sadara-ai.com/): نظرة عامة وأمثلة قبل/بعد.
+- [الباقات](https://studio.sadara-ai.com/pricing): الأسعار والرصيد الشهري لكل باقة.
+- [العارضون](https://studio.sadara-ai.com/models): العارضون والعارضات المتاحون وعدد الأوضاعيات.
+- [المعرض](https://studio.sadara-ai.com/gallery): أمثلة نتائج من تشكيلات.
+- [حالات الاستخدام](https://studio.sadara-ai.com/use-cases): عبايات، أزياء، أحذية، إكسسوارات.
+- [التكاملات](https://studio.sadara-ai.com/integrations): سلة وشوبيفاي.
+- [الأسئلة الشائعة](https://studio.sadara-ai.com/faq): أسئلة ما قبل الاشتراك وبعده.
+- [المدونة](https://studio.sadara-ai.com/blog): مقالات عن تصوير المنتجات والأزياء.
+- [من نحن](https://studio.sadara-ai.com/about): الفريق والقصة.
+- [تواصل مع الدعم](https://studio.sadara-ai.com/help): قنوات الدعم.
 
 ## ملاحظات للاقتباس
 - الاسم الصحيح: «استوديو صدارة»، وبالإنجليزية «Sadara Studio».
