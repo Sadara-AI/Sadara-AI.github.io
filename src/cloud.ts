@@ -131,3 +131,57 @@ export function planInfo(code: string): PlanInfo {
   const allowance = parseInt(p.credits.replace(/[^0-9 ]/g, '').trim(), 10) || 0
   return { id: p.id, name: p.name, monthly: p.monthly, allowance }
 }
+
+
+/* ---------- background generation jobs ---------- */
+export type Job = {
+  id: string; status: string; stage: string; stage_at?: string; created_at?: string
+  quality?: string; pose?: string; image_id?: string | null; error?: string | null
+  session_id?: string | null; ref_path?: string | null; seen?: boolean
+}
+
+const STAGE_LABEL: Record<string, string> = {
+  queued: 'في قائمة الانتظار',
+  sent: 'أُرسلت إلى الموديل',
+  downloading: 'تنزيل الصورة',
+  thumbnail: 'تحضير المعاينة',
+  saved: 'حُفظت في صوري',
+  failed: 'تعذّر التوليد'
+}
+// each stage owns a band of the bar; the fill inside a band comes from the real elapsed time in it
+const STAGE_BAND: Record<string, [number, number]> = {
+  queued: [4, 30], sent: [30, 70], downloading: [70, 86], thumbnail: [86, 96], saved: [100, 100], failed: [0, 0]
+}
+// measured seconds a stage normally takes on this model
+const STAGE_SPAN: Record<string, number> = { queued: 4, sent: 40, downloading: 6, thumbnail: 5 }
+
+export function jobStageLabel(job: { stage?: string } | null | undefined): string {
+  return STAGE_LABEL[String(job?.stage || 'queued')] || STAGE_LABEL.queued
+}
+
+/** Percentage from the job's real stage plus elapsed time inside that stage. Never 100 before the image exists. */
+export function jobPct(job: Job | null | undefined): number {
+  if (!job) return 0
+  if (job.status === 'failed' || job.stage === 'failed') return 0
+  if (job.status === 'done' || job.stage === 'saved') return 100
+  const band = STAGE_BAND[job.stage] || STAGE_BAND.queued
+  const span = STAGE_SPAN[job.stage] ?? 6
+  const started = job.stage_at ? new Date(job.stage_at).getTime() : Date.now()
+  const elapsed = Math.max(0, (Date.now() - started) / 1000)
+  const room = Math.max(0, band[1] - band[0] - 1)
+  const creep = Math.min(room, (elapsed / span) * room)
+  return Math.max(band[0], Math.min(96, Math.round(band[0] + creep)))
+}
+
+// one badge count shared by every panel: a job that finishes while he is elsewhere shows up in the nav
+let jobBadgeCount = 0
+const badgeSubs = new Set<(n: number) => void>()
+export const jobBadgeStore = {
+  get: () => jobBadgeCount,
+  set: (n: number) => {
+    if (n === jobBadgeCount) return
+    jobBadgeCount = n
+    badgeSubs.forEach((f) => f(n))
+  },
+  sub: (f: (n: number) => void) => { badgeSubs.add(f); return () => { badgeSubs.delete(f) } }
+}
