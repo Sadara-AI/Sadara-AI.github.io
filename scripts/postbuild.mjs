@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const SITE = 'https://fashion.sadara-ai.com'
+const SITE = 'https://studio.sadara-ai.com'
 const shell = readFileSync('dist/index.html', 'utf8')
 const routes = JSON.parse(readFileSync('seo.routes.json', 'utf8'))
 
