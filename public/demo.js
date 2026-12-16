@@ -64,6 +64,8 @@
     // The demo flow lives inside the same card as the uploader, under a divider,
     // and only unfolds once a product image is actually chosen.
     function reveal(host, on) {
+          var hint = document.getElementById('sd-hint');
+          if (hint) { hint.style.display = on ? 'none' : ''; }
           host.style.maxHeight = on ? '640px' : '0px';
           host.style.opacity = on ? '1' : '0';
           host.style.marginTop = on ? '18px' : '0px';
