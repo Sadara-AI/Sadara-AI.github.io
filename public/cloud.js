@@ -173,8 +173,15 @@
       ready(function () {
         var c = sb();
         if (!c) { btn.disabled = false; btn.textContent = label; toast('تعذر الاتصال بالخدمة. أعد المحاولة.'); return; }
+        var nameEl = field(form, 'input[type=text]');
+        var fullName = nameEl ? (nameEl.value || '').trim() : '';
+        if (signup && nameEl && !fullName) {
+          btn.disabled = false; btn.textContent = label;
+          toast('اكتب اسمك أو اسم متجرك أولاً.');
+          return;
+        }
         var op = signup
-          ? c.auth.signUp({ email: email, password: pass })
+          ? c.auth.signUp({ email: email, password: pass, options: { data: { full_name: fullName } } })
           : c.auth.signInWithPassword({ email: email, password: pass });
         op.then(function (r) {
           btn.disabled = false;
@@ -823,4 +830,175 @@
   }
 
   window.SadaraCloud = { sb: sb, logDemo: logDemo, ready: ready };
+})();
+
+/* ---------- user management (admin) + suspension gate ---------- */
+(function () {
+  var U = window.SadaraCloud;
+  if (!U) return;
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function when(t) {
+    if (!t) return '';
+    try { return new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); } catch (e) { return ''; }
+  }
+  function num(n) { return String(n == null ? 0 : n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+  /* suspended users cannot use the app */
+  if (location.pathname.indexOf('/app') === 0) {
+    U.ready(function () {
+      var c = U.sb();
+      if (!c) return;
+      c.auth.getSession().then(function (r) {
+        var s = r.data && r.data.session;
+        if (!s) return;
+        c.from('profiles').select('status').eq('id', s.user.id).maybeSingle().then(function (res) {
+          var p = res.data || {};
+          if (p.status === 'suspended') {
+            c.auth.signOut().then(function () { location.href = '/login'; });
+          }
+        });
+      });
+    });
+  }
+
+  if (location.pathname !== '/admin' && location.pathname !== '/admin/') return;
+
+  var state = { q: '', rows: [], audit: [] };
+
+  function inject() {
+    var main = document.querySelector('.adm-main');
+    if (!main || document.getElementById('adm-users')) return;
+    var sec = document.createElement('section');
+    sec.id = 'adm-users';
+    sec.className = 'adm-card';
+    sec.style.cssText = 'margin-top:18px;padding:18px;border:1px solid #E3DDD2;border-radius:14px;background:#fff';
+    sec.innerHTML =
+      '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px">' +
+        '<h2 style="margin:0;font-size:1.05rem">المستخدمون</h2>' +
+        '<input id="adm-search" type="search" placeholder="ابحث بالاسم أو البريد" style="padding:8px 12px;border:1px solid #E3DDD2;border-radius:8px;min-width:220px;font:inherit" />' +
+      '</div>' +
+      '<div id="adm-users-body" style="font-size:.9rem">جارٍ التحميل...</div>' +
+      '<h3 style="margin:22px 0 8px;font-size:.95rem">سجل الإجراءات</h3>' +
+      '<div id="adm-audit" style="font-size:.82rem;color:#6B6357">—</div>';
+    main.appendChild(sec);
+    var search = sec.querySelector('#adm-search');
+    search.addEventListener('input', function () { state.q = this.value.trim().toLowerCase(); paint(); });
+    load();
+  }
+
+  function load() {
+    var c = U.sb();
+    if (!c) return;
+    c.rpc('admin_list_users').then(function (r) {
+      if (r.error) { document.getElementById('adm-users-body').textContent = 'تعذر تحميل المستخدمين: ' + r.error.message; return; }
+      state.rows = r.data || [];
+      paint();
+    });
+    c.rpc('admin_audit_list').then(function (r) {
+      state.audit = r.data || [];
+      paintAudit();
+    });
+  }
+
+  function badge(status) {
+    var ok = status !== 'suspended';
+    return '<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:.72rem;background:' +
+      (ok ? '#E7F0E9;color:#1E3A33' : '#F7E3DE;color:#8F3520') + '">' + (ok ? 'نشط' : 'موقوف') + '</span>';
+  }
+
+  function paint() {
+    var host = document.getElementById('adm-users-body');
+    if (!host) return;
+    var q = state.q;
+    var rows = state.rows.filter(function (u) {
+      if (!q) return true;
+      return ((u.email || '') + ' ' + (u.full_name || '')).toLowerCase().indexOf(q) > -1;
+    });
+    if (!rows.length) { host.innerHTML = '<p style="color:#6B6357">لا مستخدمين مطابقين.</p>'; return; }
+    host.innerHTML =
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px">' +
+      '<thead><tr style="text-align:start;color:#6B6357;font-size:.78rem">' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الاسم</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">البريد</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الباقة</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الرصيد</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الدور</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">التسجيل</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الحالة</th>' +
+        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">إجراءات</th>' +
+      '</tr></thead><tbody>' +
+      rows.map(function (u) {
+        var suspended = u.status === 'suspended';
+        return '<tr data-id="' + esc(u.id) + '">' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.full_name || '—') + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.email || '—') + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.plan) + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + num(u.credits) + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.role) + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + when(u.created_at) + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + badge(u.status) + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #F1ECE3;white-space:nowrap">' +
+            '<select data-act="plan" style="padding:5px;border:1px solid #E3DDD2;border-radius:6px;font:inherit;font-size:.8rem">' +
+              ['free', 'pro', 'business'].map(function (p) {
+                return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' + p + '</option>';
+              }).join('') +
+            '</select> ' +
+            '<button data-act="credits" data-delta="50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">+50</button> ' +
+            '<button data-act="credits" data-delta="-50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">−50</button> ' +
+            '<button data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '" style="padding:5px 8px;border:1px solid ' +
+              (suspended ? '#1E3A33' : '#B4462A') + ';color:' + (suspended ? '#1E3A33' : '#B4462A') +
+              ';border-radius:6px;background:#fff;cursor:pointer">' + (suspended ? 'تنشيط' : 'إيقاف') + '</button>' +
+          '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    host.querySelectorAll('[data-act]').forEach(function (el) {
+      el.addEventListener('change', act);
+      el.addEventListener('click', act);
+    });
+  }
+
+  function act(ev) {
+    var el = ev.currentTarget;
+    var row = el.closest('tr');
+    if (!row) return;
+    var id = row.getAttribute('data-id');
+    var c = U.sb();
+    if (!c) return;
+    var kind = el.getAttribute('data-act');
+    var p;
+    if (kind === 'plan') p = c.rpc('admin_set_plan', { p_user: id, p_plan: el.value });
+    else if (kind === 'credits') p = c.rpc('admin_add_credits', { p_user: id, p_delta: parseInt(el.getAttribute('data-delta'), 10) });
+    else if (kind === 'status') p = c.rpc('admin_set_status', { p_user: id, p_status: el.getAttribute('data-status') });
+    if (!p) return;
+    el.disabled = true;
+    p.then(function (r) {
+      el.disabled = false;
+      if (r.error) { alert('تعذر تنفيذ الإجراء: ' + r.error.message); return; }
+      load();
+    }).catch(function () { el.disabled = false; alert('تعذر تنفيذ الإجراء.'); });
+  }
+
+  function paintAudit() {
+    var host = document.getElementById('adm-audit');
+    if (!host) return;
+    if (!state.audit.length) { host.textContent = 'لا إجراءات بعد.'; return; }
+    host.innerHTML = state.audit.map(function (a) {
+      var d = a.details ? JSON.stringify(a.details) : '';
+      return '<div style="padding:6px 0;border-bottom:1px solid #F1ECE3">' +
+        when(a.created_at) + ' · ' + esc(a.action) + ' · ' + esc(a.target_email || '') +
+        ' <span style="color:#9A9387">' + esc(a.admin_email || '') + '</span>' +
+        (d && d !== '{}' ? ' <code style="font-size:.75rem">' + esc(d) + '</code>' : '') + '</div>';
+    }).join('');
+  }
+
+  var tries = 0;
+  var t = setInterval(function () {
+    tries++;
+    if (document.querySelector('.adm-main')) { inject(); clearInterval(t); }
+    else if (tries > 60) clearInterval(t);
+  }, 500);
 })();
