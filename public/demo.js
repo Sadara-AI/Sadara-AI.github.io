@@ -38,12 +38,6 @@
     function form(host) {
           host.innerHTML = '';
           var g = null;
-          var ex = e('div', null);
-          ex.style.display = 'flex'; ex.style.justifyContent = 'space-between'; ex.style.alignItems = 'center';
-          ex.style.paddingBottom = '12px'; ex.style.borderBottom = '1px solid var(--line)'; ex.style.marginBottom = '14px';
-          var ea = e('a', null, 'شاهد أمثلة جاهزة'); ea.href = '/gallery'; ea.style.fontWeight = '600'; ea.style.borderBottom = '1px solid currentColor';
-          var es = e('span', null, 'من تشكيلات حقيقية'); es.style.fontSize = '.78rem'; es.style.color = 'var(--muted)';
-          ex.appendChild(ea); ex.appendChild(es); host.appendChild(ex);
           var t = e('div', null, '<b>اختر الجنس ثم اضغط وريني النتيجة</b>'); t.style.fontFamily = 'var(--display)'; host.appendChild(t);
           var gw = e('div', null); gw.style.display = 'flex'; gw.style.gap = '8px'; gw.style.margin = '12px 0';
           var bs = []; var opts = [['m', 'ذكر'], ['f', 'أنثى']];
