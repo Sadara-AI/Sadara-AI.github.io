@@ -17,11 +17,54 @@ function Announce() {
   )
 }
 
+const TRIAL_KEY = 'sadara.trialUsed'
+
+function trialUsed(): boolean {
+  try {
+    const ls = localStorage.getItem(TRIAL_KEY) === '1'
+    const ck = document.cookie.split('; ').some((c) => c.indexOf(TRIAL_KEY + '=') === 0)
+    return ls || ck
+  } catch (e) { return false }
+}
+
+function markTrialUsed() {
+  try { localStorage.setItem(TRIAL_KEY, '1') } catch (e) {}
+  try { document.cookie = TRIAL_KEY + '=1; path=/; max-age=31536000; SameSite=Lax' } catch (e) {}
+}
+
 function Uploader() {
   const [preview, setPreview] = useState<string | null>(null)
+  const [gender, setGender] = useState<'m' | 'f' | null>(null)
+  const [phase, setPhase] = useState<'idle' | 'result' | 'exhausted'>('idle')
   const inputRef = useRef<HTMLInputElement>(null)
-  const navigate = useNavigate()
-  const pick = (f?: File | null) => { if (f) setPreview(URL.createObjectURL(f)) }
+  const pick = (f?: File | null) => {
+    if (!f) return
+    setPreview(URL.createObjectURL(f))
+    setPhase('idle')
+  }
+  const sample = gender === 'm'
+    ? { before: '/img/product-03.jpg', after: '/img/look-03.jpg' }
+    : { before: '/img/product-01.jpg', after: '/img/look-01.jpg' }
+
+  const generate = () => {
+    if (!preview || !gender) return
+    if (trialUsed()) { setPhase('exhausted'); return }
+    markTrialUsed()
+    setPhase('result')
+  }
+
+  const exhausted = (
+    <div>
+      <h3 style={{ fontFamily: 'var(--display)', fontSize: '1.1rem', marginBottom: 8 }}>خلصت تجربتك المجانية</h3>
+      <p className="small muted" style={{ margin: 0 }}>
+        الصورة المجانية مرة واحدة لكل زائر. اعمل حساب مجاني وهتلاقي 150 كريدت جاهزة، وتقدر تحفظ صورك وترجع لها في أي وقت.
+      </p>
+      <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 14 }}>اعمل حساب مجاني</Link>
+      <div className="tiny muted center" style={{ marginTop: 8 }}>
+        عندك حساب؟ <Link to="/login" style={{ textDecoration: 'underline' }}>سجّل الدخول</Link>
+      </div>
+    </div>
+  )
 
   return (
     <div className="uploader fade-in">
@@ -46,7 +89,7 @@ function Uploader() {
             <div style={{ textAlign: 'start' }}>
               <strong>الصورة جاهزة</strong>
               <div className="small muted">سنضعها على العارض الذي تختاره.</div>
-              <button type="button" className="small" onClick={(e) => { e.stopPropagation(); setPreview(null) }}
+              <button type="button" className="small" onClick={(e) => { e.stopPropagation(); setPreview(null); setPhase('idle') }}
                 style={{ marginTop: 6, background: 'none', border: 0, color: 'var(--clay)', cursor: 'pointer', padding: 0 }}>
                 إزالة الصورة
               </button>
@@ -61,13 +104,57 @@ function Uploader() {
         <input ref={inputRef} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
       </div>
 
-      <div className="uploader__row">
-        <button className="btn btn--clay" onClick={() => navigate('/app/studio')} disabled={!preview}>
-          {preview ? 'ابدأ الجلسة' : 'اختر صورة للبدء'}
-        </button>
-      </div>
-      <div className="tiny muted center" style={{ marginTop: 12 }}>
+      {!preview && (
+        <div className="small muted" style={{ marginTop: 10 }}>
+          بعد ما ترفع الصورة تختار العارض وتشوف النتيجة
+        </div>
+      )}
+
+      <div className="tiny muted center" style={{ marginTop: 10 }}>
         كل ما تراه هنا بيانات تجريبية. لا يتم رفع أي صورة إلى خادم.
+      </div>
+
+      <div style={{
+        overflow: 'hidden',
+        transition: 'max-height .28s ease, opacity .22s ease, margin .28s ease, padding .28s ease',
+        maxHeight: preview ? '700px' : '0px',
+        opacity: preview ? 1 : 0,
+        marginTop: preview ? 18 : 0,
+        paddingTop: preview ? 18 : 0,
+        borderTop: preview ? '1px solid var(--line)' : 'none',
+      }}>
+        {phase === 'exhausted' ? exhausted : phase === 'result' ? (
+          <div>
+            <div className="grid g2" style={{ gap: 10 }}>
+              <div className="plate plate--3x4">
+                <img src={preview ?? sample.before} alt="صورة المنتج" />
+                <div className="plate__cap"><span>صورتك</span><span>مسطّحة</span></div>
+              </div>
+              <div className="plate plate--3x4">
+                <img src={sample.after} alt="النتيجة" />
+                <div className="plate__cap"><span>النتيجة</span><span>على عارض</span></div>
+              </div>
+            </div>
+            <p className="tiny muted" style={{ marginTop: 10 }}>
+              نموذج توضيحي: الصورة الناتجة من عيّنة جاهزة مطابقة للجنس الذي اخترته، وليست معالجة لصورتك.
+            </p>
+            <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 12 }}>اعمل حساب مجاني</Link>
+          </div>
+        ) : (
+          <div>
+            <div style={{ fontWeight: 700, fontFamily: 'var(--display)' }}>اختر الجنس ثم اضغط وريني النتيجة</div>
+            <div style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
+              {([['m', 'ذكر'], ['f', 'أنثى']] as const).map(([v, label]) => (
+                <button key={v} type="button" className="chip" aria-pressed={gender === v}
+                  style={{ minHeight: 44 }} onClick={() => setGender(v)}>{label}</button>
+              ))}
+            </div>
+            <button type="button" className="btn btn--clay btn--block" onClick={generate}>وريني النتيجة</button>
+            <div className="tiny muted center" style={{ marginTop: 10 }}>
+              صورة واحدة مجانية، بدون حساب. النتيجة من عيّنة جاهزة حتى يتصل التوليد الحقيقي.
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
