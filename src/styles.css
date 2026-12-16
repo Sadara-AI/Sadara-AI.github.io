@@ -414,7 +414,7 @@ a.card:hover { box-shadow: var(--shadow-pop); border-color: var(--line-2); trans
 /* ---------- app shell ---------- */
 .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; background: var(--paper); }
 .side { background: var(--white); border-inline-end: 1px solid var(--line); padding: 0 12px 12px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.side__close, .appbar__burger, .scrim { display: none; }
+.side__close, .appbar__burger, .scrim, .appbar__brand { display: none; }
 .side__brand { height: 64px; display: flex; align-items: center; padding: 0 6px; margin: 0 -12px 8px; padding-inline: 18px; border-bottom: 1px solid var(--line); }
 .side__label { font-size: .68rem; letter-spacing: .08em; color: var(--muted); padding: 14px 12px 6px; font-weight: 600; }
 .side a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--radius-sm); font-size: .88rem; font-weight: 500; color: var(--muted); transition: background-color .15s ease, color .15s ease; }
@@ -462,6 +462,7 @@ a.card:hover { box-shadow: var(--shadow-pop); border-color: var(--line-2); trans
   .shell.is-drawer .scrim { opacity: 1; pointer-events: auto; }
   .appbar__burger { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); cursor: pointer; }
   .appbar__burger:hover { background: var(--paper-2); }
+  .appbar__brand { display: inline-flex; align-items: center; flex: 0 0 auto; text-decoration: none; }
   .credit-pill span[aria-hidden] { display: none; }
   .appmain { padding: 18px 14px 60px; }
 }
