@@ -61,26 +61,22 @@
                   mark(); res(host, g);
           };
     }
-    // Reserve the card's space on the first tick so inserting it never pushes the
-    // page around; the panel is filled once the uploader exists.
-    function placeholder() {
-          if (document.getElementById('sf')) { return; }
-          var main = document.querySelector('main');
-          if (!main) { return; }
-          var host = e('div', 'card'); host.id = 'sf'; host.style.marginTop = '18px';
-          host.style.minHeight = window.innerWidth < 700 ? '430px' : '300px';
-          main.appendChild(host);
-    }
+    // The demo flow lives inside the same card as the uploader, under a divider,
+    // so the home panel reads as one panel instead of two stacked boxes.
     function build() {
           var u = document.querySelector('.uploader');
-          if (!u) { placeholder(); return false; }
+          if (!u) { return false; }
           var host = document.getElementById('sf');
-          if (!host) { placeholder(); host = document.getElementById('sf'); if (!host) { return false; } }
+          if (!host) {
+                  host = e('div'); host.id = 'sf';
+                  host.style.marginTop = '18px';
+                  host.style.paddingTop = '18px';
+                  host.style.borderTop = '1px solid var(--line)';
+                  u.appendChild(host);
+          }
           if (host.getAttribute('data-filled') === '1') { return true; }
           host.setAttribute('data-filled', '1');
-          host.style.minHeight = '';
           var rowEl = u.querySelector('.uploader__row'); if (rowEl) { rowEl.style.display = 'none'; }
-          if (host.previousElementSibling !== u) { u.parentNode.insertBefore(host, u.nextSibling); }
           if (used()) { hook(host, 'f'); } else { form(host); }
           return true;
     }
