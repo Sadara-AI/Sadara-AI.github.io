@@ -972,7 +972,7 @@
     var n = 0;
     Object.keys(state.pending).forEach(function (k) {
       var p = state.pending[k];
-      if (p.plan || p.delta) n++;
+      if (p.plan || p.delta || p.status) n++;
     });
     return n;
   }
@@ -1008,7 +1008,7 @@
         var pend = state.pending[u.id] || {};
         var plan = pend.plan || u.plan;
         var credits = u.credits + (pend.delta || 0);
-        var dirty = !!(pend.plan || pend.delta);
+        var dirty = !!(pend.plan || pend.delta || pend.status);
         var td = 'padding:8px;border-bottom:1px solid #F1ECE3';
         return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty" style="background:#FBF6F1"' : '') + '>' +
           '<td style="' + td + '">' + esc(u.full_name || '—') + '</td>' +
@@ -1024,13 +1024,14 @@
           '</td>' +
           '<td style="' + td + '">' + esc(u.role) + '</td>' +
           '<td style="' + td + '">' + when(u.created_at) + '</td>' +
-          '<td style="' + td + '">' + badge(u.status) + '</td>' +
+          '<td style="' + td + '">' + badge(pend.status || u.status) +
+            (pend.status ? ' <b style="color:#B4462A;font-size:.75rem">(معلّق)</b>' : '') + '</td>' +
           '<td style="' + td + ';white-space:nowrap">' +
             '<button data-act="credits" data-delta="50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">+50</button> ' +
             '<button data-act="credits" data-delta="-50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">−50</button> ' +
-            '<button data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '" style="padding:5px 8px;border:1px solid ' +
-              (suspended ? '#1E3A33' : '#B4462A') + ';color:' + (suspended ? '#1E3A33' : '#B4462A') +
-              ';border-radius:6px;background:#fff;cursor:pointer">' + (suspended ? 'تنشيط' : 'إيقاف') + '</button>' +
+            '<button data-act="status" data-status="' + ((pend.status || u.status) === 'suspended' ? 'active' : 'suspended') + '" style="padding:5px 8px;border:1px solid ' +
+              ((pend.status || u.status) === 'suspended' ? '#1E3A33' : '#B4462A') + ';color:' + ((pend.status || u.status) === 'suspended' ? '#1E3A33' : '#B4462A') +
+              ';border-radius:6px;background:#fff;cursor:pointer">' + ((pend.status || u.status) === 'suspended' ? 'تنشيط' : 'إيقاف') + '</button>' +
           '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div id="adm-savebar" style="display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;' +
@@ -1049,7 +1050,7 @@
       el.addEventListener('click', stage);
     });
     host.querySelectorAll('button[data-act="status"]').forEach(function (el) {
-      el.addEventListener('click', actStatus);
+      el.addEventListener('click', stage);
     });
     var sv = document.getElementById('adm-save');
     if (sv) sv.addEventListener('click', commitPending);
@@ -1065,6 +1066,12 @@
     var user = state.rows.filter(function (u) { return u.id === id; })[0];
     if (!user) return;
     var p = pendingFor(id);
+    if (el.getAttribute('data-act') === 'status') {
+      var nextStatus = el.getAttribute('data-status');
+      if (nextStatus === user.status) delete p.status; else p.status = nextStatus;
+      paint();
+      return;
+    }
     if (el.getAttribute('data-act') === 'plan') {
       if (el.value === user.plan) delete p.plan; else p.plan = el.value;
     } else {
@@ -1079,7 +1086,7 @@
     if (!c) return;
     var ids = Object.keys(state.pending).filter(function (k) {
       var p = state.pending[k];
-      return p.plan || p.delta;
+      return p.plan || p.delta || p.status;
     });
     if (!ids.length) return;
     var btn = document.getElementById('adm-save');
@@ -1098,6 +1105,13 @@
       if (p.delta) {
         chain = chain.then(function () {
           return c.rpc('admin_add_credits', { p_user: id, p_delta: p.delta }).then(function (r) {
+            if (r.error) failed.push(r.error.message);
+          });
+        });
+      }
+      if (p.status) {
+        chain = chain.then(function () {
+          return c.rpc('admin_set_status', { p_user: id, p_status: p.status }).then(function (r) {
             if (r.error) failed.push(r.error.message);
           });
         });
