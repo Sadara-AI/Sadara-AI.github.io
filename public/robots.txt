@@ -30,4 +30,4 @@ Disallow: /admin
 User-agent: Google-Extended
 Allow: /
 
-Sitemap: https://fashion.sadara-ai.com/sitemap.xml
+Sitemap: https://studio.sadara-ai.com/sitemap.xml
