@@ -517,8 +517,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
           : <span className="skel skel--txt" aria-hidden="true" />}</div>
         <div className="side__label">مساحة العمل</div>
         {nav.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} className={({ isActive }) => (isActive ? 'is-active' : '')}>
-            <Ico name={n.icon} /> <span className="lbl-full">{n.label}</span><span className="lbl-short">{n.short || n.label}</span>
+          <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} aria-label={n.label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
+            <Ico name={n.icon} /> <span className="lbl-full" aria-hidden="true">{n.label}</span><span className="lbl-short" aria-hidden="true">{n.short || n.label}</span>
           </NavLink>
         ))}
         <div className="side__label">أخرى</div>
