@@ -1,8 +1,12 @@
-# SPA routes that are rendered in the browser (marketing routes have real static pages)
-/login        /index.html  200
-/signup       /index.html  200
-/app          /index.html  200
-/app/*        /index.html  200
-/admin        /index.html  200
-/admin/*      /index.html  200
-/blog/*       /index.html  200
+# Cloudflare Pages: the app is a single page app, so every app route has to
+# return index.html with a 200. Cloudflare Pages applies exact paths only
+# (splat rules are not applied to 200 rewrites), so each route is listed.
+/login          /index.html  200
+/signup         /index.html  200
+/app            /index.html  200
+/app/studio     /index.html  200
+/app/products   /index.html  200
+/app/gallery    /index.html  200
+/app/billing    /index.html  200
+/app/settings   /index.html  200
+/admin          /index.html  200
