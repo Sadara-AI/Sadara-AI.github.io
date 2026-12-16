@@ -16,17 +16,20 @@ export function Dashboard() {
     <AppShell title="نظرة عامة" actions={<Link to="/app/studio" className="btn btn--clay btn--sm">جلسة جديدة</Link>}>
       <div className="grid g3" style={{ gap: 14 }}>
         <div className="card">
+          <div className="card__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
           <div className="tiny muted">الرصيد المتاح</div>
           <div className="mono" style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--display)' }}>840</div>
           <div className="meter" style={{ marginTop: 10 }}><i style={{ width: '70%' }} /></div>
           <div className="tiny muted" style={{ marginTop: 6 }}>من 1200 شهرياً · يتجدد 1 يناير</div>
         </div>
         <div className="card">
+          <div className="card__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
           <div className="tiny muted">صور هذا الشهر</div>
           <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--display)' }}>28</div>
           <div className="tiny muted" style={{ marginTop: 10 }}>12 منتجاً · 4 عارضين</div>
         </div>
         <div className="card">
+          <div className="card__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
           <div className="tiny muted">الباقة الحالية</div>
           <div style={{ fontSize: '1.4rem', fontWeight: 700, fontFamily: 'var(--display)' }}>الاحترافية</div>
           <Link to="/app/billing" className="tiny underlined" style={{ display: 'inline-block', marginTop: 12 }}>إدارة الاشتراك</Link>
