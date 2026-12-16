@@ -1,0 +1,62 @@
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+
+      - name: Check required files
+        run: |
+          for f in index.html src/main.tsx src/App.tsx public/cloud.js public/boot.js public/gate.js public/demo.js public/admin.css public/fix.css; do
+            test -f "$f" || { echo "missing $f"; exit 1; }
+          done
+          echo "layout ok"
+
+      - name: Install
+        run: npm ci
+
+      - name: Digit guard
+        run: node scripts/check-digits.mjs
+
+      # Photography lives at the repo root (the upload API cannot create folders),
+      # so the build gets its public/img from there.
+      - name: Place media
+        run: |
+          mkdir -p public/img
+          cp ./*.jpg public/img/ 2>/dev/null || true
+
+      - name: Build
+        env:
+          VITE_BASE: /
+        run: npm run build
+
+      - name: Publish to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "deploy ${GITHUB_SHA::7}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
