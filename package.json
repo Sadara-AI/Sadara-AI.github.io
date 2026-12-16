@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/place-media.mjs",
     "build": "tsc -b && vite build",
     "postbuild": "node scripts/postbuild.mjs",
     "preview": "vite preview"
