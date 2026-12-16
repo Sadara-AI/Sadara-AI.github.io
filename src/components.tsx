@@ -228,6 +228,7 @@ export function AppShell({ title, children, actions }: { title: string; children
           </NavLink>
         ))}
         <div className="side__label">أخرى</div>
+        <Link to="/admin" id="sd-owner-link" style={{ display: 'none' }}><span className="dot" /> لوحة المالك</Link>
         <Link to="/">← العودة للموقع</Link>
         <div className="side__credits">
           <div className="row between small"><span>الرصيد المتبقي</span><b>840</b></div>
