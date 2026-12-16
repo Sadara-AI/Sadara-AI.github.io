@@ -9,6 +9,16 @@ type Cloud = { sb: () => Sb | null; ready: (cb: () => void) => void }
 const cloud = () => (window as unknown as { SadaraCloud?: Cloud }).SadaraCloud
 
 export type CloudUser = { id: string; email: string }
+
+/* ---------- last-known header values: first paint matches the loaded state ---------- */
+export type Hdr = { email?: string; name?: string; credits?: number }
+const HDR = 'sadara.hdr'
+export function readHdr(): Hdr {
+  try { return JSON.parse(localStorage.getItem(HDR) || '{}') as Hdr } catch { return {} }
+}
+export function writeHdr(patch: Hdr): void {
+  try { localStorage.setItem(HDR, JSON.stringify({ ...readHdr(), ...patch })) } catch { /* storage blocked */ }
+}
 export type CloudState = { status: 'loading' | 'out' | 'in'; sb: Sb | null; user: CloudUser | null }
 
 /** Waits for cloud.js, then reports the signed-in Supabase user (or 'out'). */
