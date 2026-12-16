@@ -1049,4 +1049,6 @@ body:has(.lb) { overflow: hidden; }
   .filters { gap: 8px; }
   .search { flex: 1 1 100%; }
   .filters__select { flex: 1 1 calc(50% - 4px); min-width: 0; }
-}
+
+  /* the header already carries the balance on phones; drop the inline billing link */
+  .wizard__rail > a { display: none !important; }}
