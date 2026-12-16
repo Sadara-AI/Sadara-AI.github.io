@@ -173,7 +173,7 @@
       ready(function () {
         var c = sb();
         if (!c) { btn.disabled = false; btn.textContent = label; toast('تعذر الاتصال بالخدمة. أعد المحاولة.'); return; }
-        var nameEl = field(form, 'input[type=text]');
+        var nameEl = field(form, 'input[type=text]') || field(form, 'input:not([type])') || field(form, 'input[type=text i]');
         var fullName = nameEl ? (nameEl.value || '').trim() : '';
         if (signup && nameEl && !fullName) {
           btn.disabled = false; btn.textContent = label;
