@@ -124,7 +124,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=2';
+    l.href = '/admin.css?v=3';
     document.head.appendChild(l);
   }
   function mount() {
