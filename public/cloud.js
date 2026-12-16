@@ -920,7 +920,7 @@
 
   if (location.pathname !== '/admin' && location.pathname !== '/admin/') return;
 
-  var state = { q: '', rows: [], audit: [] };
+  var state = { q: '', rows: [], audit: [], pending: {} };
 
   function inject() {
     var main = document.querySelector('.adm-main');
@@ -963,6 +963,20 @@
       (ok ? '#E7F0E9;color:#1E3A33' : '#F7E3DE;color:#8F3520') + '">' + (ok ? 'نشط' : 'موقوف') + '</span>';
   }
 
+  function pendingFor(id) {
+    if (!state.pending[id]) state.pending[id] = {};
+    return state.pending[id];
+  }
+
+  function pendingCount() {
+    var n = 0;
+    Object.keys(state.pending).forEach(function (k) {
+      var p = state.pending[k];
+      if (p.plan || p.delta) n++;
+    });
+    return n;
+  }
+
   function paint() {
     var host = document.getElementById('adm-users-body');
     if (!host) return;
@@ -976,65 +990,139 @@
         '<b>لا مستخدمين مطابقين</b><span>جرّب بريداً أو اسماً آخر.</span></div>';
       return;
     }
+    var th = 'padding:8px;border-bottom:1px solid #E3DDD2;text-align:start';
     host.innerHTML =
-      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:720px">' +
-      '<thead><tr style="text-align:start;color:#6B6357;font-size:.78rem">' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الاسم</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">البريد</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الباقة</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الرصيد</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الدور</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">التسجيل</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">الحالة</th>' +
-        '<th style="padding:8px;border-bottom:1px solid #E3DDD2;text-align:start">إجراءات</th>' +
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:760px">' +
+      '<thead><tr style="color:#6B6357;font-size:.78rem">' +
+        '<th style="' + th + '">الاسم</th>' +
+        '<th style="' + th + '">البريد</th>' +
+        '<th style="' + th + '">الباقة</th>' +
+        '<th style="' + th + '">الرصيد</th>' +
+        '<th style="' + th + '">الدور</th>' +
+        '<th style="' + th + '">التسجيل</th>' +
+        '<th style="' + th + '">الحالة</th>' +
+        '<th style="' + th + '">إجراءات</th>' +
       '</tr></thead><tbody>' +
       rows.map(function (u) {
         var suspended = u.status === 'suspended';
-        return '<tr data-id="' + esc(u.id) + '">' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.full_name || '—') + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.email || '—') + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.plan) + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + num(u.credits) + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + esc(u.role) + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + when(u.created_at) + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3">' + badge(u.status) + '</td>' +
-          '<td style="padding:8px;border-bottom:1px solid #F1ECE3;white-space:nowrap">' +
-            '<select data-act="plan" style="padding:5px;border:1px solid #E3DDD2;border-radius:6px;font:inherit;font-size:.8rem">' +
+        var pend = state.pending[u.id] || {};
+        var plan = pend.plan || u.plan;
+        var credits = u.credits + (pend.delta || 0);
+        var dirty = !!(pend.plan || pend.delta);
+        var td = 'padding:8px;border-bottom:1px solid #F1ECE3';
+        return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty" style="background:#FBF6F1"' : '') + '>' +
+          '<td style="' + td + '">' + esc(u.full_name || '—') + '</td>' +
+          '<td style="' + td + '">' + esc(u.email || '—') + '</td>' +
+          '<td style="' + td + '"><select data-act="plan" aria-label="الباقة" style="padding:5px;border:1px solid ' +
+            (pend.plan ? '#B4462A' : '#E3DDD2') + ';border-radius:6px;font:inherit;font-size:.8rem">' +
               ['free', 'pro', 'business'].map(function (p) {
-                return '<option value="' + p + '"' + (u.plan === p ? ' selected' : '') + '>' + p + '</option>';
+                return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + p + '</option>';
               }).join('') +
-            '</select> ' +
+            '</select></td>' +
+          '<td style="' + td + '"><span style="font-variant-numeric:tabular-nums">' + num(credits) + '</span>' +
+            (pend.delta ? ' <b style="color:#B4462A;font-size:.78rem">(' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + ')</b>' : '') +
+          '</td>' +
+          '<td style="' + td + '">' + esc(u.role) + '</td>' +
+          '<td style="' + td + '">' + when(u.created_at) + '</td>' +
+          '<td style="' + td + '">' + badge(u.status) + '</td>' +
+          '<td style="' + td + ';white-space:nowrap">' +
             '<button data-act="credits" data-delta="50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">+50</button> ' +
             '<button data-act="credits" data-delta="-50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">−50</button> ' +
             '<button data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '" style="padding:5px 8px;border:1px solid ' +
               (suspended ? '#1E3A33' : '#B4462A') + ';color:' + (suspended ? '#1E3A33' : '#B4462A') +
               ';border-radius:6px;background:#fff;cursor:pointer">' + (suspended ? 'تنشيط' : 'إيقاف') + '</button>' +
           '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+      }).join('') + '</tbody></table></div>' +
+      '<div id="adm-savebar" style="display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;' +
+        'margin-top:12px;padding-top:12px;border-top:1px solid #E3DDD2">' +
+        '<span style="font-size:.82rem;color:#6B6357">' + (pendingCount() ? 'تعديلات غير محفوظة: ' + pendingCount() : 'لا تعديلات معلّقة') + '</span>' +
+        '<button id="adm-cancel" style="padding:8px 14px;border:1px solid #E3DDD2;border-radius:8px;background:#fff;cursor:pointer">إلغاء</button>' +
+        '<button id="adm-save" ' + (pendingCount() ? '' : 'disabled ') + 'style="padding:8px 16px;border:0;border-radius:8px;' +
+          'background:' + (pendingCount() ? '#B4462A' : '#D8CFC2') + ';color:#fff;cursor:' + (pendingCount() ? 'pointer' : 'default') + '">' +
+          'حفظ التغييرات</button>' +
+      '</div>';
 
-    host.querySelectorAll('[data-act]').forEach(function (el) {
-      el.addEventListener('change', act);
-      el.addEventListener('click', act);
+    host.querySelectorAll('select[data-act="plan"]').forEach(function (el) {
+      el.addEventListener('change', stage);
     });
+    host.querySelectorAll('button[data-act="credits"]').forEach(function (el) {
+      el.addEventListener('click', stage);
+    });
+    host.querySelectorAll('button[data-act="status"]').forEach(function (el) {
+      el.addEventListener('click', actStatus);
+    });
+    var sv = document.getElementById('adm-save');
+    if (sv) sv.addEventListener('click', commitPending);
+    var cn = document.getElementById('adm-cancel');
+    if (cn) cn.addEventListener('click', function () { state.pending = {}; paint(); });
   }
 
-  function act(ev) {
+  function stage(ev) {
     var el = ev.currentTarget;
     var row = el.closest('tr');
     if (!row) return;
     var id = row.getAttribute('data-id');
+    var user = state.rows.filter(function (u) { return u.id === id; })[0];
+    if (!user) return;
+    var p = pendingFor(id);
+    if (el.getAttribute('data-act') === 'plan') {
+      if (el.value === user.plan) delete p.plan; else p.plan = el.value;
+    } else {
+      p.delta = (p.delta || 0) + parseInt(el.getAttribute('data-delta'), 10);
+      if (!p.delta) delete p.delta;
+    }
+    paint();
+  }
+
+  function commitPending() {
     var c = U.sb();
     if (!c) return;
-    var kind = el.getAttribute('data-act');
-    var p;
-    if (kind === 'plan') p = c.rpc('admin_set_plan', { p_user: id, p_plan: el.value });
-    else if (kind === 'credits') p = c.rpc('admin_add_credits', { p_user: id, p_delta: parseInt(el.getAttribute('data-delta'), 10) });
-    else if (kind === 'status') p = c.rpc('admin_set_status', { p_user: id, p_status: el.getAttribute('data-status') });
-    if (!p) return;
+    var ids = Object.keys(state.pending).filter(function (k) {
+      var p = state.pending[k];
+      return p.plan || p.delta;
+    });
+    if (!ids.length) return;
+    var btn = document.getElementById('adm-save');
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ...'; }
+    var chain = Promise.resolve();
+    var failed = [];
+    ids.forEach(function (id) {
+      var p = state.pending[id];
+      if (p.plan) {
+        chain = chain.then(function () {
+          return c.rpc('admin_set_plan', { p_user: id, p_plan: p.plan }).then(function (r) {
+            if (r.error) failed.push(r.error.message);
+          });
+        });
+      }
+      if (p.delta) {
+        chain = chain.then(function () {
+          return c.rpc('admin_add_credits', { p_user: id, p_delta: p.delta }).then(function (r) {
+            if (r.error) failed.push(r.error.message);
+          });
+        });
+      }
+    });
+    chain.then(function () {
+      state.pending = {};
+      if (failed.length) alert('تعذر حفظ بعض التغييرات: ' + failed[0]);
+      load();
+    });
+  }
+
+  function actStatus(ev) {
+    var el = ev.currentTarget;
+    var row = el.closest('tr');
+    if (!row) return;
+    var id = row.getAttribute('data-id');
+    var next = el.getAttribute('data-status');
+    var c = U.sb();
+    if (!c) return;
     el.disabled = true;
-    p.then(function (r) {
+    c.rpc('admin_set_status', { p_user: id, p_status: next }).then(function (r) {
       el.disabled = false;
       if (r.error) { alert('تعذر تنفيذ الإجراء: ' + r.error.message); return; }
+      state.pending = {};
       load();
     }).catch(function () { el.disabled = false; alert('تعذر تنفيذ الإجراء.'); });
   }
