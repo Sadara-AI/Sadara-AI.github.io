@@ -209,13 +209,31 @@ export function Accordion({ items }: { items: { q: string; a: string }[] }) {
   )
 }
 
+const LUCIDE: Record<string, string> = {
+  dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+}
+
+function Ico({ name }: { name: string }) {
+  return (
+    <svg className="sd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: LUCIDE[name] || '' }} />
+  )
+}
+
 export function AppShell({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) {
   const nav = [
-    { to: '/app', label: 'نظرة عامة', end: true },
-    { to: '/app/studio', label: 'جلسة جديدة' },
-    { to: '/app/products', label: 'المنتجات' },
-    { to: '/app/gallery', label: 'صوري' },
-    { to: '/app/billing', label: 'الاشتراك والرصيد' },
+    { to: '/app', label: 'نظرة عامة', end: true, icon: 'dashboard' },
+    { to: '/app/studio', label: 'جلسة جديدة', icon: 'camera' },
+    { to: '/app/products', label: 'المنتجات', icon: 'box' },
+    { to: '/app/gallery', label: 'صوري', icon: 'image' },
+    { to: '/app/billing', label: 'الاشتراك والرصيد', icon: 'wallet' },
   ]
   return (
     <div className="shell">
@@ -224,11 +242,11 @@ export function AppShell({ title, children, actions }: { title: string; children
         <div className="side__label">مساحة العمل</div>
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} className={({ isActive }) => (isActive ? 'is-active' : '')}>
-            <span className="dot" /> {n.label}
+            <Ico name={n.icon} /> {n.label}
           </NavLink>
         ))}
         <div className="side__label">أخرى</div>
-        <Link to="/admin" id="sd-owner-link" style={{ display: 'none' }}><span className="dot" /> لوحة المالك</Link>
+        <Link to="/admin" id="sd-owner-link" style={{ display: 'none' }}><Ico name="shield" /> لوحة المالك</Link>
         <Link to="/">← العودة للموقع</Link>
         <div className="side__credits">
           <div className="row between small"><span>الرصيد المتبقي</span><b>840</b></div>
