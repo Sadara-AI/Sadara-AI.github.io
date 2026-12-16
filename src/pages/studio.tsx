@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { isHttps, readPrefs } from '../cloud'
+import { isHttps, readPrefs, useCloud } from '../cloud'
+
+const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
+const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
 
@@ -76,6 +79,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [uploadName] = useState(qsSrc ? (qs.get('name') || '').slice(0, 120) : '')
   const [modelId, setModelId] = useState(() => (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
   const [picked, setPicked] = useState<string[]>([poses[0], poses[1]])
+  const cl = useCloud()
+  const [real, setReal] = useState(false)
+  const [resultUrls, setResultUrls] = useState<string[]>([])
+  const [genErr, setGenErr] = useState('')
   const [bg, setBg] = useState(BGS.some((b) => b.id === prefs.bg) ? prefs.bg! : BGS[0].id)
   // step 1 filters
   const [pq, setPq] = useState('')
@@ -145,15 +152,65 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     setProgress(0)
     const t = setInterval(() => {
       setProgress((p) => {
-        if (p >= 100) { clearInterval(t); setRunning(false); setDone(true); return 100 }
+        // a real run is finished by the function's response, never by the timer
+        const cap = real ? 92 : 100
+        if (p >= cap) { clearInterval(t); if (!real) { setRunning(false); setDone(true) } return cap }
         return p + 7
       })
     }, 130)
     return () => clearInterval(t)
-  }, [running])
+  }, [running, real])
 
-  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked([poses[0], poses[1]]) }
+  /** Real generation: create the session row, send the chosen image, show the signed URL we get back. */
+  const runGenerate = async () => {
+    setGenErr('')
+    setResultUrls([])
+    if (cl.status !== 'in' || !cl.sb || !cl.user) { setReal(false); setRunning(true); return }
+    setReal(true)
+    setRunning(true)
+    try {
+      const ins = await cl.sb.from('sessions').insert({
+        user_id: cl.user.id,
+        gender: 'f',
+        model_key: modelId,
+        background_key: bg,
+        pose_key: picked[0] || poses[0],
+        status: 'pending'
+      }).select('id').single()
+      if (ins.error || !ins.data) throw new Error('session')
+      const sid = String(ins.data.id)
+      const src = upload || product.img
+      const blob = await (await fetch(src)).blob()
+      const dataUrl = await new Promise<string>((res, rej) => {
+        const fr = new FileReader()
+        fr.onload = () => res(String(fr.result))
+        fr.onerror = () => rej(new Error('read'))
+        fr.readAsDataURL(blob)
+      })
+      const { data: sess } = await cl.sb.auth.getSession()
+      const token = sess?.session?.access_token
+      if (!token) throw new Error('auth')
+      const r = await fetch(SB_URL + '/functions/v1/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ session_id: sid, image_b64: dataUrl })
+      })
+      const j = await r.json()
+      if (!j.ok || !j.url) throw new Error(j.reason || 'failed')
+      setResultUrls([j.url])
+      setProgress(100)
+      setRunning(false)
+      setDone(true)
+    } catch (e) {
+      setGenErr('تعذّر إنشاء الصورة. لم يُخصم رصيد إن كان الطلب لم يصل. حاول مرة أخرى.')
+      setRunning(false)
+      setReal(false)
+    }
+  }
+
+  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked([poses[0], poses[1]]); setReal(false); setResultUrls([]); setGenErr('') }
   const results = looks.slice(0, Math.max(2, picked.length))
+  const shown = resultUrls.length ? resultUrls.map((u, i) => ({ id: 'gen-' + i, img: u })) : results
   const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
   const cost = picked.length * unit
   const short = !embedded && balance !== null && cost > balance
@@ -389,7 +446,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             )}
             <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(2)} disabled={running}>السابق</button>
-              <button className="btn btn--clay" onClick={() => setRunning(true)} disabled={running || short}>
+              <button className="btn btn--clay" onClick={runGenerate} disabled={running || short}>
                 {running ? <><span className="spin" />جارٍ الإنشاء…</> : <><Ico name="sparkles" />أنشئ {looksLabel(picked.length)}</>}
               </button>
             </div>
@@ -409,7 +466,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               </div>
             </div>
             <div className="grid g3" style={{ gap: 10 }}>
-              {results.map((r, i) => (
+              {shown.map((r, i) => (
                 <div key={r.id} className="plate plate--3x4">
                   <img src={r.img} alt={`إطلالة ${i + 1}`} />
                   <div className="plate__cap"><span>{bg}</span><span>{quality}</span></div>
@@ -417,7 +474,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               ))}
             </div>
             <div className="notice" style={{ marginTop: 16 }} role="status">
-              {note || 'الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.'}
+              {genErr || note || (resultUrls.length ? 'صورة مولّدة من صورة منتجك، محفوظة في صوري.' : 'الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.')}
             </div>
           </div>
         )}
