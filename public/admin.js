@@ -605,6 +605,18 @@
   }
 
   /* ---------- events ---------- */
+  function setDrawer(open) {
+    S.drawer = !!open;
+    var sh = host && host.querySelector('.a-shell');
+    if (sh) sh.classList.toggle('is-drawer', !!open);
+    document.body.style.overflow = open ? 'hidden' : '';
+    var btn = host && host.querySelector('[data-act="drawer"]');
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
+    }
+  }
+
   function wire() {
     var shell = host.querySelector('.a-shell');
     if (!shell || shell.__wired) return;
@@ -614,13 +626,13 @@
       var t = e.target.closest('[data-act]');
       if (!t || t.getAttribute('data-act') !== 'user-menu') setMenu(false);
       if (!t) {
-        if (e.target.closest('.a-nav') && S.drawer) { S.drawer = false; shell.classList.remove('is-drawer'); }
+        if (e.target.closest('.a-nav') && S.drawer) setDrawer(false);
         return;
       }
       var act = t.getAttribute('data-act');
       if (act === 'user-menu') { setMenu(t.getAttribute('aria-expanded') !== 'true'); return; }
-      if (act === 'drawer') { S.drawer = true; shell.classList.add('is-drawer'); }
-      else if (act === 'drawer-close') { S.drawer = false; shell.classList.remove('is-drawer'); }
+      if (act === 'drawer') { setDrawer(!S.drawer); }
+      else if (act === 'drawer-close') { setDrawer(false); }
       else if (act === 'refresh') { boot(); }
       else if (act === 'logout') {
         var c = U.sb();
@@ -678,11 +690,7 @@
       if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); return; }
     }
-    if (e.key === 'Escape' && S.drawer) {
-      S.drawer = false;
-      var sh = host && host.querySelector('.a-shell');
-      if (sh) sh.classList.remove('is-drawer');
-    }
+    if (e.key === 'Escape' && S.drawer) setDrawer(false);
   });
 
   /* ---------- boot ---------- */
