@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
 const productLinks = [
@@ -28,29 +28,61 @@ export function Brand({ dark = false }: { dark?: boolean }) {
   )
 }
 
-export function SiteHeader() {
-  const [open, setOpen] = useState<string | null>(null)
-  const [mobile, setMobile] = useState(false)
+function NavMenu({ id, items, title }: { id: string; items: typeof productLinks; title: string }) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const timer = useRef<number | null>(null)
   const loc = useLocation()
 
-  useEffect(() => {
-    setOpen(null)
-    setMobile(false)
-  }, [loc.pathname])
+  const clear = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null } }
+  const show = () => { clear(); setOpen(true) }
+  const hideNow = () => { clear(); setOpen(false) }
+  const hideSoon = () => { clear(); timer.current = window.setTimeout(() => setOpen(false), 200) }
 
-  const menu = (key: string, items: typeof productLinks, title: string) => (
-    <div className="nav__item" onMouseLeave={() => setOpen(null)}>
+  useEffect(() => { hideNow() }, [loc.pathname])
+  useEffect(() => () => clear(), [])
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); hideNow(); btn.current?.focus(); return }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const links = Array.from(wrap.current?.querySelectorAll<HTMLAnchorElement>('.nav__sub a') || [])
+      if (!links.length) return
+      e.preventDefault()
+      show()
+      window.setTimeout(() => {
+        const i = links.indexOf(document.activeElement as HTMLAnchorElement)
+        const next = e.key === 'ArrowDown'
+          ? links[(i + 1) % links.length]
+          : links[(i - 1 + links.length) % links.length]
+        ;(i === -1 ? links[0] : next).focus()
+      }, 0)
+    }
+  }
+
+  return (
+    <div
+      className="nav__item"
+      ref={wrap}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') show() }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') hideSoon() }}
+      onFocus={() => show()}
+      onBlur={(e) => { if (!wrap.current?.contains(e.relatedTarget as Node)) hideSoon() }}
+      onKeyDown={onKey}
+    >
       <button
-        aria-expanded={open === key}
-        onClick={() => setOpen(open === key ? null : key)}
-        onMouseEnter={() => setOpen(key)}
+        ref={btn}
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-controls={'menu-' + id}
+        onClick={() => (open ? hideNow() : show())}
       >
         {title} <span style={{ fontSize: '.6rem', opacity: 0.6 }}>▾</span>
       </button>
-      {open === key && (
-        <div className="nav__sub" onMouseLeave={() => setOpen(null)}>
+      {open && (
+        <div className="nav__sub" id={'menu-' + id} role="menu">
           {items.map((i) => (
-            <Link key={i.to} to={i.to}>
+            <Link key={i.to} to={i.to} role="menuitem" tabIndex={-1}>
               <b>{i.label}</b>
               <i>{i.desc}</i>
             </Link>
@@ -59,14 +91,21 @@ export function SiteHeader() {
       )}
     </div>
   )
+}
+
+export function SiteHeader() {
+  const [mobile, setMobile] = useState(false)
+  const loc = useLocation()
+
+  useEffect(() => { setMobile(false) }, [loc.pathname])
 
   return (
     <header className="topbar">
       <div className="wrap topbar__inner">
         <Brand />
         <nav className="nav" aria-label="القائمة الرئيسية">
-          {menu('p', productLinks, 'المنتجات')}
-          {menu('r', resourceLinks, 'الموارد')}
+          <NavMenu id="p" items={productLinks} title="المنتجات" />
+          <NavMenu id="r" items={resourceLinks} title="الموارد" />
           <NavLink to="/pricing">الباقات</NavLink>
           <NavLink to="/about">من نحن</NavLink>
         </nav>
