@@ -1094,3 +1094,7 @@ body:has(.lb) { overflow: hidden; }
 .sessrow__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sessrow__main b { font-size: .88rem; display: flex; align-items: center; }
 .sessrow__main small { font-size: .76rem; }
+.nt__count { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 16px; height: 16px; padding-inline: 4px; border-radius: 999px; background: var(--clay); color: var(--white); font-size: .64rem; font-weight: 700; display: inline-grid; place-items: center; }
+.nt__empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 16px; text-align: center; color: var(--muted); }
+.nt__empty b { color: var(--ink); font-size: .9rem; }
+.nt__empty small { font-size: .78rem; }
