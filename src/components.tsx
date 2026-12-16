@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { readStore } from './cloud'
+import { planInfo, readStore, useAccount } from './cloud'
 
 const LUCIDE: Record<string, string> = {
   dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
@@ -462,6 +462,8 @@ function UserMenu() {
 
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
+  const { acct } = useAccount()
+  const plan = planInfo(acct?.plan || 'free')
   const [store, setStore] = useState(readStore())
   useEffect(() => {
     const on = () => setStore(readStore())
@@ -493,11 +495,11 @@ export function AppShell({ title, children }: { title: string; children: React.R
           <span><Ico name="store" /></span>
           {store ? <div><b>متجري · شوبيفاي</b><small dir="ltr">{store}</small></div> : <div><b>اربط متجرك</b><small>شوبيفاي · سلة قريباً</small></div>}
         </Link>
-        <div className="side__credits" style={{ marginTop: 8 }}>
-          <div className="row between small"><span>الرصيد المتبقي</span><b>840</b></div>
-          <div className="meter"><i style={{ width: '70%' }} /></div>
-          <div className="tiny muted" style={{ marginTop: 6 }}>من 1200 رصيد شهرياً · باقة Pro</div>
-        </div>
+        <Link to="/app/billing" className="side__credits" style={{ marginTop: 8 }}>
+          <div className="row between small"><span>الرصيد المتبقي</span><b>{acct ? acct.credits : '—'}</b></div>
+          <div className="meter"><i style={{ width: `${acct && plan.allowance ? Math.min(100, Math.round((acct.credits / plan.allowance) * 100)) : 0}%` }} /></div>
+          <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? `الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً` : 'جارٍ تحميل الرصيد…'}</div>
+        </Link>
       </aside>
       <div style={{ minWidth: 0 }}>
         <div className="appbar">

@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { looks, products as demoProducts } from '../data'
+import { looks, plans, products as demoProducts } from '../data'
 import { AppShell, Ico } from '../components'
 import { BGS } from './studio'
-import { fmtDate, isHttps, readPrefs, readStore, storeDomain, useCloud, writePrefs, writeStore, type Sb } from '../cloud'
+import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -739,6 +739,140 @@ export function Settings() {
           <IntegrationsSection />
           <StudioSection />
           <SecuritySection sb={sb} />
+        </div>
+      </div>
+    </AppShell>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* billing                                                             */
+/* ------------------------------------------------------------------ */
+
+type Move = { id: string; delta: number; label: string; date: string | null }
+
+/** Turns a ledger reason code into Arabic; unknown codes fall back to add/charge. */
+function moveLabel(raw: unknown, delta: number) {
+  const k = String(raw || '').toLowerCase()
+  const MAP: Record<string, string> = {
+    signup: 'رصيد الترحيب', welcome: 'رصيد الترحيب', grant: 'رصيد مضاف', bonus: 'رصيد هدية', admin: 'تعديل من الإدارة',
+    admin_add: 'تعديل من الإدارة', monthly: 'تجديد الرصيد الشهري', renewal: 'تجديد الرصيد الشهري', refund: 'استرجاع رصيد',
+    session: 'جلسة تصوير', image: 'صورة مولّدة', generate: 'صورة مولّدة', generation: 'صورة مولّدة', sample: 'عيّنة مجانية', purchase: 'شراء رصيد',
+  }
+  for (const key of Object.keys(MAP)) if (k.includes(key)) return MAP[key]
+  return delta >= 0 ? 'رصيد مضاف' : 'خصم رصيد'
+}
+
+export function Billing() {
+  const { cl, acct } = useAccount()
+  const [moves, setMoves] = useState<Move[] | null>(null)
+  const [pick, setPick] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+
+  useEffect(() => {
+    if (cl.status === 'out') { setMoves([]); return }
+    if (cl.status !== 'in') return
+    cl.sb.from('credit_ledger').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(50)
+      .then((r: { error?: unknown; data?: Record<string, unknown>[] }) => {
+        if (r.error) { setMoves([]); return }
+        setMoves((r.data || []).map((m, i) => {
+          const delta = Number(m.delta) || 0
+          return { id: String(m.id ?? i), delta, label: moveLabel(m.reason ?? m.kind ?? m.source ?? m.note, delta), date: (m.created_at as string) || null }
+        }))
+      })
+  }, [cl])
+
+  const cur = planInfo(acct?.plan || 'free')
+  const credits = acct?.credits ?? 0
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
+  const usedMonth = (moves || []).filter((m) => m.delta < 0 && m.date && new Date(m.date) >= monthStart).reduce((a, m) => a - m.delta, 0)
+  const pct = cur.allowance ? Math.min(100, Math.round((credits / cur.allowance) * 100)) : 0
+  const target = pick && pick !== cur.id ? plans.find((p) => p.id === pick) : null
+  const up = target ? target.monthly > cur.monthly : false
+
+  return (
+    <AppShell title="الاشتراك والرصيد">
+      {cl.status === 'out' && <div className="notice notice--warn" style={{ marginBottom: 16 }}>سجّل الدخول لعرض باقتك ورصيدك. <Link to="/login" className="underlined">تسجيل الدخول</Link></div>}
+      <div className="bill">
+        <section className="bill__card" aria-labelledby="bill-plan">
+          <div className="row between">
+            <h2 id="bill-plan">باقتك</h2>
+            {acct && <span className="tag tag--pine">نشطة</span>}
+          </div>
+          {!acct ? (
+            <div style={{ display: 'grid', gap: 10, marginTop: 14 }}><span className="skel" style={{ width: '50%', height: 22 }} /><span className="skel" style={{ width: '80%' }} /><span className="skel" /></div>
+          ) : (
+            <>
+              <div className="bill__plan">
+                <b>{cur.name}</b>
+                <span>{cur.monthly ? <><span dir="ltr">${cur.monthly}</span> / شهر</> : 'مجاناً'}</span>
+              </div>
+              <div className="bill__bal">
+                <div><small>الرصيد المتبقي</small><b>{credits}</b></div>
+                <div><small>الرصيد الشهري</small><span>{cur.allowance}</span></div>
+                <div><small>مستخدم هذا الشهر</small><span>{moves ? usedMonth : '—'}</span></div>
+              </div>
+              <div className="meter" role="img" aria-label={`متبقٍ ${pct}% من الرصيد الشهري`}><i style={{ width: `${pct}%` }} /></div>
+              <p className="tiny muted" style={{ marginTop: 8 }}>
+                يكفي رصيدك لنحو {Math.floor(credits / 30)} صورة بجودة HD أو 2K، أو {Math.floor(credits / 60)} بدقة 4K.
+              </p>
+            </>
+          )}
+        </section>
+
+        <section className="bill__card" aria-labelledby="bill-change">
+          <h2 id="bill-change">الباقات</h2>
+          <div className="bill__plans" role="radiogroup" aria-label="اختر باقة">
+            {plans.map((p) => {
+              const isCur = acct && p.id === cur.id
+              const on = (pick ?? cur.id) === p.id
+              return (
+                <button key={p.id} type="button" role="radio" aria-checked={on} className={`bill__opt${on ? ' is-on' : ''}`} onClick={() => { setPick(p.id); setNote('') }}>
+                  <span><b>{p.name}</b><small>{p.credits}</small></span>
+                  <span className="bill__price">{p.monthly ? <span dir="ltr">${p.monthly}</span> : 'مجاناً'}{p.monthly ? <small>/ شهر</small> : null}</span>
+                  {isCur && <span className="tag">باقتك</span>}
+                </button>
+              )
+            })}
+          </div>
+          {target && (
+            <div className="bill__cta">
+              <button type="button" className="btn btn--clay btn--block" onClick={() => setNote('الدفع غير مفعّل بعد. سنفتح تغيير الباقة فور ربط بوابة الدفع، ولن يُخصم منك شيء الآن.')}>
+                {up ? `الترقية إلى ${target.name}` : `التحويل إلى ${target.name}`}
+              </button>
+            </div>
+          )}
+          <p className={note ? 'notice' : 'tiny muted'} style={{ marginTop: 12 }} role="status">{note || 'قارن المزايا كاملة في صفحة الباقات.'} {!note && <Link to="/pricing" className="underlined">عرض الباقات</Link>}</p>
+        </section>
+      </div>
+
+      <h2 className="bill__h">حركة الرصيد</h2>
+      <div className="table-wrap">
+        {moves === null ? (
+          [0, 1, 2].map((i) => <div key={i} className="skel-row"><span className="skel" style={{ width: '20%' }} /><span className="skel" style={{ width: '40%' }} /><span className="skel" style={{ width: '10%' }} /></div>)
+        ) : !moves.length ? (
+          <div className="table__empty"><b>لا حركات رصيد بعد</b><span>كل إضافة أو خصم من رصيدك يظهر هنا.</span></div>
+        ) : (
+          <table className="table">
+            <thead><tr><th>التاريخ</th><th>البيان</th><th style={{ textAlign: 'end' }}>الرصيد</th></tr></thead>
+            <tbody>
+              {moves.map((m) => (
+                <tr key={m.id}>
+                  <td className="muted small">{fmtDate(m.date)}</td>
+                  <td>{m.label}</td>
+                  <td style={{ textAlign: 'end' }}><b className={m.delta >= 0 ? 'bill__plus' : 'bill__minus'} dir="ltr">{m.delta > 0 ? '+' : ''}{m.delta}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <h2 className="bill__h">الفواتير</h2>
+      <div className="table-wrap">
+        <div className="table__empty">
+          <b>لا فواتير بعد</b>
+          <span>{cur.monthly ? 'ستظهر فواتير اشتراكك هنا.' : 'حسابك على الباقة المجانية، فلا توجد فواتير. أول فاتورة ستظهر هنا بعد أول اشتراك مدفوع.'}</span>
         </div>
       </div>
     </AppShell>

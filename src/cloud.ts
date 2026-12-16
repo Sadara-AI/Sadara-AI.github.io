@@ -1,5 +1,6 @@
 // Bridge to the vanilla cloud layer (public/cloud.js), which loads the Supabase client after the bundle.
 import { useEffect, useState } from 'react'
+import { plans } from './data'
 
 // The Supabase client comes from a CDN script, so it is typed loosely here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,4 +85,39 @@ export function fmtDate(iso?: string | null) {
   if (!iso) return '—'
   const d = new Date(iso)
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/* ---------- account: plan + credits, shared by the sidebar and billing ---------- */
+
+export type Account = { plan: string; credits: number }
+let accountCache: { at: number; uid: string; v: Account } | null = null
+
+/** The signed-in user's plan and credit balance (cached for 30s across pages). */
+export function useAccount(): { cl: CloudState; acct: Account | null; reload: () => void } {
+  const cl = useCloud()
+  const [acct, setAcct] = useState<Account | null>(null)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (cl.status !== 'in') return
+    const uid = cl.user!.id
+    if (!tick && accountCache && accountCache.uid === uid && Date.now() - accountCache.at < 30000) { setAcct(accountCache.v); return }
+    let alive = true
+    cl.sb.from('profiles').select('credits,plan').eq('id', uid).maybeSingle().then((r: { data?: { credits?: number; plan?: string } | null }) => {
+      if (!alive || !r.data) return
+      const v = { plan: r.data.plan || 'free', credits: Number(r.data.credits || 0) }
+      accountCache = { at: Date.now(), uid, v }
+      setAcct(v)
+    })
+    return () => { alive = false }
+  }, [cl, tick])
+  return { cl, acct, reload: () => setTick((t) => t + 1) }
+}
+
+export type PlanInfo = { id: string; name: string; monthly: number; allowance: number }
+/** Maps the profile's plan code (free | starter | pro | business) to the public plan card data. */
+export function planInfo(code: string): PlanInfo {
+  const id = code === 'free' || !code ? 'starter' : code
+  const p = plans.find((x) => x.id === id) ?? plans[0]
+  const allowance = parseInt(p.credits.replace(/[^0-9 ]/g, '').trim(), 10) || 0
+  return { id: p.id, name: p.name, monthly: p.monthly, allowance }
 }

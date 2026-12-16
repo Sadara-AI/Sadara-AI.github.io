@@ -1,10 +1,9 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { looks, models, plans, products } from '../data'
+import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
 
 export { Studio } from './studio'
-export { Products, MyGallery, Settings } from './workspace'
+export { Products, MyGallery, Settings, Billing } from './workspace'
 
 const SHOOTS = [
   { name: 'عباية كلوش مطرزة', model: 'ليان', n: 6, when: 'اليوم · 11:20', status: 'مكتملة', img: '/img/look-01.jpg' },
@@ -115,61 +114,6 @@ export function Dashboard() {
           </section>
         </div>
 
-      </div>
-    </AppShell>
-  )
-}
-
-export function Billing() {
-  const [plan, setPlan] = useState('pro')
-  const [note, setNote] = useState('')
-  return (
-    <AppShell title="الاشتراك والرصيد">
-      <div className="grid g2" style={{ gap: 16, alignItems: 'start' }}>
-        <div className="card">
-          <div className="row between"><h3 style={{ fontSize: '1.05rem' }}>الباقة الحالية</h3><span className="tag tag--pine">نشطة</span></div>
-          <div className="plan__price" style={{ marginTop: 12 }}>$20<small>/ شهر</small></div>
-          <div className="small muted" style={{ marginTop: 4 }}>الاحترافية · تتجدد في 1 يناير 2027</div>
-          <div className="meter" style={{ marginTop: 16 }}><i style={{ width: '70%' }} /></div>
-          <div className="row between tiny muted" style={{ marginTop: 6 }}><span>360 رصيداً مستخدماً</span><span>840 متبقياً</span></div>
-        </div>
-        <div className="card">
-          <h3 style={{ fontSize: '1.05rem' }}>تغيير الباقة</h3>
-          <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
-            {plans.filter((p) => p.id !== 'starter').map((p) => (
-              <button key={p.id} className="row between" onClick={() => setPlan(p.id)}
-                style={{ background: plan === p.id ? 'var(--paper)' : 'transparent', border: `1px solid ${plan === p.id ? 'var(--ink)' : 'var(--line)'}`, borderRadius: 10, padding: '12px 14px', cursor: 'pointer', textAlign: 'start' }}>
-                <span><b>{p.name}</b><div className="tiny muted">{p.credits}</div></span>
-                <span className="mono">${p.monthly}/شهر</span>
-              </button>
-            ))}
-          </div>
-          <button className="btn btn--clay btn--block" style={{ marginTop: 14 }} onClick={() => setNote('الدفع غير مفعّل بعد. سنفتح الترقية فور ربط بوابة الدفع.')}>تأكيد التغيير</button>
-          <div className="tiny muted" style={{ marginTop: 8 }} role="status">{note || 'لا يوجد دفع فعلي في هذه النسخة.'}</div>
-        </div>
-      </div>
-
-      <h2 style={{ fontSize: '1.1rem', margin: '26px 0 12px' }}>الفواتير</h2>
-      <div className="table-wrap">
-        <table className="table table--inv">
-          <colgroup>
-            <col style={{ width: '22%' }} />
-            <col />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '18%' }} />
-          </colgroup>
-          <thead><tr><th>التاريخ</th><th>البيان</th><th className="num">المبلغ</th><th className="center">الحالة</th></tr></thead>
-          <tbody>
-            <tr className="table__empty-row">
-              <td colSpan={4}>
-                <div className="table__empty">
-                  <b>لا فواتير بعد</b>
-                  <span>الدفع غير موصول بعد، والحساب على الباقة المجانية. أول فاتورة هتظهر هنا بعد أول اشتراك.</span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </AppShell>
   )

@@ -251,12 +251,6 @@
   /* ---------- real numbers inside the customer app ---------- */
   var SYNCED_PATH = '';
 
-  function planLabel(p) {
-    if (p === 'pro') return 'Pro';
-    if (p === 'business') return 'Business';
-    return 'مجانية';
-  }
-
   function setLeaf(el, v) {
     var t = String(v);
     if (el && el.textContent.trim() !== t) el.textContent = t;
@@ -313,16 +307,6 @@
     leaves.forEach(function (el) {
       if (el.children.length) return;
       var t = (el.textContent || '').trim();
-      if (/^من\s+[0-9]+\s+(رصيد\s+)?شهرياً/.test(t)) {
-        var line = t.replace(/من\s+[0-9]+/, 'من ' + n.credits);
-        if (/باقة\s+\S+/.test(line)) {
-          line = line.replace(/باقة\s+\S+/, 'باقة ' + planLabel(n.plan));
-        }
-        el.textContent = line;
-      }
-      if (/^[0-9]+\s+رصيداً مستخدماً$/.test(t)) {
-        el.textContent = n.used + ' رصيداً مستخدماً';
-      }
       if (/^[0-9]+\s+منتجاً\s+·\s+[0-9]+\s+عارضين$/.test(t)) {
         el.textContent = n.products + ' منتجاً · 4 عارضين';
       }
@@ -340,23 +324,6 @@
       });
       if (leaves.length) setLeaf(leaves[0], n.images);
     });
-
-    // plan name inside the "الباقة الحالية" card on the overview
-    if (n.plan === 'free') {
-      [].slice.call(document.querySelectorAll('*')).forEach(function (el) {
-        if (el.children.length) return;
-        var t = (el.textContent || '').trim();
-        if (t !== 'الاحترافية' && t !== 'الأعمال') return;
-        var box = el;
-        for (var i = 0; i < 4 && box; i++) {
-          if ((box.textContent || '').indexOf('الباقة الحالية') > -1) {
-            el.textContent = 'الباقة المجانية';
-            return;
-          }
-          box = box.parentElement;
-        }
-      });
-    }
 
     // app home: stat cards and the recent-shoots table carry data-sync hooks
     [['products', n.products], ['sessions', n.sessionCount], ['images', n.images], ['credits', n.credits]].forEach(function (kv) {
@@ -413,50 +380,6 @@
       }
     }
 
-    // current plan card: a free account must not show a paid price
-    [].slice.call(document.querySelectorAll('*')).forEach(function (el) {
-      if (el.children.length) return;
-      if ((el.textContent || '').trim() !== 'الباقة الحالية') return;
-      var card = el;
-      while (card && card !== document.body) {
-        var cls = (card.className || '').toString();
-        if (/(^|\s)card(\s|$)/.test(cls)) break;
-        card = card.parentElement;
-      }
-      if (!card || card === document.body || card.getAttribute('data-sb-plan')) return;
-      card.setAttribute('data-sb-plan', '1');
-      if (n.plan === 'free') {
-        var walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT, null);
-        var node;
-        while ((node = walker.nextNode())) {
-          var v = node.nodeValue || '';
-          if (/\$\s*[0-9]+/.test(v)) node.nodeValue = v.replace(/\$\s*[0-9]+/, '$0');
-          if (/^(الاحترافية|الأعمال)\b/.test(v.trim())) {
-            node.nodeValue = v.replace(/(الاحترافية|الأعمال)/, 'الباقة المجانية');
-          }
-        }
-      }
-      [].slice.call(card.querySelectorAll('*')).forEach(function (x) {
-        if (x.children.length) return;
-        var t = (x.textContent || '').trim();
-        if (/^(Pro|Business)$/.test(t) && n.plan === 'free') x.textContent = 'مجانية';
-      });
-    });
-
-    // invoices table: no payments are wired, so do not show paid rows
-    var invRows = rows.filter(function (tr) { return /\$/.test(tr.textContent || ''); });
-    if (invRows.length) {
-      var it = invRows[0].parentElement;
-      var icols = invRows[0].children.length;
-      if (it && !it.getAttribute('data-sb-synced')) {
-        it.setAttribute('data-sb-synced', '1');
-        it.innerHTML = '<tr class="table__empty-row"><td colspan="' + icols + '">' +
-          '<div class="table__empty">' + ico('folder', 'sd-empty-ico') +
-            '<b>لا فواتير بعد</b>' +
-            '<span>الدفع غير موصول بعد، والحساب على الباقة المجانية. أول فاتورة هتظهر هنا بعد أول اشتراك.</span>' +
-          '</div></td></tr>';
-      }
-    }
   }
 
   function startAppSync() {

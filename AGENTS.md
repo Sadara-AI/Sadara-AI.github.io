@@ -52,14 +52,15 @@ The vanilla runtime has these parts:
 
 ```
 src/App.tsx          routes
-src/cloud.ts         useCloud() (Supabase session from cloud.js), local UI prefs (sadara.prefs, sadara.store),
+src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() + planInfo() (plan and credits,
+                     cached 30s, used by the sidebar and billing), local UI prefs (sadara.prefs, sadara.store),
                      storeDomain(), isHttps(), fmtDate()
 src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
                      UserMenu, Notifications), Accordion, PageHead
 src/styles.css       design tokens and every component class
 src/data.ts          demo models / looks / products / plans / faqs / posts
-src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard, billing),
-                     workspace (products + Shopify import, my images + viewer, settings: account, password,
+src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard),
+                     workspace (billing: real plan, credits and credit_ledger history; products + Shopify import, my images + viewer, settings: account, password,
                      integrations, studio defaults, security), studio (the 4-step wizard)
 public/*.js|css      vanilla runtime (above)
 scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json
