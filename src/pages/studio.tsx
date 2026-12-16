@@ -4,6 +4,14 @@ import { isHttps, readPrefs } from '../cloud'
 import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
 
+/** An image that falls back to a quiet placeholder instead of a broken-image icon. */
+function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
+  const [bad, setBad] = useState(false)
+  useEffect(() => { setBad(false) }, [src])
+  if (!src || bad) return <span className="photo-missing" aria-hidden="true"><Ico name="image" /></span>
+  return <img src={src} alt={alt} loading="lazy" onError={() => setBad(true)} />
+}
+
 const steps = ['المنتج', 'العارض والوضعيات', 'الخلفية والجودة', 'المراجعة والإنشاء']
 const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
 type Bg = { id: string; kind: 'استوديو' | 'خارجي' | 'داخلي'; img?: string; swatch?: string }
@@ -205,7 +213,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 const on = productId === p.id && !upload
                 return (
                   <button key={p.id} onClick={() => pickProduct(p.id)} className={`pick${on ? ' is-on' : ''}`} aria-pressed={on}>
-                    <span className="pick__img"><img src={p.img} alt="" loading="lazy" /></span>
+                    <span className="pick__img"><Photo src={p.img} /></span>
                     <span className="pick__meta"><b>{p.name}</b><small><span>{p.category}</span><span dir="ltr">{p.sku}</span></small></span>
                     {p.status !== 'جاهز' && <span className="pick__badge">{p.status}</span>}
                     {on && <span className="pick__check"><Ico name="check" /></span>}
@@ -273,7 +281,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 const on = modelId === m.id
                 return (
                   <button key={m.id} className={`mpick${on ? ' is-on' : ''}`} onClick={() => setModelId(m.id)} aria-pressed={on}>
-                    <span className="mpick__img"><img src={m.img} alt="" loading="lazy" /></span>
+                    <span className="mpick__img"><Photo src={m.img} /></span>
                     <span className="mpick__meta">
                       <b>{m.name}</b>
                       <small>{m.country} · {m.height}</small>
@@ -327,7 +335,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 return (
                   <button key={b.id} role="radio" aria-checked={on} className={`bgpick${on ? ' is-on' : ''}`} onClick={() => setBg(b.id)}>
                     <span className="bgpick__img" style={b.swatch ? { background: b.swatch } : undefined}>
-                      {b.img ? <img src={b.img} alt="" loading="lazy" /> : <span className="bgpick__floor" />}
+                      {b.img ? <Photo src={b.img} /> : <span className="bgpick__floor" />}
                     </span>
                     <span className="bgpick__meta"><b>{b.id}</b><small>{b.kind}</small></span>
                     {on && <span className="pick__check"><Ico name="check" /></span>}
@@ -358,7 +366,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             <h2 style={{ fontSize: '1.4rem' }}>المراجعة</h2>
             <p className="small muted" style={{ marginTop: 6 }}>راجع الإعدادات قبل الإنشاء. يُخصم الرصيد عند اكتمال الصور فقط.</p>
             <div className="review">
-              <div className="review__img"><img src={sourceImg} alt="المنتج" /></div>
+              <div className="review__img"><Photo src={sourceImg} alt="المنتج" /></div>
               <div className="card review__card">
                 <div className="kv"><span className="muted">المنتج</span><b>{upload ? (uploadName || 'صورة مرفوعة') : product.name}</b></div>
                 <div className="kv"><span className="muted">العارض</span><b>{model.name} · {model.country}</b></div>
