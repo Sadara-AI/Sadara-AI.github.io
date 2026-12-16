@@ -433,7 +433,7 @@ export function MyGallery() {
   useEffect(() => {
     if (open === null) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(null)
+      if (e.key === 'Escape') { setOpen(null); setNote(''); setSaved(null) }
       if (e.key === 'ArrowLeft') setOpen((i) => (i === null ? i : Math.min(list.length - 1, i + 1)))
       if (e.key === 'ArrowRight') setOpen((i) => (i === null ? i : Math.max(0, i - 1)))
     }
@@ -442,6 +442,8 @@ export function MyGallery() {
   }, [open, list.length])
 
   const cur = open !== null ? list[open] : null
+  // closing the viewer clears its confirmation too: the message belongs to the viewer that showed it
+  const closeLb = () => { setOpen(null); setNote(''); setSaved(null) }
   // the file name is Latin, so it gets its own LTR isolate inside the Arabic sentence
   const noteView = saved
     ? <>تم تنزيل <bdi dir="ltr">{saved.file}</bdi> ({saved.size}).</>
@@ -519,7 +521,7 @@ export function MyGallery() {
       <p className="tiny muted" style={{ marginTop: 14 }}>تُحفظ الصور 90 يوماً في باقتك الحالية. {tab === 'demo' && 'الأمثلة للعرض فقط وليست من حسابك.'}</p>
 
       {cur && createPortal(
-        <div className="lb" role="dialog" aria-modal="true" aria-label={cur.title} onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(null) }}>
+        <div className="lb" role="dialog" aria-modal="true" aria-label={cur.title} onMouseDown={(e) => { if (e.target === e.currentTarget) { setOpen(null); setNote(''); setSaved(null) } }}>
           <div className="lb__box">
             <div className="lb__img">
               {cur.url ? <img src={cur.full || cur.url} alt={cur.title} /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
@@ -536,7 +538,7 @@ export function MyGallery() {
                   {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => <option key={f} value={f}>{FMT_LABEL[f]}</option>)}
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : 'تنزيل'}</button>
-                <button type="button" className="iconbtn" onClick={() => setOpen(null)} aria-label="إغلاق" autoFocus><Ico name="x" /></button>
+                <button type="button" className="iconbtn" onClick={closeLb} aria-label="إغلاق" autoFocus><Ico name="x" /></button>
               </div>
             </div>
           </div>
