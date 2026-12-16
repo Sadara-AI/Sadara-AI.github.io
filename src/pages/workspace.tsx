@@ -289,7 +289,7 @@ export function Products() {
 /* my images                                                           */
 /* ------------------------------------------------------------------ */
 
-type Pic = { id: string; url: string; title: string; sub: string; date?: string | null; demo: boolean }
+type Pic = { id: string; url: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean }
 
 export function MyGallery() {
   const cl = useCloud()
@@ -304,15 +304,31 @@ export function MyGallery() {
     if (cl.status === 'out') { setMine([]); return }
     if (cl.status !== 'in') return
     cl.sb.from('images').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(500)
-      .then((r: { error?: unknown; data?: Record<string, unknown>[] }) => {
-        setMine((r.data || []).map((im) => ({
-          id: String(im.id),
-          url: isHttps(im.url) ? im.url : '',
-          title: im.kind === 'sample' ? 'صورة عيّنة' : 'صورة مولّدة',
-          sub: String(im.resolution || '').toUpperCase() === 'SAMPLE' ? 'عيّنة مجانية' : String(im.resolution || ''),
-          date: (im.created_at as string) || null,
-          demo: false,
-        })))
+      .then(async (r: { error?: unknown; data?: Record<string, unknown>[] }) => {
+        const rows = r.data || []
+        // generated files live in a private bucket: rows carry the storage path, never a public URL
+        const paths = rows.map((im) => String(im.url || '')).filter((u) => u && !isHttps(u))
+        const signed: Record<string, string> = {}
+        if (paths.length) {
+          const s = await cl.sb.storage.from('generated').createSignedUrls(paths, 3600)
+          ;(s.data || []).forEach((x: { path?: string; signedUrl?: string }) => {
+            if (x.path && x.signedUrl) signed[x.path] = x.signedUrl
+          })
+        }
+        setMine(rows.map((im) => {
+          const raw = String(im.url || '')
+          const path = raw && !isHttps(raw) ? raw : ''
+          return {
+            id: String(im.id),
+            url: isHttps(raw) ? raw : signed[path] || '',
+            path,
+            pub: !!im.is_public,
+            title: im.kind === 'sample' ? 'صورة عيّنة' : 'صورة مولّدة',
+            sub: String(im.resolution || '').toUpperCase() === 'SAMPLE' ? 'عيّنة مجانية' : String(im.resolution || ''),
+            date: (im.created_at as string) || null,
+            demo: false,
+          }
+        }))
       })
   }, [cl])
 
@@ -325,6 +341,14 @@ export function MyGallery() {
   const loading = tab === 'mine' && mine === null
   const switchTab = (t: 'mine' | 'demo') => { setTab(t); setSel([]); setNote('') }
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  // gallery is opt-in: an image stays private until its owner publishes it
+  const setPublic = async (p: Pic) => {
+    const next = !p.pub
+    const r = await cl.sb.rpc('set_image_public', { p_image: p.id, p_public: next })
+    if (r.error) { setNote('تعذّر تحديث ظهور الصورة. حاول مرة أخرى.'); return }
+    setMine((m) => (m || []).map((x) => (x.id === p.id ? { ...x, pub: next } : x)))
+    setNote(next ? 'الصورة الآن ظاهرة في المعرض العام.' : 'الصورة خاصة مرة أخرى.')
+  }
 
   const download = (items: Pic[]) => {
     const ok = items.filter((p) => p.url)
@@ -404,6 +428,11 @@ export function MyGallery() {
                   {p.url ? <img src={p.url} alt="" loading="lazy" /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
                 </button>
                 <button type="button" className="gal__sel" aria-pressed={on} aria-label={on ? 'إلغاء التحديد' : 'تحديد'} onClick={() => toggle(p.id)}>{on && <Ico name="check" />}</button>
+                {!p.demo && (
+                  <button type="button" className={'gal__pub' + (p.pub ? ' is-on' : '')} aria-pressed={!!p.pub} aria-label={p.pub ? 'إخفاء من المعرض العام' : 'إظهار في المعرض العام'} onClick={() => setPublic(p)}>
+                    <small>{p.pub ? 'في المعرض' : 'خاصة'}</small>
+                  </button>
+                )}
                 <div className="gal__cap"><b>{p.title}</b><small>{p.demo ? p.sub : `${fmtDate(p.date)}${p.sub ? ' · ' + p.sub : ''}`}</small></div>
               </div>
             )
