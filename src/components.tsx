@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { jobBadgeStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr } from './cloud'
+import { jobBadgeStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
 
 const LUCIDE: Record<string, string> = {
   dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
@@ -278,25 +278,71 @@ function initials(s: string) {
   return t.split('@')[0].slice(0, 2).toUpperCase()
 }
 
-const NOTES = [
-  { id: 'shoot-ready-1', icon: 'image', to: '/app/gallery', title: 'جلسة «عباية كلوش مطرزة» جاهزة', sub: '6 صور بانتظار مراجعتك', when: 'اليوم · 11:20' },
-  { id: 'shoot-processing-1', icon: 'camera', to: '/app/gallery', title: 'جلسة «ثوب قطني سادة» قيد المعالجة', sub: 'سنخبرك عند اكتمال الصور', when: '12 ديسمبر' },
-  { id: 'credits-renew-1', icon: 'wallet', to: '/app/billing', title: 'يتجدد رصيدك في 1 يناير', sub: 'الرصيد غير المستخدم لا يُرحّل في الباقة الحالية', when: 'تذكير' },
-]
 const SEEN_KEY = 'sadara.notesSeen'
 
-/** Notification bell in the app header: unread dot, list of recent studio events. */
+function sinceShort(iso: string) {
+  if (!iso) return ''
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (m < 1) return 'الآن'
+  if (m < 60) return `قبل ${m} دقيقة`
+  const h = Math.round(m / 60)
+  if (h < 24) return `قبل ${h} ساعة`
+  const d = Math.round(h / 24)
+  return d === 1 ? 'قبل يوم' : `قبل ${d} أيام`
+}
+
+type Note = { id: string; icon: string; to: string; title: string; sub: string; when: string; isNew: boolean }
+
+/** Notification bell in the app header: real studio events, unread until the list is opened. */
 function Notifications() {
   const [open, setOpen] = useState(false)
-  const [seen, setSeen] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]') } catch { return [] }
-  })
+  const [items, setItems] = useState<Note[]>([])
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const loc = useLocation()
-  const unread = NOTES.filter((n) => !seen.includes(n.id)).length
+  const cl = useCloud()
+  const unread = items.filter((n) => n.isNew).length
 
   useEffect(() => { setOpen(false) }, [loc.pathname])
+
+  const load = useCallback(async () => {
+    if (cl.status !== 'in' || !cl.sb) { setItems([]); return }
+    const r = await cl.sb.from('jobs')
+      .select('id,status,error,pose,quality,seen,created_at,stage_at')
+      .eq('user_id', cl.user!.id)
+      .in('status', ['done', 'failed'])
+      .order('created_at', { ascending: false })
+      .limit(20)
+    const rows = (r.data || []) as Job[]
+    setItems(rows.map((j) => ({
+      id: j.id,
+      icon: j.status === 'failed' ? 'info' : 'image',
+      to: '/app/gallery',
+      title: j.status === 'failed' ? 'تعذّر توليد صورة' : 'اكتملت صورة جديدة في صوري',
+      sub: j.status === 'failed'
+        ? String(j.error || 'لم تكتمل الصورة').slice(0, 70)
+        : `${j.pose || 'إطلالة'} · ${j.quality || ''}`.replace(/ · $/, ''),
+      when: sinceShort(String(j.created_at || j.stage_at || '')),
+      isNew: !j.seen,
+    })))
+  }, [cl])
+
+  useEffect(() => { void load() }, [load])
+
+  const toggle = async () => {
+    const next = !open
+    setOpen(next)
+    if (next) {
+      await load()
+      if (cl.sb) {
+        // opening the list is what marks it read: the count and the badge clear together
+        setItems((xs) => xs.map((x) => ({ ...x, isNew: false })))
+        void cl.sb.rpc('mark_jobs_seen')
+        jobBadgeStore.set(0)
+      }
+    }
+  }
+
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
@@ -304,19 +350,13 @@ function Notifications() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  const markAll = () => {
-    const ids = NOTES.map((n) => n.id)
-    setSeen(ids)
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify(ids)) } catch { /* ignore */ }
-  }
-
   const onKey = (e: React.KeyboardEvent) => {
     if (!open) return
-    const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('.nt__item') || [])
-    const i = items.indexOf(document.activeElement as HTMLElement)
+    const items2 = Array.from(wrap.current?.querySelectorAll<HTMLElement>('.nt__item') || [])
+    const i = items2.indexOf(document.activeElement as HTMLElement)
     if (e.key === 'Escape') { setOpen(false); btn.current?.focus() }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus() }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus() }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items2[(i + 1) % items2.length]?.focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items2[(i - 1 + items2.length) % items2.length]?.focus() }
   }
 
   return (
@@ -328,29 +368,31 @@ function Notifications() {
         aria-expanded={open}
         aria-controls="nt-list"
         aria-label={unread ? `الإشعارات، ${unread} غير مقروءة` : 'الإشعارات'}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
       >
         <Ico name="bell" />
-        {unread > 0 && <span className="nt__dot" aria-hidden="true" />}
+        {unread > 0 && <b className="nt__count">{unread}</b>}
       </button>
       {open && (
         <div className="um__menu nt__menu" id="nt-list" role="menu">
           <div className="nt__head">
             <b>الإشعارات</b>
-            {unread > 0
-              ? <button className="nt__mark" onClick={markAll}><Ico name="check" />تحديد الكل كمقروء</button>
-              : <span className="nt__all">لا جديد</span>}
+            {unread > 0 ? <span className="nt__all">{unread} جديد</span> : <span className="nt__all">لا جديد</span>}
           </div>
-          {NOTES.map((n) => {
-            const isNew = !seen.includes(n.id)
-            return (
-              <Link key={n.id} role="menuitem" to={n.to} className={`nt__item${isNew ? ' is-new' : ''}`}>
-                <span className="nt__ico"><Ico name={n.icon} /></span>
-                <span className="nt__txt"><b>{n.title}</b><small>{n.sub}</small><i>{n.when}</i></span>
-                {isNew && <span className="nt__new" aria-label="جديد" />}
-              </Link>
-            )
-          })}
+          {items.length === 0 && (
+            <div className="nt__empty">
+              <Ico name="bell" />
+              <b>لا إشعارات بعد</b>
+              <small>ستجد هنا كل صورة تنتهي أو تفشل في الاستوديو.</small>
+            </div>
+          )}
+          {items.map((n) => (
+            <Link key={n.id} role="menuitem" to={n.to} className={`nt__item${n.isNew ? ' is-new' : ''}`} onClick={() => setOpen(false)}>
+              <span className="nt__ico"><Ico name={n.icon} /></span>
+              <span className="nt__txt"><b>{n.title}</b><small>{n.sub}</small><i>{n.when}</i></span>
+              {n.isNew && <span className="nt__new" aria-label="جديد" />}
+            </Link>
+          ))}
         </div>
       )}
     </div>
@@ -485,7 +527,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
     if (cl.status !== 'in' || !cl.sb) return
     let stop = false
     const tick = async () => {
-      const r = await cl.sb.from('jobs').select('id').eq('user_id', cl.user!.id).eq('status', 'done').eq('seen', false)
+      const r = await cl.sb.from('jobs').select('id').eq('user_id', cl.user!.id).in('status', ['done', 'failed']).eq('seen', false)
       if (stop) return
       const n = (r.data || []).length
       if (n > jobBadgeStore.get()) setToast('اكتملت صورة جديدة في صوري.')
@@ -537,9 +579,6 @@ export function AppShell({ title, children }: { title: string; children: React.R
       {toast && <div className="toast" role="status">{toast}</div>}
       <aside className="side" id="app-side">
         <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label="إغلاق القائمة"><Ico name="x" /></button></div>
-        <div className="side__who">{(hdr.name || hdr.email)
-          ? <><b>{hdr.name || 'حسابي'}</b>{hdr.email ? <small dir="ltr">{hdr.email}</small> : null}</>
-          : <span className="skel skel--txt" aria-hidden="true" />}</div>
         <div className="side__label">مساحة العمل</div>
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} aria-label={n.label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
