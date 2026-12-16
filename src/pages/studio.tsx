@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, useCloud, writeHdr } from '../cloud'
+import { isHttps, readPrefs, useCloud, writeHdr, jobPct, jobStageLabel } from '../cloud'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
@@ -103,6 +103,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(false)
   const [note, setNote] = useState('')
+  const [stageText, setStageText] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const balance = useBalance()
 
@@ -172,12 +173,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     try {
       const src = upload || product.img
       const blob = await (await fetch(src)).blob()
-      const dataUrl = await new Promise<string>((res, rej) => {
-        const fr = new FileReader()
-        fr.onload = () => res(String(fr.result))
-        fr.onerror = () => rej(new Error('read'))
-        fr.readAsDataURL(blob)
-      })
+      // the reference goes to storage once so a retry can reuse it without sending the image again
+      const ext = blob.type.includes('png') ? 'png' : 'jpg'
+      const refPath = `${cl.user.id}/refs/${crypto.randomUUID()}.${ext}`
+      const up = await cl.sb.storage.from('generated').upload(refPath, blob, { contentType: blob.type || 'image/jpeg', upsert: true })
+      if (up.error) throw new Error('upload')
       const { data: sess } = await cl.sb.auth.getSession()
       const token = sess?.session?.access_token
       if (!token) throw new Error('auth')
@@ -196,15 +196,33 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         const r = await fetch(SB_URL + '/functions/v1/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ session_id: String(ins.data.id), image_b64: dataUrl, quality })
+          body: JSON.stringify({ session_id: String(ins.data.id), ref_path: refPath, quality })
         })
         const j = await r.json()
-        if (!j.ok || !j.url) throw new Error(j.reason || 'failed')
-        urls.push(String(j.url))
-        if (!resultMeta && j.width && j.height) setResultMeta(`${j.width}×${j.height}`)
+        if (!j.ok || !j.job_id) throw new Error(j.reason || 'failed')
         if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
+        // the job runs on the server: poll its real stage instead of guessing with a timer
+        let img: { url: string; res: string } | null = null
+        for (let i = 0; i < 240 && !img; i++) {
+          const { data: job } = await cl.sb.from('jobs').select('*').eq('id', j.job_id).single()
+          if (job) {
+            setStageText(jobStageLabel(job))
+            setProgress(jobPct(job))
+            if (job.status === 'failed') throw new Error(String(job.error || 'failed'))
+            if (job.status === 'done' && job.image_id) {
+              const im = await cl.sb.from('images').select('url,resolution').eq('id', job.image_id).single()
+              const signed = await cl.sb.storage.from('generated').createSignedUrl(String(im.data?.url || ''), 3600)
+              if (!signed.data?.signedUrl) throw new Error('sign')
+              img = { url: signed.data.signedUrl, res: String(im.data?.resolution || '') }
+            }
+          }
+          if (!img) await new Promise((x) => window.setTimeout(x, 1500))
+        }
+        if (!img) throw new Error('timeout')
+        urls.push(img.url)
+        if (!resultMeta && img.res) setResultMeta(img.res)
         setResultUrls([...urls])
-        setProgress(Math.round((urls.length / picked.length) * 96))
+        setProgress(Math.round((urls.length / picked.length) * 100))
       }
       // the header pill is rendered from a profile read that happened on mount: refresh it from the row
       const fresh = await cl.sb.from('profiles').select('credits').eq('id', cl.user.id).maybeSingle()
@@ -214,10 +232,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         document.querySelectorAll('.credit-pill b, .side__credits b').forEach((el) => { el.textContent = String(left) })
       }
       setProgress(100)
+      setStageText('حُفظت في صوري')
       setRunning(false)
       setDone(true)
     } catch (e) {
-      setGenErr('تعذّر إنشاء الصورة. لم يُخصم رصيد إن كان الطلب لم يصل. حاول مرة أخرى.')
+      setGenErr('تعذّر إنشاء الصورة. إن لم تكتمل، يُعاد الرصيد تلقائياً. حاول مرة أخرى.')
+      setStageText('')
       setRunning(false)
       setReal(false)
     }
@@ -456,7 +476,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             {running && (
               <div style={{ marginTop: 18 }}>
                 <div className="progress"><i style={{ width: `${progress}%` }} /></div>
-                <div className="small muted" style={{ marginTop: 8 }}>جارٍ التوليد… {progress}%</div>
+                <div className="small muted" style={{ marginTop: 8 }} role="status">{stageText ? `${stageText} · ` : 'جارٍ التوليد… '}{progress}%</div>
               </div>
             )}
             <div className="wizard__actions">
