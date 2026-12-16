@@ -738,6 +738,9 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pick.is-on { border-color: var(--clay); box-shadow: 0 0 0 3px var(--clay-soft); }
 .pick__img { display: block; aspect-ratio: 1 / 1; background: var(--paper-2); }
 .pick__img img { width: 100%; height: 100%; object-fit: cover; }
+/* Missing photography falls back to a quiet tile, never a broken-image icon. */
+.photo-missing { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); background: repeating-linear-gradient(135deg, var(--paper-2) 0 10px, var(--paper) 10px 20px); }
+.photo-missing .sd-ico { width: 22px; height: 22px; opacity: .5; }
 .pick__meta { display: flex; flex-direction: column; padding: 9px 12px 11px; border-top: 1px solid var(--line); line-height: 1.35; }
 .pick__meta b { font-size: .84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick__meta small { font-size: .72rem; color: var(--muted); text-align: end; }
