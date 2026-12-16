@@ -4,8 +4,11 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { looks, plans, products as demoProducts } from '../data'
 import { AppShell, Ico } from '../components'
+
+const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
+const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS } from './studio'
-import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb } from '../cloud'
+import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -343,6 +346,8 @@ export function MyGallery() {
   const [busy, setBusy] = useState(false)
   // the saved file name is shown on its own so bidi does not scramble it
   const [saved, setSaved] = useState<{ file: string; size: string } | null>(null)
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     if (cl.status === 'out') { setMine([]); return }
@@ -380,7 +385,51 @@ export function MyGallery() {
           }
         }))
       })
+  }, [cl, reload])
+
+  // running jobs render as tiles in the grid, so the slot he is waiting for is visible in place
+  const prevJobs = useRef<string[]>([])
+  useEffect(() => {
+    if (cl.status !== 'in' || !cl.sb) { setJobs([]); return }
+    let stop = false
+    const tick = async () => {
+      const since = new Date(Date.now() - 15 * 60000).toISOString()
+      const r = await cl.sb.from('jobs').select('*').eq('user_id', cl.user!.id)
+        .in('status', ['queued', 'running', 'failed']).gte('created_at', since)
+        .order('created_at', { ascending: true })
+      if (stop) return
+      const now = (r.data || []) as Job[]
+      const ids = now.filter((j) => j.status !== 'failed').map((j) => j.id)
+      const finished = prevJobs.current.filter((id) => !ids.includes(id))
+      prevJobs.current = ids
+      setJobs(now)
+      if (finished.length) {
+        setReload((x) => x + 1)
+        void cl.sb.rpc('mark_jobs_seen')
+        jobBadgeStore.set(0)
+      }
+    }
+    void tick()
+    const t = window.setInterval(tick, 2500)
+    return () => { stop = true; window.clearInterval(t) }
   }, [cl])
+
+  const retryJob = async (j: Job) => {
+    try {
+      const { data: sess } = await cl.sb.auth.getSession()
+      const token = sess?.session?.access_token
+      if (!token) { setNote('سجّل الدخول لإعادة المحاولة.'); return }
+      const r = await fetch(SB_URL + '/functions/v1/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ session_id: j.session_id, ref_path: j.ref_path, quality: j.quality || 'HD' })
+      })
+      const out = await r.json()
+      if (!out.ok) { setNote(out.reason === 'credits' ? 'الرصيد لا يكفي لإعادة المحاولة.' : 'تعذّرت إعادة المحاولة.'); return }
+      setJobs((prev) => prev.filter((x) => x.id !== j.id))
+      setNote('أُعيد تشغيل الطلب.')
+    } catch { setNote('تعذّرت إعادة المحاولة.') }
+  }
 
   const demo: Pic[] = useMemo(() => looks.map((l) => ({ id: l.id, url: l.img, title: l.garment, sub: l.bg, demo: true })), [])
   const list = useMemo(() => {
@@ -499,6 +548,28 @@ export function MyGallery() {
         </div>
       ) : (
         <div className="gal">
+          {jobs.map((j) => (
+            <div key={j.id} className={`gal__item gal__job${j.status === 'failed' ? ' is-failed' : ''}`}>
+              <div className="gal__jobbox">
+                {j.status === 'failed' ? (
+                  <>
+                    <Ico name="info" />
+                    <b>تعذّر التوليد</b>
+                    <small>{j.error ? 'لم تكتمل الصورة' : ''}</small>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryJob(j)}>أعد المحاولة</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="spin" />
+                    <b>{jobStageLabel(j)}</b>
+                    <small>{jobPct(j)}%</small>
+                    <div className="gal__bar"><i style={{ width: `${jobPct(j)}%` }} /></div>
+                  </>
+                )}
+              </div>
+              <div className="gal__cap"><b>{j.pose || 'إطلالة جديدة'}</b><small>{j.quality || ''}</small></div>
+            </div>
+          ))}
           {list.map((p, i) => {
             const on = sel.includes(p.id)
             return (
