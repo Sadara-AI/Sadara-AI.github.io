@@ -189,8 +189,8 @@
 .a-crumbs { display: flex; align-items: center; gap: 6px; font-size: .86rem; color: var(--secondary); white-space: nowrap; }
 .a-crumbs b { color: var(--ink); font-weight: 600; }
 .a-crumbs__sep { width: 14px; height: 14px; }
-.a-health { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: .78rem; color: var(--secondary); white-space: nowrap; }
-.a-health i { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
+.a-health { display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: .78rem; color: var(--secondary); white-space: nowrap; }
+.a-health i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
 .a-health.is-bad i { background: var(--error); box-shadow: 0 0 0 3px var(--error-soft); }
 
 .a-main { max-width: 1440px; margin: 0 auto; padding: 32px; }
