@@ -124,6 +124,37 @@
   /* ---------- real auth on the site's own forms ---------- */
   var GATE_KEY = 'sadara.session';
 
+  function formError(form, btn, msg) {
+    var host = form && form.closest ? form : (btn && btn.closest ? btn.closest('form') : null);
+    if (!host) host = document.querySelector('.auth__card') || document.body;
+    var el = host.querySelector('.sd-form-err');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'sd-form-err';
+      el.style.cssText = 'margin-top:12px;padding:10px 12px;border-radius:10px;background:#F7E3DE;color:#8F3520;' +
+        'font-family:IBM Plex Sans Arabic,system-ui,sans-serif;font-size:.85rem;line-height:1.7;text-align:center';
+      host.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+
+  function clearFormError() {
+    var els = document.querySelectorAll('.sd-form-err');
+    for (var i = 0; i < els.length; i++) { els[i].style.display = 'none'; }
+  }
+
+  function authMessage(raw) {
+    var m = String(raw || '');
+    if (/banned|Database error querying schema/i.test(m)) return 'هذا الحساب موقوف، تواصل مع الدعم.';
+    if (/Invalid login credentials/i.test(m)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+    if (/Email not confirmed/i.test(m)) return 'لم يتم تأكيد بريدك بعد. افتح رسالة التأكيد ثم سجّل الدخول.';
+    if (/User already registered/i.test(m)) return 'هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.';
+    if (/Password should be at least/i.test(m)) return 'كلمة المرور قصيرة. استخدم 6 أحرف على الأقل.';
+    if (/rate limit|too many/i.test(m)) return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
+    return 'تعذر إكمال الطلب. أعد المحاولة.';
+  }
+
   function toast(msg, ok) {
     var t = document.getElementById('sb-toast');
     if (!t) {
@@ -186,7 +217,8 @@
         op.then(function (r) {
           btn.disabled = false;
           btn.textContent = label;
-          if (r.error) { toast(r.error.message); return; }
+          if (r.error) { formError(form, btn, authMessage(r.error.message)); return; }
+          clearFormError();
           if (r.data && r.data.session) {
             try { localStorage.setItem(GATE_KEY, JSON.stringify({ via: 'auth', at: Date.now() })); } catch (e) {}
             var demoId = null;
@@ -204,7 +236,7 @@
         }).catch(function () {
           btn.disabled = false;
           btn.textContent = label;
-          toast('تعذر إكمال الطلب. أعد المحاولة.');
+          formError(form, btn, 'تعذر إكمال الطلب. أعد المحاولة.');
         });
       });
     }, true);
@@ -1001,4 +1033,67 @@
     if (document.querySelector('.adm-main')) { inject(); clearInterval(t); }
     else if (tries > 60) clearInterval(t);
   }, 500);
+})();
+
+/* ---------- profile name editor on /app ---------- */
+(function () {
+  var U = window.SadaraCloud;
+  if (!U) return;
+  if (location.pathname.indexOf('/app') !== 0) return;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function build() {
+    var main = document.querySelector('.appmain');
+    if (!main || document.getElementById('sd-profile')) return;
+    var box = document.createElement('div');
+    box.id = 'sd-profile';
+    box.className = 'card';
+    box.style.cssText = 'margin-bottom:18px;padding:16px';
+    box.innerHTML =
+      '<div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">' +
+        '<label style="flex:1;min-width:220px;display:block">' +
+          '<span style="display:block;font-size:.82rem;color:#6B6357;margin-bottom:6px">اسمك أو اسم متجرك</span>' +
+          '<input id="sd-name" type="text" style="width:100%;padding:10px 12px;border:1px solid #E3DDD2;border-radius:8px;font:inherit" />' +
+        '</label>' +
+        '<button id="sd-save-name" class="btn btn--clay btn--sm" style="height:42px">حفظ الاسم</button>' +
+        '<span id="sd-name-msg" style="font-size:.8rem;color:#6B6357"></span>' +
+      '</div>';
+    main.insertBefore(box, main.firstChild);
+
+    U.ready(function () {
+      var c = U.sb();
+      if (!c) return;
+      c.auth.getSession().then(function (r) {
+        var s = r.data && r.data.session;
+        if (!s) return;
+        c.from('profiles').select('full_name').eq('id', s.user.id).maybeSingle().then(function (res) {
+          var el = document.getElementById('sd-name');
+          if (el) el.value = (res.data && res.data.full_name) || '';
+        });
+      });
+      document.getElementById('sd-save-name').addEventListener('click', function () {
+        var btn = this;
+        var val = (document.getElementById('sd-name').value || '').trim();
+        var msg = document.getElementById('sd-name-msg');
+        if (!val) { msg.textContent = 'اكتب الاسم أولاً.'; return; }
+        btn.disabled = true;
+        c.rpc('set_my_name', { p_name: val }).then(function (res) {
+          btn.disabled = false;
+          msg.textContent = res.error ? ('تعذر الحفظ: ' + res.error.message) : 'تم حفظ الاسم.';
+        }).catch(function () { btn.disabled = false; msg.textContent = 'تعذر الحفظ.'; });
+      });
+    });
+  }
+
+  var tries = 0;
+  var t = setInterval(function () {
+    tries++;
+    if (document.querySelector('.appmain')) { build(); clearInterval(t); }
+    else if (tries > 80) clearInterval(t);
+  }, 400);
 })();
