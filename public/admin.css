@@ -189,6 +189,10 @@
 .a-crumbs { display: flex; align-items: center; gap: 6px; font-size: .86rem; color: var(--secondary); white-space: nowrap; }
 .a-crumbs b { color: var(--ink); font-weight: 600; }
 .a-crumbs__sep { width: 14px; height: 14px; }
+.a-hskel { display: block; border-radius: 5px; background: linear-gradient(90deg, var(--line) 25%, var(--paper-2) 37%, var(--line) 63%); background-size: 400% 100%; animation: a-skel 1.4s ease infinite; }
+.a-hskel--txt { width: 68px; height: 10px; }
+.a-hskel--sub { width: 104px; height: 8px; margin-top: 5px; }
+@keyframes a-skel { from { background-position: 100% 50%; } to { background-position: 0 50%; } }
 .a-health { display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: .78rem; color: var(--secondary); white-space: nowrap; }
 .a-health i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
 .a-health.is-bad i { background: var(--error); box-shadow: 0 0 0 3px var(--error-soft); }
