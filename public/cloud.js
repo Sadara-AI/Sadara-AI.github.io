@@ -1097,3 +1097,104 @@
     else if (tries > 80) clearInterval(t);
   }, 400);
 })();
+
+/* ---------- owner panel sidebar + admin shortcut in the app ---------- */
+(function () {
+  var U = window.SadaraCloud;
+  if (!U) return;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function isAdmin(cb) {
+    U.ready(function () {
+      var c = U.sb();
+      if (!c) return;
+      c.auth.getSession().then(function (r) {
+        var s = r.data && r.data.session;
+        if (!s) return;
+        c.from('profiles').select('role').eq('id', s.user.id).maybeSingle().then(function (res) {
+          cb(!!(res.data && res.data.role === 'admin'));
+        });
+      });
+    });
+  }
+
+  /* show "لوحة المالك" in the app sidebar for admins only */
+  if (location.pathname.indexOf('/app') === 0) {
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      var link = document.getElementById('sd-owner-link');
+      if (link) {
+        clearInterval(t);
+        isAdmin(function (admin) { if (admin) link.style.display = ''; });
+      } else if (tries > 80) clearInterval(t);
+    }, 400);
+    return;
+  }
+
+  /* owner panel: own sidebar */
+  if (location.pathname !== '/admin' && location.pathname !== '/admin/') return;
+
+  function scrollToEl(el) {
+    if (!el) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function findCard(text) {
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.adm-card, section'));
+    for (var i = 0; i < cards.length; i++) {
+      if ((cards[i].textContent || '').indexOf(text) > -1) return cards[i];
+    }
+    return null;
+  }
+
+  function buildSide() {
+    if (document.getElementById('adm-side')) return;
+    var side = document.createElement('aside');
+    side.id = 'adm-side';
+    side.style.cssText = 'position:fixed;inset-inline-start:0;top:0;bottom:0;width:210px;background:#fff;' +
+      'border-inline-end:1px solid #E3DDD2;padding:20px 14px;z-index:80;display:flex;flex-direction:column;gap:4px;' +
+      'font-family:IBM Plex Sans Arabic,system-ui,sans-serif';
+    side.innerHTML =
+      '<div style="font-weight:800;font-size:.95rem;margin-bottom:14px;padding-inline-start:8px">لوحة المالك</div>' +
+      '<button data-nav="top" class="adm-side__i">لوحة التحكم</button>' +
+      '<button data-nav="accounts" class="adm-side__i">الحسابات</button>' +
+      '<button data-nav="sessions" class="adm-side__i">الجلسات</button>' +
+      '<button data-nav="settings" class="adm-side__i">الإعدادات</button>' +
+      '<div style="flex:1"></div>' +
+      '<a href="/app" class="adm-side__i">← التطبيق</a>' +
+      '<a href="/" class="adm-side__i">← العودة للموقع</a>';
+    document.body.appendChild(side);
+    document.body.style.paddingInlineStart = '210px';
+
+    var st = document.createElement('style');
+    st.textContent = '#adm-side .adm-side__i{display:block;width:100%;text-align:start;padding:9px 10px;border:0;' +
+      'background:none;border-radius:8px;font:inherit;font-size:.88rem;color:#35312A;cursor:pointer;text-decoration:none}' +
+      '#adm-side .adm-side__i:hover{background:#F7F4EF}' +
+      '@media(max-width:760px){#adm-side{position:static;width:auto;flex-direction:row;flex-wrap:wrap;gap:6px;' +
+      'border:0;border-bottom:1px solid #E3DDD2}body{padding-inline-start:0 !important}}';
+    document.head.appendChild(st);
+
+    side.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-nav]');
+      if (!b) return;
+      var k = b.getAttribute('data-nav');
+      if (k === 'top') scrollToEl(null);
+      if (k === 'accounts') scrollToEl(document.getElementById('adm-users'));
+      if (k === 'sessions') scrollToEl(findCard('أحدث الجلسات'));
+      if (k === 'settings') scrollToEl(findCard('حفظ الإعدادات'));
+    });
+  }
+
+  var n = 0;
+  var timer = setInterval(function () {
+    n++;
+    if (document.querySelector('.adm-main')) { buildSide(); clearInterval(timer); }
+    else if (n > 80) clearInterval(timer);
+  }, 400);
+})();
