@@ -14,7 +14,7 @@ function esc(v) {
 }
 
 function page(route, meta) {
-  const url = SITE + (route === '/' ? '/' : route)
+  const url = SITE + (route === '/' ? '/' : route + '/')
   let html = shell
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(meta.title)}</title>`)
   html = html.replace(/<meta name="description" content="[^"]*"/, `<meta name="description" content="${esc(meta.description)}"`)
