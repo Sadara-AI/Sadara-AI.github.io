@@ -520,6 +520,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
       <div style={{ minWidth: 0 }}>
         <div className="appbar">
           <button type="button" className="appbar__burger" onClick={() => setDrawer(true)} aria-label="فتح القائمة" aria-expanded={drawer} aria-controls="app-side"><Ico name="menu" /></button>
+          <Link to="/" className="appbar__brand" aria-label="استوديو صدارة، الصفحة الرئيسية"><span className="brand__mark">ص<span>·</span></span></Link>
           <h1>{title}</h1>
           <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
             <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" /><b className="mono">840</b><span aria-hidden="true">رصيد</span></Link>
