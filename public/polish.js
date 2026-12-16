@@ -15,7 +15,8 @@
                   if (el.textContent.indexOf('بدون يوم تصوير') > -1 && el.closest('.hero') === null) { el.textContent = el.textContent.replace('بدون يوم تصوير', 'في نفس اليوم'); }
           });
           var main = q('main');
-          if (main && main.children.length > 8) {
+          if (main && main.children.length > 8 && main.getAttribute('data-sd-order') !== '1') {
+                  main.setAttribute('data-sd-order', '1');
                   var kids = [].slice.call(main.children);
                   var order = [0, 1, 2, 3, 4, 8, 7, 5, 6, 9];
                   order.forEach(function (i) { if (kids[i]) { main.appendChild(kids[i]); } });
@@ -41,7 +42,9 @@
           if (path.indexOf('/pricing') === 0) { pricing(); }
           all('a').forEach(cta);
     }
+    // Run until the page is mounted, then stop. Every step is idempotent, so a
+    // late tick is a no-op instead of a reflow.
     var n = 0;
     var iv = setInterval(function () { n = n + 1; run(); if (n > 20) { clearInterval(iv); } }, 300);
-    document.addEventListener('DOMContentLoaded', run);
+    document.addEventListener('DOMContentLoaded', function () { run(); setTimeout(run, 0); });
 })();
