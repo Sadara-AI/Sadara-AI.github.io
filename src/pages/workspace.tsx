@@ -637,7 +637,6 @@ const SECTIONS = [
   { id: 'studio', label: 'تفضيلات الاستوديو', icon: 'camera' },
   { id: 'security', label: 'الجلسات والأمان', icon: 'logout' },
 ]
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null; email: string }) {
   const [name, setName] = useState('')
@@ -645,8 +644,6 @@ function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null;
   const [plan, setPlan] = useState('')
   const [nMsg, setNMsg] = useState<Msg>({ tone: '', text: '' })
   const [busy, setBusy] = useState('')
-  const [newEmail, setNewEmail] = useState('')
-  const [eMsg, setEMsg] = useState<Msg>({ tone: '', text: '' })
 
   useEffect(() => {
     if (!sb || !uid) return
@@ -668,19 +665,6 @@ function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null;
     setNMsg({ tone: 'ok', text: 'تم حفظ الاسم.' })
   }
 
-  const changeEmail = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const v = newEmail.trim().toLowerCase()
-    if (!EMAIL_RE.test(v)) { setEMsg({ tone: 'err', text: 'اكتب بريداً إلكترونياً صحيحاً.' }); return }
-    if (v === email.toLowerCase()) { setEMsg({ tone: 'err', text: 'هذا هو بريدك الحالي.' }); return }
-    setBusy('email')
-    const r = await sb.auth.updateUser({ email: v }, { emailRedirectTo: `${location.origin}/app/settings` })
-    setBusy('')
-    if (r.error) { setEMsg({ tone: 'err', text: 'تعذّر طلب التغيير. ربما البريد مستخدم في حساب آخر.' }); return }
-    setNewEmail('')
-    setEMsg({ tone: 'ok', text: 'أرسلنا رابط تأكيد إلى البريد الجديد. لن يتغيّر بريدك حتى تضغط الرابط.' })
-  }
-
   const PLAN: Record<string, string> = { free: 'المجانية', starter: 'المبتدئة', pro: 'الاحترافية', business: 'الأعمال' }
   return (
     <section className="set" id="account" aria-labelledby="account-h">
@@ -693,19 +677,10 @@ function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null;
         <Status m={nMsg} />
         <div className="set__foot"><button className="btn btn--clay btn--sm" disabled={busy !== '' || !sb || name.trim() === saved}>{busy === 'name' ? 'جارٍ الحفظ…' : 'حفظ الاسم'}</button></div>
       </form>
-      <form className="set__body" onSubmit={changeEmail}>
-        <div className="field">
-          <label>البريد الإلكتروني الحالي</label>
-          <div className="set__ro" dir="ltr">{email || '—'}</div>
-        </div>
-        <div className="field">
-          <label htmlFor="s-email">بريد جديد</label>
-          <input id="s-email" className="input" type="email" dir="ltr" autoComplete="email" placeholder="name@store.com" value={newEmail} onChange={(e) => { setNewEmail(e.target.value); setEMsg({ tone: '', text: '' }) }} />
-          <small className="muted tiny">سنرسل رابط تأكيد إلى البريد الجديد قبل التغيير.</small>
-        </div>
-        <Status m={eMsg} />
-        <div className="set__foot"><button className="btn btn--ghost btn--sm" disabled={busy !== '' || !sb || !newEmail.trim()}>{busy === 'email' ? 'جارٍ الإرسال…' : 'تغيير البريد'}</button></div>
-      </form>
+      {/* changing the address is off: the owner removed it, and the auth setting refuses it too */}
+      <div className="set__body set__row">
+        <span><b>البريد الإلكتروني</b><small className="muted" dir="ltr">{email || '—'}</small></span>
+      </div>
       <div className="set__body set__row">
         <span><b>الباقة</b><small className="muted">{PLAN[plan] || plan || '—'}</small></span>
         <Link to="/app/billing" className="btn btn--ghost btn--sm">إدارة الاشتراك</Link>
