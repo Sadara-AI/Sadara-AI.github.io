@@ -1,12 +1,13 @@
 # Cloudflare Pages: the app is a single page app, so every app route has to
-# return index.html with a 200. Cloudflare Pages applies exact paths only
-# (splat rules are not applied to 200 rewrites), so each route is listed.
-/login          /index.html  200
-/signup         /index.html  200
-/app            /index.html  200
-/app/studio     /index.html  200
-/app/products   /index.html  200
-/app/gallery    /index.html  200
-/app/billing    /index.html  200
-/app/settings   /index.html  200
-/admin          /index.html  200
+# return the root document with a 200. The destination is / and not /index.html
+# because Pages answers /index.html with a 301 to /, which would bounce the
+# visitor back to the home page instead of rendering the route.
+/login          /  200
+/signup         /  200
+/app            /  200
+/app/studio     /  200
+/app/products   /  200
+/app/gallery    /  200
+/app/billing    /  200
+/app/settings   /  200
+/admin          /  200
