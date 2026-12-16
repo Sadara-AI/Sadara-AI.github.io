@@ -15,8 +15,15 @@
     { id: 'settings', label: 'الإعدادات', icon: 'settings' }
   ];
 
+  var HDRK = 'sd.admin.hdr';
+  function readHdr() { try { return JSON.parse(localStorage.getItem(HDRK) || '{}') || {}; } catch (e) { return {}; } }
+  function writeHdr(patch) {
+    try { localStorage.setItem(HDRK, JSON.stringify(Object.assign(readHdr(), patch))); } catch (e) { /* storage blocked */ }
+  }
+
   var S = {
     session: null,
+    email: (readHdr().email || ''),
     stats: null,
     latency: 0,
     view: 'overview',
@@ -207,12 +214,16 @@
   }
 
   function userMenu() {
-    var email = S.session && S.session.user ? S.session.user.email : '';
+    var email = (S.session && S.session.user ? S.session.user.email : '') || S.email || '';
+    var who = email
+      ? '<span class="a-avatar">' + esc(initials(email)) + '</span>' +
+        '<span class="a-user__txt"><b>المالك</b><small dir="ltr">' + esc(email) + '</small></span>'
+      : '<span class="a-avatar"></span>' +
+        '<span class="a-user__txt"><span class="a-hskel a-hskel--txt"></span><span class="a-hskel a-hskel--sub"></span></span>';
     return '' +
       '<div class="a-usermenu">' +
         '<button class="a-user" data-act="user-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="a-usermenu-list">' +
-          '<span class="a-avatar">' + esc(initials(email)) + '</span>' +
-          '<span class="a-user__txt"><b>المالك</b><small dir="ltr">' + esc(email) + '</small></span>' +
+          who +
           ico('chevronDown', 'a-ico a-user__chev') +
         '</button>' +
         '<div class="a-menu" id="a-usermenu-list" role="menu" hidden>' +
@@ -714,6 +725,8 @@
         c.rpc('admin_stats').then(function (res) {
           if (res.error) { renderLogin('قاعدة البيانات رفضت الطلب: ' + res.error.message); return; }
           S.session = session;
+          S.email = email || '';
+          writeHdr({ email: S.email });
           S.stats = res.data || {};
           S.latency = Date.now() - t0;
           S.view = fromHash();
