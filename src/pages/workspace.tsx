@@ -825,11 +825,50 @@ function StudioSection() {
   )
 }
 
+
+// the sessions list needs plain words, not a user-agent string
+function deviceOf(ua: string) {
+  const s = ua || ''
+  const browser = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'متصفح'
+  const os = /iPhone|iPad|iPod/.test(s) ? 'iOS' : /Android/.test(s) ? 'Android' : /Mac OS X/.test(s) ? 'macOS' : /Windows/.test(s) ? 'Windows' : /Linux/.test(s) ? 'Linux' : ''
+  return os ? browser + ' · ' + os : browser
+}
+
+function sinceLabel(iso: string) {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (m < 1) return 'الآن'
+  if (m < 60) return `قبل ${m} دقيقة`
+  const h = Math.round(m / 60)
+  if (h < 24) return `قبل ${h} ساعة`
+  const d = Math.round(h / 24)
+  return d === 1 ? 'قبل يوم' : `قبل ${d} أيام`
+}
+
+type Session = { id: string; user_agent: string; ip: string; created_at: string; updated_at: string; is_current: boolean }
+
 function SecuritySection({ sb }: { sb: Sb | null }) {
   const [arm, setArm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [m, setM] = useState<Msg>({ tone: '', text: '' })
+  const [sessions, setSessions] = useState<Session[] | null>(null)
+  const [revoking, setRevoking] = useState('')
   useEffect(() => { if (!arm) return; const t = window.setTimeout(() => setArm(false), 5000); return () => window.clearTimeout(t) }, [arm])
+
+  const loadSessions = useCallback(async () => {
+    if (!sb) return
+    const r = await sb.rpc('my_sessions')
+    setSessions(r.error ? [] : ((r.data || []) as Session[]))
+  }, [sb])
+  useEffect(() => { void loadSessions() }, [loadSessions])
+
+  const revoke = async (id: string) => {
+    setRevoking(id)
+    const r = await sb.rpc('revoke_my_session', { p_id: id })
+    setRevoking('')
+    if (r.error) { setM({ tone: 'err', text: 'تعذّر إنهاء الجلسة. حاول مرة أخرى.' }); return }
+    setM({ tone: 'ok', text: 'أُنهيت الجلسة.' })
+    void loadSessions()
+  }
   const everywhere = async () => {
     if (!arm) { setArm(true); return }
     setBusy(true)
@@ -841,6 +880,27 @@ function SecuritySection({ sb }: { sb: Sb | null }) {
   return (
     <section className="set" id="security" aria-labelledby="security-h">
       <header className="set__head"><h2 id="security-h">الجلسات والأمان</h2><p>إن فقدت جهازاً أو شككت في دخول غيرك، سجّل الخروج من كل الأجهزة ثم غيّر كلمة المرور.</p></header>
+      <div className="set__body" style={{ display: 'block' }}>
+        <b style={{ display: 'block', marginBottom: 4 }}>الجلسات المفتوحة</b>
+        <small className="muted">كل جهاز مسجّل الدخول بحسابك الآن. أنهِ أي جلسة لا تعرفها.</small>
+        <div className="sesslist" style={{ marginTop: 10 }}>
+          {sessions === null && <span className="skel skel--txt" aria-hidden="true" />}
+          {sessions !== null && sessions.length === 0 && <small className="muted">لا جلسات أخرى.</small>}
+          {(sessions || []).map((s) => (
+            <div key={s.id} className="sessrow">
+              <span className="sessrow__main">
+                <b>{deviceOf(s.user_agent)}{s.is_current && <span className="tag tag--clay" style={{ marginInlineStart: 8 }}>هذا الجهاز</span>}</b>
+                <small className="muted">{sinceLabel(s.updated_at)}{s.ip ? ` · ${s.ip}` : ''}</small>
+              </span>
+              {!s.is_current && (
+                <button type="button" className="btn btn--ghost btn--sm" disabled={revoking === s.id} onClick={() => revoke(s.id)}>
+                  {revoking === s.id ? '…' : 'إنهاء'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="set__body set__row">
         <span><b>تسجيل الخروج من كل الأجهزة</b><small className="muted">ينهي كل الجلسات المفتوحة، بما فيها هذا الجهاز.</small></span>
         <button type="button" className={`btn btn--sm ${arm ? 'btn--danger' : 'btn--ghost'}`} disabled={busy || !sb} onClick={everywhere}>
@@ -848,10 +908,6 @@ function SecuritySection({ sb }: { sb: Sb | null }) {
         </button>
       </div>
       <div className="set__body"><Status m={m} /></div>
-      <div className="set__body set__row set__row--danger">
-        <span><b>حذف الحساب</b><small className="muted">يحذف حسابك وصورك ومنتجاتك نهائياً. راسلنا من صفحة المساعدة وسنتحقق من هويتك قبل الحذف.</small></span>
-        <Link to="/help" className="btn btn--ghost btn--sm">طلب حذف الحساب</Link>
-      </div>
     </section>
   )
 }
