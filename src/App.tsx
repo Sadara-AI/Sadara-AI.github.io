@@ -16,7 +16,7 @@ function ScrollTop() {
 }
 
 
-const SITE = 'https://fashion.sadara-ai.com'
+const SITE = 'https://studio.sadara-ai.com'
 
 const META: Record<string, { title: string; description: string }> = {
   '/': { title: 'استوديو صدارة — تصوير أزياء بالذكاء الاصطناعي لكتالوج متجرك', description: 'صورة منتج واحدة تكفي: صور كتالوج على عارضين مولّدين بالذكاء الاصطناعي، بخلفيات وكادرات جاهزة للنشر. لمتاجر سلة وشوبيفاي.' },
