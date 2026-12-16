@@ -555,7 +555,7 @@ export function MyGallery() {
                   <>
                     <Ico name="info" />
                     <b>تعذّر التوليد</b>
-                    <small>{j.error ? 'لم تكتمل الصورة' : ''}</small>
+                    <small className="gal__err" dir="auto">{j.error ? String(j.error).slice(0, 70) : 'لم تكتمل الصورة'}</small>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryJob(j)}>أعد المحاولة</button>
                   </>
                 ) : (
