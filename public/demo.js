@@ -78,7 +78,7 @@
     if (document.getElementById('sadara-polish')) { return; }
     var s = document.createElement('script');
     s.id = 'sadara-polish';
-    s.src = '/polish.js?v=1';
+    s.src = '/polish.js?v=3';
     s.defer = true;
     document.body.appendChild(s);
 })();
