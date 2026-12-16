@@ -291,6 +291,46 @@ export function Products() {
 
 type Pic = { id: string; url: string; full?: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean }
 
+type Fmt = 'orig' | 'png' | 'webp'
+const FMT_LABEL: Record<Fmt, string> = { orig: 'الأصلي', png: 'PNG', webp: 'WebP' }
+const FMT_MIME: Record<Fmt, string> = { orig: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+
+// a signed URL dropped into an anchor navigates instead of saving, so every download is
+// fetched into a blob first: the browser then honours the file name and saves it to Downloads
+async function toFormat(src: string, fmt: Fmt): Promise<Blob> {
+  const r = await fetch(src, { cache: 'no-store' })
+  if (!r.ok) throw new Error('fetch ' + r.status)
+  const raw = await r.blob()
+  if (fmt === 'orig') return raw
+  const bmp = await createImageBitmap(raw)
+  const c = document.createElement('canvas')
+  c.width = bmp.width
+  c.height = bmp.height
+  const ctx = c.getContext('2d')
+  if (!ctx) throw new Error('canvas')
+  ctx.drawImage(bmp, 0, 0)
+  const out = await new Promise<Blob | null>((res) => c.toBlob(res, FMT_MIME[fmt], fmt === 'webp' ? 0.9 : undefined))
+  bmp.close()
+  if (!out) throw new Error('encode')
+  return out
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const u = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = u
+  a.download = name
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(u), 60000)
+}
+
+const extFor = (blob: Blob, fmt: Fmt) => (fmt !== 'orig' ? fmt : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg')
+const kbSize = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} كيلوبايت`
+const fileFor = (p: Pic, ext: string) => `sadara-${p.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'image'}.${ext}`
+
 export function MyGallery() {
   const cl = useCloud()
   const [mine, setMine] = useState<Pic[] | null>(null)
@@ -299,6 +339,8 @@ export function MyGallery() {
   const [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [note, setNote] = useState('')
+  const [fmt, setFmt] = useState<Fmt>('orig')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (cl.status === 'out') { setMine([]); return }
@@ -356,17 +398,34 @@ export function MyGallery() {
     setNote(next ? 'الصورة الآن ظاهرة في المعرض العام.' : 'الصورة خاصة مرة أخرى.')
   }
 
-  const download = (items: Pic[]) => {
+  const download = async (items: Pic[]) => {
     const ok = items.filter((p) => p.url)
-    ok.forEach((p, i) => window.setTimeout(() => {
-      const a = document.createElement('a')
-      a.href = p.full || p.url
-      a.download = `sadara-${p.id}.jpg`
-      a.rel = 'noopener'
-      document.body.appendChild(a); a.click(); a.remove()
-    }, i * 350))
     const skipped = items.length - ok.length
-    setNote(ok.length ? `بدأ تنزيل ${nImages(ok.length)}.${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}` : 'العيّنات المحددة بلا ملفات قابلة للتنزيل.')
+    if (!ok.length) { setNote('العيّنات المحددة بلا ملفات قابلة للتنزيل.'); return }
+    if (busy) return
+    setBusy(true)
+    setNote(fmt === 'orig' ? 'جارٍ تجهيز الملف…' : `جارٍ تحويل ${nImages(ok.length)} إلى ${FMT_LABEL[fmt]}…`)
+    let total = 0
+    let done = 0
+    let last = ''
+    for (const p of ok) {
+      try {
+        const blob = await toFormat(p.full || p.url, fmt)
+        last = fileFor(p, extFor(blob, fmt))
+        total += blob.size
+        done += 1
+        saveBlob(blob, last)
+        // one save at a time: a burst of downloads gets blocked on a phone
+        if (done < ok.length) await new Promise((x) => window.setTimeout(x, 600))
+      } catch {
+        /* a file that fails to convert is skipped; the rest still download */
+      }
+    }
+    setBusy(false)
+    if (!done) { setNote('تعذّر تجهيز الملف. حاول مرة أخرى.'); return }
+    setNote(done === 1
+      ? `تم تنزيل ${last} (${kbSize(total)}).`
+      : `تم تنزيل ${nImages(done)} بصيغة ${FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
   }
 
   // lightbox keyboard: Esc closes, arrows move (RTL: left = next)
@@ -395,9 +454,15 @@ export function MyGallery() {
           <span className="selbar__end">
             {/* the download action appears only once something is selected: no dead buttons */}
             {sel.length > 0 ? (
-              <button type="button" className="btn btn--clay btn--sm" onClick={() => download(list.filter((p) => sel.includes(p.id)))}>
-                <Ico name="download" />تنزيل ({sel.length})
-              </button>
+              <>
+                <label className="sr-only" htmlFor="g-fmt">صيغة التنزيل</label>
+                <select id="g-fmt" className="select selbar__sort" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
+                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => <option key={f} value={f}>{FMT_LABEL[f]}</option>)}
+                </select>
+                <button type="button" className="btn btn--clay btn--sm" disabled={busy} onClick={() => download(list.filter((p) => sel.includes(p.id)))}>
+                  <Ico name="download" />{busy ? 'جارٍ التجهيز…' : `تنزيل (${sel.length})`}
+                </button>
+              </>
             ) : (
               <>
                 <label className="sr-only" htmlFor="g-sort">الترتيب</label>
@@ -458,7 +523,11 @@ export function MyGallery() {
               <div className="row gap-8">
                 <button type="button" className="iconbtn" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label="السابقة"><Ico name="arrowLeft" className="flip" /></button>
                 <button type="button" className="iconbtn" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label="التالية"><Ico name="arrowLeft" /></button>
-                <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url} onClick={() => download([cur])}><Ico name="download" />تنزيل</button>
+                <label className="sr-only" htmlFor="lb-fmt">صيغة التنزيل</label>
+                <select id="lb-fmt" className="select lb__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
+                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => <option key={f} value={f}>{FMT_LABEL[f]}</option>)}
+                </select>
+                <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : 'تنزيل'}</button>
                 <button type="button" className="iconbtn" onClick={() => setOpen(null)} aria-label="إغلاق" autoFocus><Ico name="x" /></button>
               </div>
             </div>
