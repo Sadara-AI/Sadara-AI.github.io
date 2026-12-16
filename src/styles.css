@@ -188,8 +188,11 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 @media (max-width: 1000px) {
   .nav { display: none; }
-  .burger { display: block; margin-inline-start: auto; }
-  .nav__actions { margin-inline-start: 8px; }
+  /* Logo alone on the right; the CTA and the menu button sit together at the left edge. */
+  .topbar__inner { padding-inline: 12px; }
+  .nav__actions { margin-inline-start: auto; gap: 8px; }
+  .nav__actions .btn--ghost { display: none; }
+  .burger { display: block; margin-inline-start: 0; }
   .mobile-menu.is-open { display: block; }
 }
 
