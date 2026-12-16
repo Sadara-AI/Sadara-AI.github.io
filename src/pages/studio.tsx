@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, useCloud } from '../cloud'
+import { isHttps, readPrefs, useCloud, writeHdr } from '../cloud'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
@@ -198,6 +198,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       const j = await r.json()
       if (!j.ok || !j.url) throw new Error(j.reason || 'failed')
       setResultUrls([j.url])
+      if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
       setProgress(100)
       setRunning(false)
       setDone(true)
@@ -457,12 +458,22 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <div className="row between wrapflex" style={{ marginBottom: 14, gap: 10 }}>
               <div>
-                <h2 style={{ fontSize: '1.4rem' }}>النتيجة · {looksLabel(results.length)}</h2>
+                <h2 style={{ fontSize: '1.4rem' }}>النتيجة · {looksLabel(shown.length)}</h2>
                 <p className="small muted" style={{ marginTop: 4 }}>{model.name} · {bg} · {quality}</p>
               </div>
               <div className="row gap-8">
                 <button className="btn btn--ghost btn--sm" onClick={reset}><Ico name="plus" />جلسة جديدة</button>
-                <button className="btn btn--clay btn--sm" onClick={() => setNote('التنزيل غير متاح في النسخة التجريبية. الصور هنا عيّنات.')}><Ico name="download" />تنزيل الكل</button>
+                <button className="btn btn--clay btn--sm" onClick={() => {
+                  if (!resultUrls.length) { setNote('التنزيل غير متاح في النسخة التجريبية. الصور هنا عيّنات.'); return }
+                  resultUrls.forEach((u, i) => window.setTimeout(() => {
+                    const a = document.createElement('a')
+                    a.href = u
+                    a.download = `sadara-${Date.now()}-${i + 1}.jpg`
+                    a.rel = 'noopener'
+                    document.body.appendChild(a); a.click(); a.remove()
+                  }, i * 300))
+                  setNote('بدأ التنزيل.')
+                }}><Ico name="download" />تنزيل الكل</button>
               </div>
             </div>
             <div className="grid g3" style={{ gap: 10 }}>
