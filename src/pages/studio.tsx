@@ -236,7 +236,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       setRunning(false)
       setDone(true)
     } catch (e) {
-      setGenErr('تعذّر إنشاء الصورة. إن لم تكتمل، يُعاد الرصيد تلقائياً. حاول مرة أخرى.')
+      const why = String((e as Error)?.message || '')
+      setGenErr(why && why !== 'failed'
+        ? `تعذّر إنشاء الصورة: ${why}. لم يُخصم رصيد.`
+        : 'تعذّر إنشاء الصورة. لم يُخصم رصيد. حاول مرة أخرى.')
       setStageText('')
       setRunning(false)
       setReal(false)
