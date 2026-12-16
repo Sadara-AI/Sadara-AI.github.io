@@ -62,17 +62,35 @@
           };
     }
     // The demo flow lives inside the same card as the uploader, under a divider,
-    // so the home panel reads as one panel instead of two stacked boxes.
+    // and only unfolds once a product image is actually chosen.
+    function reveal(host, on) {
+          host.style.maxHeight = on ? '640px' : '0px';
+          host.style.opacity = on ? '1' : '0';
+          host.style.marginTop = on ? '18px' : '0px';
+          host.style.paddingTop = on ? '18px' : '0px';
+    }
+    function hasImage(u) { return !!u.querySelector('.uploader__drop img'); }
     function build() {
           var u = document.querySelector('.uploader');
           if (!u) { return false; }
           var host = document.getElementById('sf');
           if (!host) {
                   host = e('div'); host.id = 'sf';
-                  host.style.marginTop = '18px';
-                  host.style.paddingTop = '18px';
+                  host.style.overflow = 'hidden';
+                  host.style.transition = 'max-height .28s ease, opacity .22s ease, margin .28s ease, padding .28s ease';
                   host.style.borderTop = '1px solid var(--line)';
+                  reveal(host, hasImage(u));
                   u.appendChild(host);
+                  var drop = u.querySelector('.uploader__drop');
+                  if (drop && !document.getElementById('sd-hint')) {
+                          var hint = e('div', 'small muted', 'بعد ما ترفع الصورة تختار العارض وتشوف النتيجة');
+                          hint.id = 'sd-hint'; hint.style.marginTop = '10px';
+                          drop.insertAdjacentElement('afterend', hint);
+                  }
+                  var sync = function () { reveal(host, hasImage(u)); };
+                  new MutationObserver(sync).observe(u, { childList: true, subtree: true });
+                  u.addEventListener('change', sync, true);
+                  u.addEventListener('drop', function () { setTimeout(sync, 60); }, true);
           }
           if (host.getAttribute('data-filled') === '1') { return true; }
           host.setAttribute('data-filled', '1');
