@@ -4,7 +4,6 @@
 (function () {
   var SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co';
   var SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT';
-  var ADMIN_EMAILS = ['khdmatseo@gmail.com', 'a.grinta22@gmail.com'];
   var LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
   var client = null;
 
@@ -176,12 +175,11 @@
   function field(form, sel) { return form.querySelector(sel); }
 
   function hookAuthForms() {
-    var p = path();
-    var signup = p === '/signup';
-    var login = p === '/login';
-    if (!signup && !login) return;
-
     document.addEventListener('click', function (ev) {
+      var p = path();
+      var signup = p === '/signup';
+      var login = p === '/login';
+      if (!signup && !login) return;
       var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
       if (!btn) return;
       var t = (btn.textContent || '').trim();
@@ -360,6 +358,30 @@
       });
     }
 
+    // app home: stat cards and the recent-shoots table carry data-sync hooks
+    [['products', n.products], ['sessions', n.sessionCount], ['images', n.images], ['credits', n.credits]].forEach(function (kv) {
+      [].slice.call(document.querySelectorAll('[data-sync="' + kv[0] + '"]')).forEach(function (el) { setLeaf(el, kv[1]); });
+    });
+    var shootBody = document.querySelector('tbody[data-sync="shoots"]');
+    if (shootBody && !shootBody.getAttribute('data-sb-synced')) {
+      shootBody.setAttribute('data-sb-synced', '1');
+      var STATUS = { completed: ['مكتملة', 'tag--pine'], done: ['مكتملة', 'tag--pine'], sample: ['عيّنة', ''], processing: ['قيد المعالجة', 'tag--clay'], pending: ['قيد المعالجة', 'tag--clay'], failed: ['فشلت', 'tag--clay'] };
+      shootBody.innerHTML = n.sessions.length ? n.sessions.map(function (s) {
+        var d = new Date(s.created_at);
+        var date = isNaN(d) ? '' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+        var who = s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '—';
+        var st = STATUS[s.status] || [s.status || '—', ''];
+        return '<tr>' +
+          '<td><div class="dshoot"><span class="dshoot__thumb">' + ico('camera') + '</span>' +
+            '<span class="dshoot__txt"><b>جلسة ' + esc(s.source || 'demo') + '</b><small>' + date + ' · 1 صورة</small></span></div></td>' +
+          '<td class="hide-sm muted small">' + who + '</td>' +
+          '<td><span class="tag dot-status ' + st[1] + '">' + esc(st[0]) + '</span></td>' +
+          '<td class="hide-sm" style="text-align:end"><a href="/app/gallery" class="btn btn--ghost btn--sm">عرض التفاصيل</a></td>' +
+        '</tr>';
+      }).join('') : '<tr class="table__empty-row"><td colspan="4"><div class="table__empty">' + ico('camera', 'sd-empty-ico') +
+        '<b>لا جلسات بعد</b><span>ابدأ أول جلسة لترى صور منتجك على عارض.</span></div></td></tr>';
+    }
+
     // sessions table
     var rows = [].slice.call(document.querySelectorAll('tr'));
     var sessionRows = rows.filter(function (tr) {
@@ -450,123 +472,16 @@
     }, 900);
   }
 
-  /* ---------- Shopify catalog import (no app install needed) ---------- */
-  function storeDomain(raw) {
-    var s = String(raw || '').trim().toLowerCase();
-    if (!s) return null;
-    s = s.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(s)) return null;
-    return s;
-  }
-
-  function importPanel() {
-    if (document.getElementById('sb-import')) return;
-    var host = document.getElementById('root') || document.body;
-    var css = document.getElementById('sb-import-css');
-    if (!css) {
-      css = document.createElement('style');
-      css.id = 'sb-import-css';
-      css.textContent =
-        '#sb-import{max-width:980px;margin:18px auto;padding:16px;border:1px solid rgba(30,27,22,.12);border-radius:16px;background:#fff;' +
-        'font-family:IBM Plex Sans Arabic,system-ui,sans-serif;direction:rtl;color:#1E1B16}' +
-        '#sb-import h3{font-family:Almarai,system-ui,sans-serif;font-size:1rem;margin:0 0 6px}' +
-        '#sb-import p.sb-muted{font-size:.8rem;color:#6B6357;margin:0 0 12px;line-height:1.6}' +
-        '#sb-import .sb-row{display:flex;gap:8px;flex-wrap:wrap}' +
-        '#sb-import input{flex:1 1 240px;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid rgba(30,27,22,.18);' +
-        'font-family:inherit;font-size:.85rem;direction:ltr;text-align:left}' +
-        '#sb-import button{min-height:44px;padding:10px 18px;border-radius:10px;border:0;background:#B4462A;color:#fff;' +
-        'font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer}' +
-        '#sb-import .sb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}' +
-        '#sb-import .sb-item{border:1px solid rgba(30,27,22,.1);border-radius:12px;overflow:hidden;background:#FDFCFA}' +
-        '#sb-import .sb-item img{width:100%;height:110px;object-fit:cover;display:block}' +
-        '#sb-import .sb-item span{display:block;padding:6px 8px;font-size:.72rem;line-height:1.4;max-height:3.6em;overflow:hidden}';
-      document.head.appendChild(css);
-    }
-    var card = document.createElement('section');
-    card.id = 'sb-import';
-    card.innerHTML = '<h3>استيراد كتالوج من متجر شوبيفاي</h3>' +
-      '<p class="sb-muted">الصق رابط المتجر. نقرأ كتالوج المتجر العام ونحفظ المنتجات في حسابك، بدون تركيب أي تطبيق.</p>' +
-      '<div class="sb-row"><input id="sb-store" placeholder="https://store.com" inputmode="url" />' +
-      '<button id="sb-go" type="button">استيراد المنتجات</button></div>' +
-      '<p class="sb-muted" id="sb-msg"></p><div class="sb-grid" id="sb-list"></div>';
-    host.insertBefore(card, host.firstChild || null);
-
-    card.querySelector('#sb-go').addEventListener('click', function () {
-      var msg = card.querySelector('#sb-msg');
-      var list = card.querySelector('#sb-list');
-      var btn = card.querySelector('#sb-go');
-      var d = storeDomain(card.querySelector('#sb-store').value);
-      if (!d) { msg.textContent = 'الرابط غير صحيح. مثال: https://store.com'; return; }
-      btn.disabled = true;
-      msg.textContent = 'جارٍ قراءة كتالوج ' + d + ' ...';
-      list.innerHTML = '';
-      fetch('https://' + d + '/products.json?limit=40')
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (j) {
-          var items = (j && j.products) || [];
-          if (!items.length) { msg.textContent = 'لم نجد منتجات عامة في هذا المتجر.'; btn.disabled = false; return; }
-          items.slice(0, 24).forEach(function (p) {
-            var img = p.images && p.images[0] ? p.images[0].src : '';
-            var el = document.createElement('div');
-            el.className = 'sb-item';
-            el.innerHTML = (img ? '<img src="' + img + '" alt="" loading="lazy" />' : '') + '<span>' + (p.title || '') + '</span>';
-            list.appendChild(el);
-          });
-          msg.textContent = 'قرأنا ' + items.length + ' منتجاً من ' + d + '.';
-          ready(function () {
-            var c = sb();
-            if (!c) return;
-            c.auth.getSession().then(function (s) {
-              var session = s && s.data ? s.data.session : null;
-              if (!session) { msg.textContent += ' سجّل الدخول لحفظها في حسابك.'; btn.disabled = false; return; }
-              var rows = items.slice(0, 24).map(function (p) {
-                return {
-                  user_id: session.user.id,
-                  title: (p.title || 'منتج').slice(0, 200),
-                  sku: p.variants && p.variants[0] ? String(p.variants[0].sku || '') : '',
-                  source: 'shopify',
-                  source_id: String(p.id || ''),
-                  image_url: p.images && p.images[0] ? p.images[0].src : null
-                };
-              });
-              c.from('products').insert(rows).then(function (r) {
-                btn.disabled = false;
-                msg.textContent = r.error ? ('تعذر الحفظ: ' + r.error.message) : ('حفظنا ' + rows.length + ' منتجاً في حسابك.');
-              });
-            });
-          });
-        })
-        .catch(function (e) {
-          btn.disabled = false;
-          msg.textContent = 'تعذر قراءة الكتالوج (' + e.message + '). بعض المتاجر تمنع القراءة العامة.';
-        });
-    });
-  }
-
-  /* ---------- admin ---------- */
-  var CSS = '/admin.css';
-  var ROOT = null;
-
-  function ensureCss() {
-    if (document.getElementById('adm-css')) return;
-    var l = document.createElement('link');
-    l.id = 'adm-css';
-    l.rel = 'stylesheet';
-    l.href = CSS;
-    document.head.appendChild(l);
-  }
-
+  /* ---------- shared helpers (also used by the demo + app sync above) ---------- */
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-
   function num(n) {
     var v = Number(n || 0);
     return v.toLocaleString('en-US');
   }
-
   function when(iso) {
     if (!iso) return '';
     var d = new Date(iso);
@@ -578,47 +493,11 @@
       return d.toISOString().slice(0, 16).replace('T', ' ');
     }
   }
-
   function el(html) {
     var d = document.createElement('div');
     d.innerHTML = html;
     return d.firstElementChild;
   }
-
-  function mount() {
-    var root = document.getElementById('root');
-    if (root) root.style.display = 'none';
-    var host = document.getElementById('adm');
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'adm';
-      document.body.appendChild(host);
-    }
-    return host;
-  }
-
-  function header(session, stats) {
-    var who = session && session.user ? session.user.email : '';
-    return '' +
-      '<header class="adm-head">' +
-        '<div class="adm-head__brand"><span class="adm-dot"></span> استوديو صدارة <span class="adm-tag">الإدارة</span></div>' +
-        '<div class="adm-head__right">' +
-          (stats ? '<span class="adm-pill">' + num(stats.sessions) + ' جلسة</span>' : '') +
-          '<span class="adm-who">' + esc(who) + '</span>' +
-          '<button class="adm-btn adm-btn--ghost" data-act="logout">خروج</button>' +
-        '</div>' +
-      '</header>';
-  }
-
-  function statCard(label, value, sub, icon) {
-    return '<div class="adm-stat">' +
-      '<div class="adm-stat__ico">' + icon + '</div>' +
-      '<div><div class="adm-stat__label">' + label + '</div>' +
-      '<div class="adm-stat__value">' + value + '</div>' +
-      (sub ? '<div class="adm-stat__sub">' + sub + '</div>' : '') +
-      '</div></div>';
-  }
-
   function ico(name, cls) {
     var P = {
       users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -636,244 +515,64 @@
     return '<svg class="' + (cls || 'sd-ico') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || '') + '</svg>';
   }
-
-  var ICONS = {
-    users: ico('users'),
-    cam: ico('camera'),
-    img: ico('image'),
-    coin: ico('coins')
-  };
-
-  function renderLogin(host, msg) {
-    host.innerHTML = header(null, null) +
-      '<main class="adm-main adm-main--narrow">' +
-        '<section class="adm-card">' +
-          '<h1 class="adm-h1">دخول الإدارة</h1>' +
-          '<p class="adm-muted">هذه اللوحة تقرأ بيانات حقيقية من قاعدة المشروع. الدخول بحساب المالك فقط.</p>' +
-          (msg ? '<p class="adm-error">' + esc(msg) + '</p>' : '') +
-          '<form id="adm-login" class="adm-form">' +
-            '<label class="adm-field"><span>البريد</span><input type="email" name="email" autocomplete="username" required /></label>' +
-            '<label class="adm-field"><span>كلمة المرور</span><input type="password" name="password" autocomplete="current-password" required /></label>' +
-            '<button class="adm-btn adm-btn--clay" type="submit">تسجيل الدخول</button>' +
-          '</form>' +
-        '</section>' +
-      '</main>';
-
-    host.querySelector('#adm-login').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var f = e.target;
-      var btn = f.querySelector('button');
-      btn.disabled = true;
-      btn.textContent = 'جارٍ الدخول...';
-      var c = sb();
-      if (!c) { renderLogin(host, 'تعذر تحميل مكتبة الاتصال. أعد تحميل الصفحة.'); return; }
-      c.auth.signInWithPassword({
-        email: f.email.value.trim(),
-        password: f.password.value
-      }).then(function (r) {
-        if (r.error) { renderLogin(host, r.error.message); return; }
-        boot();
-      }).catch(function () { renderLogin(host, 'تعذر الاتصال.'); });
-    });
+  /* /admin is its own module: shell, users, sessions, settings. */
+  function loadAdmin() {
+    var s = document.createElement('script');
+    s.src = '/admin.js?v=2';
+    s.defer = true;
+    document.head.appendChild(s);
   }
 
-  function settingsForm(stats) {
-    var s = (stats && stats.settings) || {};
-    function state(key) {
-      var v = s[key];
-      if (v === 'set') return '<span class="adm-badge adm-badge--ok">مضبوط</span>';
-      if (v === 'empty' || v == null || v === '') return '<span class="adm-badge">غير مضبوط</span>';
-      return '<span class="adm-badge adm-badge--val">' + esc(v) + '</span>';
+  /* ---------- in-app navigation ----------
+     The site is a single-page app: links change the URL without reloading, so
+     anything that depends on the page has to follow 'sd:route', not just the first load. */
+  function isAdminPath(p) { return p === '/admin'; }
+
+  function watchRoutes() {
+    if (window.__sdRoutes) return;
+    window.__sdRoutes = true;
+    var last = path();
+    function fire() {
+      var p = path();
+      if (p === last) return;
+      var prev = last;
+      last = p;
+      try { window.dispatchEvent(new CustomEvent('sd:route', { detail: { path: p, prev: prev } })); } catch (e) {}
     }
-    return '' +
-      '<section class="adm-card adm-span2">' +
-        '<div class="adm-card__head"><h2 class="adm-h2">الإعدادات</h2><span class="adm-muted">المفاتيح تُحفظ في قاعدة البيانات ولا تُعاد إلى المتصفح</span></div>' +
-        '<form id="adm-settings" class="adm-form">' +
-          '<label class="adm-field"><span>مفتاح OpenRouter ' + state('openrouter_api_key') + '</span>' +
-            '<input type="password" name="openrouter_api_key" placeholder="sk-or-v1-..." autocomplete="off" />' +
-            '<small>يُستخدم للتوليد. اتركه فارغاً لمسحه.</small></label>' +
-          '<label class="adm-field"><span>اسم المزوّد الثاني ' + state('secondary_api_name') + '</span>' +
-            '<input type="text" name="secondary_api_name" placeholder="مثال: fal.ai أو Replicate" /></label>' +
-          '<label class="adm-field"><span>مفتاح المزوّد الثاني ' + state('secondary_api_key') + '</span>' +
-            '<input type="password" name="secondary_api_key" autocomplete="off" /></label>' +
-          '<label class="adm-field"><span>موديل التوليد الافتراضي ' + state('generation_model') + '</span>' +
-            '<input type="text" name="generation_model" placeholder="مثال: google/gemini-2.5-flash-image" /></label>' +
-          '<label class="adm-field"><span>رصيد التجربة ' + state('trial_credits') + '</span>' +
-            '<input type="number" name="trial_credits" min="0" step="10" /></label>' +
-          '<label class="adm-field"><span>مفتاح Resend ' + state('resend_api_key') + '</span>' +
-            '<input type="password" name="resend_api_key" placeholder="re_..." autocomplete="off" /></label>' +
-          '<label class="adm-field"><span>مرسل البريد ' + state('email_from') + '</span>' +
-            '<input type="text" name="email_from" placeholder="استوديو صدارة <hello@sadara-ai.com>" /></label>' +
-          '<label class="adm-field"><span>تفعيل بريد الحساب ' + state('email_enabled') + '</span>' +
-            '<input type="text" name="email_enabled" placeholder="false" /></label>' +
-          '<button class="adm-btn adm-btn--clay" type="submit">حفظ الإعدادات</button>' +
-          '<p class="adm-msg" id="adm-settings-msg"></p>' +
-        '</form>' +
-      '</section>';
+    ['pushState', 'replaceState'].forEach(function (k) {
+      var orig = history[k];
+      history[k] = function () {
+        var r = orig.apply(this, arguments);
+        setTimeout(fire, 0);
+        return r;
+      };
+    });
+    window.addEventListener('popstate', function () { setTimeout(fire, 0); });
   }
 
-  function renderDash(host, session, stats, latency) {
-    var st = stats || {};
-    var sessions = st.recent_sessions || [];
-    var users = st.recent_users || [];
-    var orders = st.recent_orders || [];
-    var settings = st.settings || {};
+  var syncing = false;
 
-    var rows = sessions.map(function (s) {
-      return '<div class="adm-row">' +
-        '<div class="adm-row__main">' +
-          '<b>' + esc(s.email || 'زائر') + '</b>' +
-          '<span class="adm-row__meta">' + esc(s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : 'بدون اختيار') +
-            ' · ' + esc(s.source || 'demo') + ' · ' + when(s.created_at) + '</span>' +
-        '</div>' +
-        '<div class="adm-row__side">' +
-          '<span class="adm-badge ' + (s.status === 'sample' ? '' : 'adm-badge--ok') + '">' + esc(s.status) + '</span>' +
-          '<span class="adm-row__num">' + num(s.credits_spent) + '</span>' +
-        '</div>' +
-      '</div>';
-    }).join('') || '<p class="adm-empty">لا جلسات بعد. أول تجربة من الصفحة الرئيسية تظهر هنا.</p>';
-
-    var userRows = users.map(function (u) {
-      return '<div class="adm-row">' +
-        '<div class="adm-row__main"><b>' + esc(u.email) + '</b>' +
-        '<span class="adm-row__meta">' + esc(u.plan) + ' · ' + esc(u.role) + ' · ' + when(u.created_at) + '</span></div>' +
-        '<div class="adm-row__side"><span class="adm-row__num">' + num(u.credits) + '</span></div>' +
-      '</div>';
-    }).join('') || '<p class="adm-empty">لا حسابات بعد.</p>';
-
-    var orderRows = orders.map(function (o) {
-      return '<div class="adm-row">' +
-        '<div class="adm-row__main"><b>' + esc(o.plan || 'طلب') + '</b>' +
-        '<span class="adm-row__meta">' + when(o.created_at) + '</span></div>' +
-        '<div class="adm-row__side"><span class="adm-badge">' + esc(o.status) + '</span>' +
-        '<span class="adm-row__num">$' + num(o.amount_usd) + '</span></div>' +
-      '</div>';
-    }).join('') || '<p class="adm-empty">لا طلبات. الدفع غير موصول بعد.</p>';
-
-    var keyOk = settings.openrouter_api_key === 'set';
-    var secondOk = settings.secondary_api_key === 'set';
-
-    host.innerHTML = header(session, st) +
-      '<main class="adm-main">' +
-        '<div class="adm-intro">' +
-          '<h1 class="adm-h1">لوحة التحكم</h1>' +
-          '<p class="adm-muted">أرقام حقيقية من قاعدة المشروع، تتحدث كلما دخل مستخدم أو جرّب الصفحة.</p>' +
-        '</div>' +
-
-        '<section class="adm-stats">' +
-          statCard('المستخدمون', num(st.users), '+' + num(st.users_7d) + ' هذا الأسبوع', ICONS.users) +
-          statCard('جلسات التصوير', num(st.sessions), '+' + num(st.sessions_7d) + ' هذا الأسبوع', ICONS.cam) +
-          statCard('الصور المولّدة', num(st.images), num(st.products) + ' منتج', ICONS.img) +
-          statCard('الرصيد المستهلك', num(st.credits_spent), num(st.credits_outstanding) + ' رصيد قائم', ICONS.coin) +
-        '</section>' +
-
-        '<section class="adm-grid">' +
-          '<div class="adm-card adm-span2">' +
-            '<div class="adm-card__head"><h2 class="adm-h2">أحدث الجلسات</h2>' +
-              '<button class="adm-btn adm-btn--ghost" data-act="refresh">تحديث</button></div>' +
-            rows +
-          '</div>' +
-          '<div class="adm-card">' +
-            '<div class="adm-card__head"><h2 class="adm-h2">الحالة</h2></div>' +
-            '<ul class="adm-status">' +
-              '<li><span>قاعدة البيانات</span><b class="adm-ok">متصلة · ' + num(latency) + 'ms</b></li>' +
-              '<li><span>المصادقة</span><b class="adm-ok">تعمل</b></li>' +
-              '<li><span>مفتاح OpenRouter</span><b class="' + (keyOk ? 'adm-ok' : 'adm-warn') + '">' + (keyOk ? 'مضبوط' : 'غير مضبوط') + '</b></li>' +
-              '<li><span>المزوّد الثاني</span><b class="' + (secondOk ? 'adm-ok' : 'adm-warn') + '">' + (secondOk ? 'مضبوط' : 'غير مضبوط') + '</b></li>' +
-              '<li><span>الموديل</span><b>' + esc(settings.generation_model || 'غير محدد') + '</b></li>' +
-              '<li><span>رصيد التجربة</span><b>' + esc(settings.trial_credits || '150') + '</b></li>' +
-            '</ul>' +
-          '</div>' +
-          '<div class="adm-card">' +
-            '<div class="adm-card__head"><h2 class="adm-h2">الحسابات</h2></div>' + userRows +
-          '</div>' +
-          '<div class="adm-card">' +
-            '<div class="adm-card__head"><h2 class="adm-h2">الطلبات</h2>' +
-              '<span class="adm-muted">' + num(st.orders) + ' طلب · $' + num(st.revenue_paid) + '</span></div>' + orderRows +
-          '</div>' +
-        '</section>' +
-        '<section class="adm-grid">' + settingsForm(st) + '</section>' +
-        '<footer class="adm-foot">استوديو صدارة · لوحة الإدارة · آخر تحديث ' + when(new Date().toISOString()) + '</footer>' +
-      '</main>';
-
-    host.querySelectorAll('[data-act="refresh"]').forEach(function (b) {
-      b.addEventListener('click', function () { boot(); });
-    });
-    host.querySelectorAll('[data-act="logout"]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var c = sb();
-        if (c) c.auth.signOut();
-        renderLogin(host, null);
-      });
-    });
-    var sf = host.querySelector('#adm-settings');
-    if (sf) {
-      sf.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var msg = host.querySelector('#adm-settings-msg');
-        var c = sb();
-        if (!c) return;
-        var fields = ['openrouter_api_key', 'secondary_api_name', 'secondary_api_key', 'generation_model', 'trial_credits', 'resend_api_key', 'email_from', 'email_enabled'];
-        var calls = [];
-        fields.forEach(function (k) {
-          var v = (sf.elements[k] || {}).value;
-          if (v === undefined || v === null) return;
-          if (v === '' && k !== 'openrouter_api_key' && k !== 'secondary_api_key') return;
-          calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: String(v) }));
-        });
-        msg.textContent = 'جارٍ الحفظ...';
-        Promise.all(calls).then(function () {
-          msg.textContent = 'تم الحفظ.';
-          setTimeout(function () { boot(); }, 700);
-        }).catch(function (err) {
-          msg.textContent = 'فشل الحفظ: ' + (err && err.message ? err.message : 'خطأ');
-        });
-      });
+  function onRoute(p) {
+    if (p.indexOf('/app') === 0) {
+      if (!syncing) { syncing = true; startAppSync(); }
+      ready(function () { sb(); }); // keep the session warm on app routes
     }
-  }
-
-  function boot() {
-    ensureCss();
-    var host = mount();
-    host.innerHTML = '<div class="adm-loading">جارٍ التحميل...</div>';
-    ready(function () {
-      var c = sb();
-      if (!c) { renderLogin(host, 'تعذر تحميل مكتبة الاتصال. أعد تحميل الصفحة.'); return; }
-      c.auth.getSession().then(function (r) {
-        var session = r && r.data ? r.data.session : null;
-        if (!session) { renderLogin(host, null); return; }
-        var email = session.user && session.user.email;
-        if (ADMIN_EMAILS.indexOf(email) < 0) {
-          renderLogin(host, 'هذا الحساب ليس حساب إدارة: ' + email);
-          c.auth.signOut();
-          return;
-        }
-        var t0 = Date.now();
-        c.rpc('admin_stats').then(function (res) {
-          if (res.error) { renderLogin(host, 'قاعدة البيانات رفضت الطلب: ' + res.error.message); return; }
-          renderDash(host, session, res.data, Date.now() - t0);
-        }).catch(function () { renderLogin(host, 'تعذر قراءة البيانات.'); });
-      });
-    });
   }
 
   function start() {
     var p = path();
-    if (p === '/admin' || p === '/admin/') { boot(); return; }
+    if (isAdminPath(p)) { loadAdmin(); return; }
     hookDemo();
     hookAuthForms();
     hookSignOut();
-    if (p.indexOf('/app') === 0) startAppSync();
-    if (p.indexOf('/app/products') === 0) {
-      var tries = 0;
-      var iv = setInterval(function () {
-        tries++;
-        if (document.querySelector('#root') || document.querySelector('.appbar')) { importPanel(); }
-        if (document.getElementById('sb-import') || tries > 40) clearInterval(iv);
-      }, 300);
-    }
-    // keep the session warm on app routes
-    if (p.indexOf('/app') === 0) ready(function () { sb(); });
+    watchRoutes();
+    window.addEventListener('sd:route', function (e) {
+      var d = e.detail || {};
+      // The owner dashboard is its own page, not a React route: load it (or leave it) for real.
+      if (isAdminPath(d.path) || isAdminPath(d.prev)) { location.reload(); return; }
+      onRoute(d.path);
+    });
+    onRoute(p);
   }
 
   if (document.readyState === 'loading') {
@@ -918,311 +617,6 @@
     });
   }
 
-  if (location.pathname !== '/admin' && location.pathname !== '/admin/') return;
-
-  var state = { q: '', rows: [], audit: [], pending: {} };
-
-  function inject() {
-    var main = document.querySelector('.adm-main');
-    if (!main || document.getElementById('adm-users')) return;
-    var sec = document.createElement('section');
-    sec.id = 'adm-users';
-    sec.className = 'adm-card';
-    sec.style.cssText = 'margin-top:18px;padding:18px;border:1px solid #E3DDD2;border-radius:14px;background:#fff';
-    sec.innerHTML =
-      '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px">' +
-        '<h2 style="margin:0;font-size:1.05rem">المستخدمون</h2>' +
-        '<input id="adm-search" type="search" placeholder="ابحث بالاسم أو البريد" style="padding:8px 12px;border:1px solid #E3DDD2;border-radius:8px;min-width:220px;font:inherit" />' +
-      '</div>' +
-      '<div id="adm-users-body" style="font-size:.9rem">جارٍ التحميل...</div>' +
-      '<h3 style="margin:22px 0 8px;font-size:.95rem">سجل الإجراءات</h3>' +
-      '<div id="adm-audit" style="font-size:.82rem;color:#6B6357">—</div>';
-    main.appendChild(sec);
-    var search = sec.querySelector('#adm-search');
-    search.addEventListener('input', function () { state.q = this.value.trim().toLowerCase(); paint(); });
-    load();
-  }
-
-  function load() {
-    var c = U.sb();
-    if (!c) return;
-    c.rpc('admin_list_users').then(function (r) {
-      if (r.error) { document.getElementById('adm-users-body').textContent = 'تعذر تحميل المستخدمين: ' + r.error.message; return; }
-      state.rows = r.data || [];
-      paint();
-    });
-    c.rpc('admin_audit_list').then(function (r) {
-      state.audit = r.data || [];
-      paintAudit();
-    });
-  }
-
-  function badge(status) {
-    var ok = status !== 'suspended';
-    return '<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:.72rem;background:' +
-      (ok ? '#E7F0E9;color:#1E3A33' : '#F7E3DE;color:#8F3520') + '">' + (ok ? 'نشط' : 'موقوف') + '</span>';
-  }
-
-  function pendingFor(id) {
-    if (!state.pending[id]) state.pending[id] = {};
-    return state.pending[id];
-  }
-
-  function pendingCount() {
-    var n = 0;
-    Object.keys(state.pending).forEach(function (k) {
-      var p = state.pending[k];
-      if (p.plan || p.delta || p.status) n++;
-    });
-    return n;
-  }
-
-  function paint() {
-    var host = document.getElementById('adm-users-body');
-    if (!host) return;
-    var q = state.q;
-    var rows = state.rows.filter(function (u) {
-      if (!q) return true;
-      return ((u.email || '') + ' ' + (u.full_name || '')).toLowerCase().indexOf(q) > -1;
-    });
-    if (!rows.length) {
-      host.innerHTML = '<div class="table__empty">' + ico('users', 'sd-empty-ico') +
-        '<b>لا مستخدمين مطابقين</b><span>جرّب بريداً أو اسماً آخر.</span></div>';
-      return;
-    }
-    var th = 'padding:8px;border-bottom:1px solid #E3DDD2;text-align:start';
-    host.innerHTML =
-      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:760px">' +
-      '<thead><tr style="color:#6B6357;font-size:.78rem">' +
-        '<th style="' + th + '">الاسم</th>' +
-        '<th style="' + th + '">البريد</th>' +
-        '<th style="' + th + '">الباقة</th>' +
-        '<th style="' + th + '">الرصيد</th>' +
-        '<th style="' + th + '">الدور</th>' +
-        '<th style="' + th + '">التسجيل</th>' +
-        '<th style="' + th + '">الحالة</th>' +
-        '<th style="' + th + '">إجراءات</th>' +
-      '</tr></thead><tbody>' +
-      rows.map(function (u) {
-        var suspended = u.status === 'suspended';
-        var pend = state.pending[u.id] || {};
-        var plan = pend.plan || u.plan;
-        var credits = u.credits + (pend.delta || 0);
-        var dirty = !!(pend.plan || pend.delta || pend.status);
-        var td = 'padding:8px;border-bottom:1px solid #F1ECE3';
-        return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty" style="background:#FBF6F1"' : '') + '>' +
-          '<td style="' + td + '">' + esc(u.full_name || '—') + '</td>' +
-          '<td style="' + td + '">' + esc(u.email || '—') + '</td>' +
-          '<td style="' + td + '"><select data-act="plan" aria-label="الباقة" style="padding:5px;border:1px solid ' +
-            (pend.plan ? '#B4462A' : '#E3DDD2') + ';border-radius:6px;font:inherit;font-size:.8rem">' +
-              ['free', 'pro', 'business'].map(function (p) {
-                return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + p + '</option>';
-              }).join('') +
-            '</select></td>' +
-          '<td style="' + td + '"><span style="font-variant-numeric:tabular-nums">' + num(credits) + '</span>' +
-            (pend.delta ? ' <b style="color:#B4462A;font-size:.78rem">(' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + ')</b>' : '') +
-          '</td>' +
-          '<td style="' + td + '">' + esc(u.role) + '</td>' +
-          '<td style="' + td + '">' + when(u.created_at) + '</td>' +
-          '<td style="' + td + '">' + badge(pend.status || u.status) +
-            (pend.status ? ' <b style="color:#B4462A;font-size:.75rem">(معلّق)</b>' : '') + '</td>' +
-          '<td style="' + td + ';white-space:nowrap">' +
-            '<button data-act="credits" data-delta="50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">+50</button> ' +
-            '<button data-act="credits" data-delta="-50" style="padding:5px 8px;border:1px solid #E3DDD2;border-radius:6px;background:#fff;cursor:pointer">−50</button> ' +
-            '<button data-act="status" data-status="' + ((pend.status || u.status) === 'suspended' ? 'active' : 'suspended') + '" style="padding:5px 8px;border:1px solid ' +
-              ((pend.status || u.status) === 'suspended' ? '#1E3A33' : '#B4462A') + ';color:' + ((pend.status || u.status) === 'suspended' ? '#1E3A33' : '#B4462A') +
-              ';border-radius:6px;background:#fff;cursor:pointer">' + ((pend.status || u.status) === 'suspended' ? 'تنشيط' : 'إيقاف') + '</button>' +
-          '</td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<div id="adm-savebar" style="display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;' +
-        'margin-top:12px;padding-top:12px;border-top:1px solid #E3DDD2">' +
-        '<span style="font-size:.82rem;color:#6B6357">' + (pendingCount() ? 'تعديلات غير محفوظة: ' + pendingCount() : 'لا تعديلات معلّقة') + '</span>' +
-        '<button id="adm-cancel" style="padding:8px 14px;border:1px solid #E3DDD2;border-radius:8px;background:#fff;cursor:pointer">إلغاء</button>' +
-        '<button id="adm-save" ' + (pendingCount() ? '' : 'disabled ') + 'style="padding:8px 16px;border:0;border-radius:8px;' +
-          'background:' + (pendingCount() ? '#B4462A' : '#D8CFC2') + ';color:#fff;cursor:' + (pendingCount() ? 'pointer' : 'default') + '">' +
-          'حفظ التغييرات</button>' +
-      '</div>';
-
-    host.querySelectorAll('select[data-act="plan"]').forEach(function (el) {
-      el.addEventListener('change', stage);
-    });
-    host.querySelectorAll('button[data-act="credits"]').forEach(function (el) {
-      el.addEventListener('click', stage);
-    });
-    host.querySelectorAll('button[data-act="status"]').forEach(function (el) {
-      el.addEventListener('click', stage);
-    });
-    var sv = document.getElementById('adm-save');
-    if (sv) sv.addEventListener('click', commitPending);
-    var cn = document.getElementById('adm-cancel');
-    if (cn) cn.addEventListener('click', function () { state.pending = {}; paint(); });
-  }
-
-  function stage(ev) {
-    var el = ev.currentTarget;
-    var row = el.closest('tr');
-    if (!row) return;
-    var id = row.getAttribute('data-id');
-    var user = state.rows.filter(function (u) { return u.id === id; })[0];
-    if (!user) return;
-    var p = pendingFor(id);
-    if (el.getAttribute('data-act') === 'status') {
-      var nextStatus = el.getAttribute('data-status');
-      if (nextStatus === user.status) delete p.status; else p.status = nextStatus;
-      paint();
-      return;
-    }
-    if (el.getAttribute('data-act') === 'plan') {
-      if (el.value === user.plan) delete p.plan; else p.plan = el.value;
-    } else {
-      p.delta = (p.delta || 0) + parseInt(el.getAttribute('data-delta'), 10);
-      if (!p.delta) delete p.delta;
-    }
-    paint();
-  }
-
-  function commitPending() {
-    var c = U.sb();
-    if (!c) return;
-    var ids = Object.keys(state.pending).filter(function (k) {
-      var p = state.pending[k];
-      return p.plan || p.delta || p.status;
-    });
-    if (!ids.length) return;
-    var btn = document.getElementById('adm-save');
-    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ...'; }
-    var chain = Promise.resolve();
-    var failed = [];
-    ids.forEach(function (id) {
-      var p = state.pending[id];
-      if (p.plan) {
-        chain = chain.then(function () {
-          return c.rpc('admin_set_plan', { p_user: id, p_plan: p.plan }).then(function (r) {
-            if (r.error) failed.push(r.error.message);
-          });
-        });
-      }
-      if (p.delta) {
-        chain = chain.then(function () {
-          return c.rpc('admin_add_credits', { p_user: id, p_delta: p.delta }).then(function (r) {
-            if (r.error) failed.push(r.error.message);
-          });
-        });
-      }
-      if (p.status) {
-        chain = chain.then(function () {
-          return c.rpc('admin_set_status', { p_user: id, p_status: p.status }).then(function (r) {
-            if (r.error) failed.push(r.error.message);
-          });
-        });
-      }
-    });
-    chain.then(function () {
-      state.pending = {};
-      if (failed.length) alert('تعذر حفظ بعض التغييرات: ' + failed[0]);
-      load();
-    });
-  }
-
-  function actStatus(ev) {
-    var el = ev.currentTarget;
-    var row = el.closest('tr');
-    if (!row) return;
-    var id = row.getAttribute('data-id');
-    var next = el.getAttribute('data-status');
-    var c = U.sb();
-    if (!c) return;
-    el.disabled = true;
-    c.rpc('admin_set_status', { p_user: id, p_status: next }).then(function (r) {
-      el.disabled = false;
-      if (r.error) { alert('تعذر تنفيذ الإجراء: ' + r.error.message); return; }
-      state.pending = {};
-      load();
-    }).catch(function () { el.disabled = false; alert('تعذر تنفيذ الإجراء.'); });
-  }
-
-  function paintAudit() {
-    var host = document.getElementById('adm-audit');
-    if (!host) return;
-    if (!state.audit.length) { host.textContent = 'لا إجراءات بعد.'; return; }
-    host.innerHTML = state.audit.map(function (a) {
-      var d = a.details ? JSON.stringify(a.details) : '';
-      return '<div style="padding:6px 0;border-bottom:1px solid #F1ECE3">' +
-        when(a.created_at) + ' · ' + esc(a.action) + ' · ' + esc(a.target_email || '') +
-        ' <span style="color:#9A9387">' + esc(a.admin_email || '') + '</span>' +
-        (d && d !== '{}' ? ' <code style="font-size:.75rem">' + esc(d) + '</code>' : '') + '</div>';
-    }).join('');
-  }
-
-  var tries = 0;
-  var t = setInterval(function () {
-    tries++;
-    if (document.querySelector('.adm-main')) { inject(); clearInterval(t); }
-    else if (tries > 60) clearInterval(t);
-  }, 500);
-})();
-
-/* ---------- profile name editor on /app ---------- */
-(function () {
-  var U = window.SadaraCloud;
-  if (!U) return;
-  if (location.pathname.indexOf('/app') !== 0) return;
-
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function build() {
-    var main = document.querySelector('.appmain');
-    if (!main || document.getElementById('sd-profile')) return;
-    var box = document.createElement('div');
-    box.id = 'sd-profile';
-    box.className = 'card';
-    box.style.cssText = 'margin-bottom:18px;padding:16px';
-    box.innerHTML =
-      '<div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">' +
-        '<label style="flex:1;min-width:220px;display:block">' +
-          '<span style="display:block;font-size:.82rem;color:#6B6357;margin-bottom:6px">اسمك أو اسم متجرك</span>' +
-          '<input id="sd-name" type="text" autocomplete="off" name="sd-profile-name" placeholder="اسمك أو اسم متجرك" style="width:100%;padding:10px 12px;border:1px solid #E3DDD2;border-radius:8px;font:inherit" />' +
-        '</label>' +
-        '<button id="sd-save-name" class="btn btn--clay btn--sm" style="height:42px">حفظ الاسم</button>' +
-        '<span id="sd-name-msg" style="font-size:.8rem;color:#6B6357"></span>' +
-      '</div>';
-    main.insertBefore(box, main.firstChild);
-
-    U.ready(function () {
-      var c = U.sb();
-      if (!c) return;
-      c.auth.getSession().then(function (r) {
-        var s = r.data && r.data.session;
-        if (!s) return;
-        c.from('profiles').select('full_name').eq('id', s.user.id).maybeSingle().then(function (res) {
-          var el = document.getElementById('sd-name');
-          if (el) el.value = (res.data && res.data.full_name) || '';
-        });
-      });
-      document.getElementById('sd-save-name').addEventListener('click', function () {
-        var btn = this;
-        var val = (document.getElementById('sd-name').value || '').trim();
-        var msg = document.getElementById('sd-name-msg');
-        if (!val) { msg.textContent = 'اكتب الاسم أولاً.'; return; }
-        btn.disabled = true;
-        c.rpc('set_my_name', { p_name: val }).then(function (res) {
-          btn.disabled = false;
-          msg.textContent = res.error ? ('تعذر الحفظ: ' + res.error.message) : 'تم حفظ الاسم.';
-        }).catch(function () { btn.disabled = false; msg.textContent = 'تعذر الحفظ.'; });
-      });
-    });
-  }
-
-  var tries = 0;
-  var t = setInterval(function () {
-    tries++;
-    if (document.querySelector('.appmain')) { build(); clearInterval(t); }
-    else if (tries > 80) clearInterval(t);
-  }, 400);
 })();
 
 /* ---------- owner panel sidebar + admin shortcut in the app ---------- */
@@ -1262,77 +656,24 @@
   }
 
   /* show "لوحة المالك" in the app sidebar for admins only */
-  if (location.pathname.indexOf('/app') === 0) {
+  var admin = null;
+  var t = null;
+  function show() {
+    var link = document.getElementById('sd-owner-link');
+    if (link && admin) link.style.display = '';
+    return !!link;
+  }
+  function run() {
+    clearInterval(t);
+    if (location.pathname.indexOf('/app') !== 0) return;
+    if (admin === null) isAdmin(function (v) { admin = v; show(); });
     var tries = 0;
-    var t = setInterval(function () {
+    t = setInterval(function () {
       tries++;
-      var link = document.getElementById('sd-owner-link');
-      if (link) {
-        clearInterval(t);
-        isAdmin(function (admin) { if (admin) link.style.display = ''; });
-      } else if (tries > 80) clearInterval(t);
-    }, 400);
-    return;
+      if (show() || tries > 80) clearInterval(t);
+    }, 200);
   }
+  run();
+  window.addEventListener('sd:route', run);
 
-  /* owner panel: own sidebar */
-  if (location.pathname !== '/admin' && location.pathname !== '/admin/') return;
-
-  function scrollToEl(el) {
-    if (!el) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }
-
-  function findCard(text) {
-    var cards = Array.prototype.slice.call(document.querySelectorAll('.adm-card, section'));
-    for (var i = 0; i < cards.length; i++) {
-      if ((cards[i].textContent || '').indexOf(text) > -1) return cards[i];
-    }
-    return null;
-  }
-
-  function buildSide() {
-    if (document.getElementById('adm-side')) return;
-    var side = document.createElement('aside');
-    side.id = 'adm-side';
-    side.style.cssText = 'position:fixed;inset-inline-start:0;top:0;bottom:0;width:210px;background:#fff;' +
-      'border-inline-end:1px solid #E3DDD2;padding:20px 14px;z-index:80;display:flex;flex-direction:column;gap:4px;' +
-      'font-family:IBM Plex Sans Arabic,system-ui,sans-serif';
-    side.innerHTML =
-      '<div style="font-weight:800;font-size:.95rem;margin-bottom:14px;padding-inline-start:8px">لوحة المالك</div>' +
-      '<button data-nav="top" class="adm-side__i">' + ico('dashboard') + 'لوحة التحكم</button>' +
-      '<button data-nav="accounts" class="adm-side__i">' + ico('users') + 'الحسابات</button>' +
-      '<button data-nav="sessions" class="adm-side__i">' + ico('camera') + 'الجلسات</button>' +
-      '<button data-nav="settings" class="adm-side__i">' + ico('settings') + 'الإعدادات</button>' +
-      '<div style="flex:1"></div>' +
-      '<a href="/app" class="adm-side__i">' + ico('arrowLeft') + 'التطبيق</a>' +
-      '<a href="/" class="adm-side__i">' + ico('arrowLeft') + 'العودة للموقع</a>';
-    document.body.appendChild(side);
-    document.body.style.paddingInlineStart = '210px';
-
-    var st = document.createElement('style');
-    st.textContent = '#adm-side .adm-side__i{display:flex;align-items:center;gap:9px;width:100%;text-align:start;padding:9px 10px;border:0;' +
-      'background:none;border-radius:8px;font:inherit;font-size:.88rem;color:#35312A;cursor:pointer;text-decoration:none}' +
-      '#adm-side .adm-side__i:hover{background:#F7F4EF}' +
-      '@media(max-width:760px){#adm-side{position:static;width:auto;flex-direction:row;flex-wrap:wrap;gap:6px;' +
-      'border:0;border-bottom:1px solid #E3DDD2}body{padding-inline-start:0 !important}}';
-    document.head.appendChild(st);
-
-    side.addEventListener('click', function (ev) {
-      var b = ev.target.closest('[data-nav]');
-      if (!b) return;
-      var k = b.getAttribute('data-nav');
-      if (k === 'top') scrollToEl(null);
-      if (k === 'accounts') scrollToEl(document.getElementById('adm-users'));
-      if (k === 'sessions') scrollToEl(findCard('أحدث الجلسات'));
-      if (k === 'settings') scrollToEl(findCard('حفظ الإعدادات'));
-    });
-  }
-
-  var n = 0;
-  var timer = setInterval(function () {
-    n++;
-    if (document.querySelector('.adm-main')) { buildSide(); clearInterval(timer); }
-    else if (n > 80) clearInterval(timer);
-  }, 400);
 })();

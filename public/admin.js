@@ -1,0 +1,720 @@
+/* Sadara Studio — owner dashboard (/admin).
+   One module: shell (sidebar + top bar, same layout as the Studio app),
+   login, overview, users (staged edits + audit), sessions and settings.
+   Loaded by cloud.js on /admin only; talks to Supabase through window.SadaraCloud.
+   Every number here comes from the admin_* RPCs; access is enforced server-side. */
+(function () {
+  var U = window.SadaraCloud;
+  if (!U) return;
+
+  var ADMIN_EMAILS = ['khdmatseo@gmail.com', 'a.grinta22@gmail.com'];
+  var VIEWS = [
+    { id: 'overview', label: 'نظرة عامة', icon: 'dashboard' },
+    { id: 'users', label: 'المستخدمون', icon: 'users' },
+    { id: 'sessions', label: 'الجلسات', icon: 'camera' },
+    { id: 'settings', label: 'الإعدادات', icon: 'settings' }
+  ];
+
+  var S = {
+    session: null,
+    stats: null,
+    latency: 0,
+    view: 'overview',
+    q: '',
+    users: null,
+    usersError: '',
+    audit: [],
+    pending: {},
+    saving: false,
+    drawer: false
+  };
+  var host = null;
+
+  /* ---------- helpers ---------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function num(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function when(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    try {
+      return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' · ' +
+        d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return d.toISOString().slice(0, 16).replace('T', ' '); }
+  }
+  function initials(email) {
+    var s = String(email || '?').split('@')[0].replace(/[^a-zA-Z0-9؀-ۿ]/g, '');
+    return (s.slice(0, 2) || '?').toUpperCase();
+  }
+
+  var P = {
+    dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    logout: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    menu: '<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/>',
+    monitorPhone: '<path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    appWindow: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/>',
+    receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+    activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+    mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+    history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    minus: '<path d="M5 12h14"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'
+  };
+  function ico(name, cls) {
+    return '<svg class="' + (cls || 'a-ico') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || '') + '</svg>';
+  }
+
+  function badge(text, tone) {
+    return '<span class="a-badge' + (tone ? ' a-badge--' + tone : '') + '">' + esc(text) + '</span>';
+  }
+  var STATUS_TONE = { completed: 'ok', done: 'ok', ready: 'ok', paid: 'ok', active: 'ok', sample: '', pending: 'warn', processing: 'warn', failed: 'err', error: 'err', suspended: 'err' };
+  var STATUS_LABEL = { completed: 'مكتملة', done: 'مكتملة', ready: 'جاهزة', sample: 'عيّنة', pending: 'معلّق', processing: 'قيد المعالجة', failed: 'فشلت', error: 'خطأ', paid: 'مدفوع', refunded: 'مسترد', cancelled: 'ملغى' };
+  function statusBadge(s) { return badge(STATUS_LABEL[s] || s || '—', STATUS_TONE[s]); }
+  var PLAN_LABEL = { free: 'مجانية', pro: 'احترافية', business: 'أعمال' };
+
+  function empty(icon, title, sub) {
+    return '<div class="a-empty">' + ico(icon, 'a-empty__ico') + '<b>' + esc(title) + '</b>' +
+      (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>';
+  }
+
+  function toast(msg, tone) {
+    var wrap = document.getElementById('a-toasts');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'a-toasts';
+      wrap.className = 'a-toasts';
+      wrap.setAttribute('role', 'status');
+      wrap.setAttribute('aria-live', 'polite');
+      document.body.appendChild(wrap);
+    }
+    var t = document.createElement('div');
+    t.className = 'a-toast a-toast--' + (tone || 'ok');
+    t.innerHTML = ico(tone === 'err' ? 'alert' : 'check') + '<span>' + esc(msg) + '</span>';
+    wrap.appendChild(t);
+    setTimeout(function () { t.classList.add('is-out'); }, 3200);
+    setTimeout(function () { t.remove(); }, 3600);
+  }
+
+  /* ---------- mount ---------- */
+  function ensureCss() {
+    if (document.getElementById('adm-css')) return;
+    var l = document.createElement('link');
+    l.id = 'adm-css';
+    l.rel = 'stylesheet';
+    l.href = '/admin.css?v=2';
+    document.head.appendChild(l);
+  }
+  function mount() {
+    var root = document.getElementById('root');
+    if (root) root.style.display = 'none';
+    host = document.getElementById('adm');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'adm';
+      document.body.appendChild(host);
+    }
+    document.title = 'لوحة الإدارة — استوديو صدارة';
+    var robots = document.head.querySelector('meta[name="robots"]');
+    if (robots) robots.setAttribute('content', 'noindex, nofollow');
+  }
+
+  /* ---------- login ---------- */
+  function renderLogin(msg) {
+    S.session = null;
+    host.innerHTML =
+      '<div class="a-auth">' +
+        '<section class="a-auth__card">' +
+          '<div class="a-auth__brand"><span class="a-mark">S</span><span><small>SADARA</small><b>لوحة المالك</b></span></div>' +
+          '<h1 class="a-h1">دخول الإدارة</h1>' +
+          '<p class="a-muted">هذه اللوحة تقرأ بيانات حقيقية من قاعدة المشروع. الدخول بحساب المالك فقط.</p>' +
+          (msg ? '<p class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(msg) + '</span></p>' : '') +
+          '<form id="a-login" class="a-form" novalidate>' +
+            '<label class="a-field"><span>البريد</span><input class="a-input" type="email" name="email" autocomplete="username" dir="ltr" required /></label>' +
+            '<label class="a-field"><span>كلمة المرور</span><input class="a-input" type="password" name="password" autocomplete="current-password" dir="ltr" required /></label>' +
+            '<button class="a-btn a-btn--primary a-btn--lg" type="submit">' + ico('shield') + 'تسجيل الدخول</button>' +
+          '</form>' +
+          '<a class="a-auth__back" href="/">' + ico('arrowLeft', 'a-ico flip') + 'العودة للموقع</a>' +
+        '</section>' +
+      '</div>';
+
+    var f = host.querySelector('#a-login');
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = f.email.value.trim();
+      if (!email || !f.password.value) { renderLogin('اكتب البريد وكلمة المرور.'); return; }
+      var btn = f.querySelector('button');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="a-spin"></span>جارٍ الدخول...';
+      var c = U.sb();
+      if (!c) { renderLogin('تعذر تحميل مكتبة الاتصال. أعد تحميل الصفحة.'); return; }
+      c.auth.signInWithPassword({ email: email, password: f.password.value })
+        .then(function (r) {
+          if (r.error) { renderLogin(r.error.message); return; }
+          boot();
+        })
+        .catch(function () { renderLogin('تعذر الاتصال.'); });
+    });
+    var first = f.querySelector('input');
+    if (first) first.focus();
+  }
+
+  /* ---------- shell ---------- */
+  function sidebar() {
+    var nav = VIEWS.map(function (v) {
+      var on = S.view === v.id;
+      var extra = '';
+      if (v.id === 'users' && S.stats) extra = '<em>' + num(S.stats.users) + '</em>';
+      return '<a href="#' + v.id + '" class="a-nav' + (on ? ' is-active' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' +
+        ico(v.icon) + '<span>' + v.label + '</span>' + extra + '</a>';
+    }).join('');
+    return '' +
+      '<div class="a-side__brand">' +
+        '<a href="#overview" class="a-brand"><span class="a-mark">S</span><span><small>SADARA</small><b>لوحة المالك</b></span></a>' +
+        '<button class="a-iconbtn a-side__close" data-act="drawer-close" aria-label="إغلاق القائمة">' + ico('x') + '</button>' +
+      '</div>' +
+      '<div class="a-side__scroll">' +
+        '<div class="a-side__label">الإدارة</div>' +
+        '<nav class="a-side__nav" aria-label="الإدارة">' + nav + '</nav>' +
+        '<div class="a-side__label">روابط</div>' +
+        '<nav class="a-side__nav" aria-label="روابط">' +
+          '<a href="/app" class="a-nav">' + ico('monitorPhone') + '<span>التطبيق</span></a>' +
+          '<a href="/" class="a-nav">' + ico('arrowLeft', 'a-ico flip') + '<span>العودة للموقع</span></a>' +
+        '</nav>' +
+      '</div>';
+  }
+
+  function userMenu() {
+    var email = S.session && S.session.user ? S.session.user.email : '';
+    return '' +
+      '<div class="a-usermenu">' +
+        '<button class="a-user" data-act="user-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="a-usermenu-list">' +
+          '<span class="a-avatar">' + esc(initials(email)) + '</span>' +
+          '<span class="a-user__txt"><b>المالك</b><small dir="ltr">' + esc(email) + '</small></span>' +
+          ico('chevronDown', 'a-ico a-user__chev') +
+        '</button>' +
+        '<div class="a-menu" id="a-usermenu-list" role="menu" hidden>' +
+          '<div class="a-menu__head"><span class="a-avatar">' + esc(initials(email)) + '</span>' +
+            '<span><b>حساب المالك</b><small dir="ltr">' + esc(email) + '</small></span></div>' +
+          '<a role="menuitem" href="#settings" class="a-menu__item">' + ico('settings') + 'الإعدادات</a>' +
+          '<a role="menuitem" href="/app" class="a-menu__item">' + ico('monitorPhone') + 'التطبيق</a>' +
+          '<a role="menuitem" href="/" class="a-menu__item">' + ico('arrowLeft', 'a-ico flip') + 'العودة للموقع</a>' +
+          '<div class="a-menu__sep" role="separator"></div>' +
+          '<button role="menuitem" class="a-menu__item a-menu__item--danger" data-act="logout">' + ico('logout') + 'تسجيل الخروج</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function setMenu(open) {
+    var btn = host && host.querySelector('.a-user');
+    var menu = host && host.querySelector('#a-usermenu-list');
+    if (!btn || !menu) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.hidden = !open;
+    if (open) { var first = menu.querySelector('.a-menu__item'); if (first) first.focus(); }
+  }
+
+  function topbar() {
+    var v = VIEWS.filter(function (x) { return x.id === S.view; })[0] || VIEWS[0];
+    var ok = S.stats != null;
+    return '' +
+      '<header class="a-top">' +
+        '<div class="a-top__start">' +
+          '<button class="a-iconbtn a-top__burger" data-act="drawer" aria-label="فتح القائمة" aria-expanded="' + S.drawer + '">' + ico('menu') + '</button>' +
+          '<nav class="a-crumbs" aria-label="مسار الصفحة"><span>الإدارة</span>' + ico('chevronLeft', 'a-ico a-crumbs__sep') + '<b>' + v.label + '</b></nav>' +
+        '</div>' +
+        '<div class="a-top__end">' +
+          '<span class="a-health' + (ok ? '' : ' is-bad') + '" title="زمن استجابة قاعدة البيانات">' +
+            '<i></i>' + (ok ? 'متصلة · <span dir="ltr">' + num(S.latency) + 'ms</span>' : 'غير متصلة') + '</span>' +
+          '<button class="a-iconbtn" data-act="refresh" aria-label="تحديث البيانات" title="تحديث">' + ico('refresh') + '</button>' +
+          userMenu() +
+        '</div>' +
+      '</header>';
+  }
+
+  function renderShell() {
+    host.innerHTML =
+      '<div class="a-shell' + (S.drawer ? ' is-drawer' : '') + '">' +
+        '<aside class="a-side" id="a-side">' + sidebar() + '</aside>' +
+        '<button class="a-scrim" data-act="drawer-close" aria-label="إغلاق القائمة" tabindex="-1"></button>' +
+        '<div class="a-body">' + topbar() + '<main class="a-main" id="a-main"><div class="a-rise">' + view() + '</div>' +
+          '<footer class="a-foot">استوديو صدارة · لوحة الإدارة · آخر تحديث ' + when(new Date().toISOString()) + '</footer>' +
+        '</main></div>' +
+      '</div>';
+    wire();
+  }
+
+  function view() {
+    if (S.view === 'users') return viewUsers();
+    if (S.view === 'sessions') return viewSessions();
+    if (S.view === 'settings') return viewSettings();
+    return viewOverview();
+  }
+
+  function pageHead(title, sub, actions) {
+    return '<div class="a-pagehead"><div><h1 class="a-h1">' + title + '</h1>' +
+      (sub ? '<p class="a-muted" id="a-sub">' + sub + '</p>' : '') + '</div>' +
+      (actions ? '<div class="a-pagehead__actions">' + actions + '</div>' : '') + '</div>';
+  }
+
+  /* ---------- overview ---------- */
+  function stat(label, value, sub, icon) {
+    return '<div class="a-stat">' +
+      '<div class="a-stat__top"><span class="a-stat__label">' + label + '</span><span class="a-stat__ico">' + ico(icon) + '</span></div>' +
+      '<div class="a-stat__value" dir="ltr">' + value + '</div>' +
+      (sub ? '<div class="a-stat__sub">' + sub + '</div>' : '') +
+    '</div>';
+  }
+
+  function sessionsTable(list, limit) {
+    var rows = (list || []).slice(0, limit || 999);
+    if (!rows.length) return empty('camera', 'لا جلسات بعد', 'أول تجربة من الصفحة الرئيسية تظهر هنا.');
+    return '<div class="a-tablewrap"><table class="a-table">' +
+      '<thead><tr><th>المستخدم</th><th>العارض</th><th>المصدر</th><th>التاريخ</th><th>الحالة</th><th class="num">الرصيد</th></tr></thead><tbody>' +
+      rows.map(function (s) {
+        return '<tr>' +
+          '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(s.email || 'زائر')) + '</span><b dir="ltr">' + esc(s.email || 'زائر') + '</b></span></td>' +
+          '<td>' + (s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '<span class="a-dim">بدون اختيار</span>') + '</td>' +
+          '<td><span class="a-code">' + esc(s.source || 'demo') + '</span></td>' +
+          '<td class="a-dim">' + when(s.created_at) + '</td>' +
+          '<td>' + statusBadge(s.status) + '</td>' +
+          '<td class="num">' + num(s.credits_spent) + '</td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function listRows(items, render, emptyHtml) {
+    if (!items || !items.length) return emptyHtml;
+    return '<ul class="a-list">' + items.map(render).join('') + '</ul>';
+  }
+
+  function viewOverview() {
+    var st = S.stats || {};
+    var settings = st.settings || {};
+    var keyOk = settings.openrouter_api_key === 'set';
+    var secondOk = settings.secondary_api_key === 'set';
+    var users = st.recent_users || [];
+    var orders = st.recent_orders || [];
+
+    return pageHead('نظرة عامة', 'أرقام حقيقية من قاعدة المشروع، تتحدث كلما دخل مستخدم أو جرّب الصفحة.',
+        '<a href="#settings" class="a-btn a-btn--secondary">' + ico('settings') + 'الإعدادات</a>') +
+      '<section class="a-stats">' +
+        stat('المستخدمون', num(st.users), '<b class="a-up">+' + num(st.users_7d) + '</b> هذا الأسبوع', 'users') +
+        stat('جلسات التصوير', num(st.sessions), '<b class="a-up">+' + num(st.sessions_7d) + '</b> هذا الأسبوع', 'camera') +
+        stat('الصور المولّدة', num(st.images), num(st.products) + ' منتج', 'image') +
+        stat('الرصيد المستهلك', num(st.credits_spent), num(st.credits_outstanding) + ' رصيد قائم', 'coins') +
+      '</section>' +
+      '<section class="a-grid">' +
+        '<div class="a-card a-span2">' +
+          '<div class="a-card__head"><h2 class="a-h2">' + ico('camera') + 'أحدث الجلسات</h2><a href="#sessions" class="a-link">عرض الكل' + ico('chevronLeft', 'a-ico') + '</a></div>' +
+          '<div class="a-card__flush">' + sessionsTable(st.recent_sessions, 6) + '</div>' +
+        '</div>' +
+        '<div class="a-card">' +
+          '<div class="a-card__head"><h2 class="a-h2">' + ico('activity') + 'حالة النظام</h2></div>' +
+          '<ul class="a-kv">' +
+            '<li><span>قاعدة البيانات</span>' + badge('متصلة · ' + num(S.latency) + 'ms', 'ok') + '</li>' +
+            '<li><span>المصادقة</span>' + badge('تعمل', 'ok') + '</li>' +
+            '<li><span>مفتاح OpenRouter</span>' + badge(keyOk ? 'مضبوط' : 'غير مضبوط', keyOk ? 'ok' : 'warn') + '</li>' +
+            '<li><span>المزوّد الثاني</span>' + badge(secondOk ? 'مضبوط' : 'غير مضبوط', secondOk ? 'ok' : 'warn') + '</li>' +
+            '<li><span>الموديل</span><b class="a-code" dir="ltr">' + esc(settings.generation_model || 'غير محدد') + '</b></li>' +
+            '<li><span>رصيد التجربة</span><b dir="ltr">' + esc(settings.trial_credits || '150') + '</b></li>' +
+          '</ul>' +
+        '</div>' +
+        '<div class="a-card">' +
+          '<div class="a-card__head"><h2 class="a-h2">' + ico('users') + 'أحدث الحسابات</h2><a href="#users" class="a-link">إدارة' + ico('chevronLeft', 'a-ico') + '</a></div>' +
+          listRows(users, function (u) {
+            return '<li><span class="a-avatar a-avatar--sm">' + esc(initials(u.email)) + '</span>' +
+              '<span class="a-list__main"><b dir="ltr">' + esc(u.email) + '</b><small>' + esc(PLAN_LABEL[u.plan] || u.plan || '') + ' · ' + esc(u.role || '') + ' · ' + when(u.created_at) + '</small></span>' +
+              '<span class="a-list__num" dir="ltr">' + num(u.credits) + '</span></li>';
+          }, empty('users', 'لا حسابات بعد')) +
+        '</div>' +
+        '<div class="a-card">' +
+          '<div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'الطلبات</h2><span class="a-muted">' + num(st.orders) + ' طلب · <span dir="ltr">$' + num(st.revenue_paid) + '</span></span></div>' +
+          listRows(orders, function (o) {
+            return '<li><span class="a-list__ico">' + ico('receipt') + '</span>' +
+              '<span class="a-list__main"><b>' + esc(PLAN_LABEL[o.plan] || o.plan || 'طلب') + '</b><small>' + when(o.created_at) + '</small></span>' +
+              statusBadge(o.status) +
+              '<span class="a-list__num" dir="ltr">$' + num(o.amount_usd) + '</span></li>';
+          }, empty('receipt', 'لا طلبات', 'الدفع غير موصول بعد.')) +
+        '</div>' +
+      '</section>';
+  }
+
+  /* ---------- sessions ---------- */
+  function viewSessions() {
+    var st = S.stats || {};
+    return pageHead('الجلسات', 'آخر جلسات التصوير من الصفحة الرئيسية والتطبيق.') +
+      '<div class="a-card a-card--flush">' + sessionsTable(st.recent_sessions) + '</div>';
+  }
+
+  /* ---------- users ---------- */
+  function pendingCount() {
+    var n = 0;
+    Object.keys(S.pending).forEach(function (k) {
+      var p = S.pending[k];
+      if (p.plan || p.delta || p.status) n++;
+    });
+    return n;
+  }
+
+  function usersBody() {
+    if (S.users === null) {
+      if (S.usersError) return empty('alert', 'تعذر تحميل المستخدمين', S.usersError);
+      return '<div class="a-skel">' + [1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '</div>';
+    }
+    var q = S.q;
+    var rows = S.users.filter(function (u) {
+      if (!q) return true;
+      return ((u.email || '') + ' ' + (u.full_name || '')).toLowerCase().indexOf(q) > -1;
+    });
+    if (!rows.length) return empty('search', 'لا مستخدمين مطابقين', 'جرّب بريداً أو اسماً آخر.');
+    return '<div class="a-tablewrap"><table class="a-table a-table--users">' +
+      '<thead><tr><th>المستخدم</th><th>الباقة</th><th class="num">الرصيد</th><th>الدور</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
+      rows.map(function (u) {
+        var pend = S.pending[u.id] || {};
+        var plan = pend.plan || u.plan;
+        var credits = Number(u.credits || 0) + (pend.delta || 0);
+        var status = pend.status || u.status;
+        var suspended = status === 'suspended';
+        var dirty = !!(pend.plan || pend.delta || pend.status);
+        return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty"' : '') + '>' +
+          '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(u.email)) + '</span>' +
+            '<span><b>' + esc(u.full_name || '—') + '</b><small dir="ltr">' + esc(u.email || '—') + '</small></span></span></td>' +
+          '<td><select class="a-select' + (pend.plan ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
+            ['free', 'pro', 'business'].map(function (p) {
+              return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
+            }).join('') + '</select></td>' +
+          '<td class="num"><span class="a-credits">' +
+            '<button class="a-step" data-act="credits" data-delta="-50" aria-label="خصم 50 رصيد">' + ico('minus') + '</button>' +
+            '<b dir="ltr">' + num(credits) + '</b>' +
+            '<button class="a-step" data-act="credits" data-delta="50" aria-label="إضافة 50 رصيد">' + ico('plus') + '</button>' +
+          '</span>' + (pend.delta ? '<small class="a-delta" dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</small>' : '') + '</td>' +
+          '<td>' + (u.role === 'admin' ? badge('مالك', 'accent') : '<span class="a-dim">' + esc(u.role || 'user') + '</span>') + '</td>' +
+          '<td class="a-dim">' + when(u.created_at) + '</td>' +
+          '<td>' + badge(suspended ? 'موقوف' : 'نشط', suspended ? 'err' : 'ok') + (pend.status ? '<small class="a-delta">معلّق</small>' : '') + '</td>' +
+          '<td class="end"><button class="a-btn a-btn--sm ' + (suspended ? 'a-btn--secondary' : 'a-btn--danger-ghost') + '" data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
+            (suspended ? 'تنشيط' : 'إيقاف') + '</button></td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function saveBar() {
+    var n = pendingCount();
+    return '<div class="a-savebar' + (n ? ' is-on' : '') + '" id="a-savebar">' +
+      '<span>' + (n ? ico('alert') + 'تعديلات غير محفوظة على ' + n + (n === 1 ? ' مستخدم' : ' مستخدمين') : 'لا تعديلات معلّقة') + '</span>' +
+      '<div><button class="a-btn a-btn--ghost" data-act="cancel"' + (n ? '' : ' disabled') + '>إلغاء</button>' +
+      '<button class="a-btn a-btn--primary" data-act="save"' + (n && !S.saving ? '' : ' disabled') + '>' +
+        (S.saving ? '<span class="a-spin"></span>جارٍ الحفظ...' : ico('check') + 'حفظ التغييرات') + '</button></div>' +
+    '</div>';
+  }
+
+  function auditList() {
+    if (!S.audit.length) return empty('history', 'لا إجراءات بعد', 'كل تعديل على باقة أو رصيد أو حالة يُسجل هنا.');
+    return '<ol class="a-audit">' + S.audit.map(function (a) {
+      var d = a.details ? JSON.stringify(a.details) : '';
+      return '<li><i></i><div><b>' + esc(a.action) + '</b> <span dir="ltr">' + esc(a.target_email || '') + '</span>' +
+        (d && d !== '{}' ? ' <code dir="ltr">' + esc(d) + '</code>' : '') +
+        '<small>' + when(a.created_at) + ' · <span dir="ltr">' + esc(a.admin_email || '') + '</span></small></div></li>';
+    }).join('') + '</ol>';
+  }
+
+  function usersSub() {
+    return S.users ? num(S.users.length) + ' حساب مسجّل. التعديلات تُجمع ثم تُحفظ مرة واحدة.' : 'إدارة الباقات والرصيد وحالة الحسابات.';
+  }
+
+  function viewUsers() {
+    return pageHead('المستخدمون', usersSub()) +
+      '<div class="a-card a-card--flush">' +
+        '<div class="a-toolbar">' +
+          '<label class="a-search">' + ico('search') + '<input id="a-q" type="search" placeholder="ابحث بالاسم أو البريد" value="' + esc(S.q) + '" aria-label="بحث" /></label>' +
+        '</div>' +
+        '<div id="a-users">' + usersBody() + '</div>' +
+        '<div id="a-savebar-host">' + saveBar() + '</div>' +
+      '</div>' +
+      '<div class="a-card">' +
+        '<div class="a-card__head"><h2 class="a-h2">' + ico('history') + 'سجل الإجراءات</h2></div>' +
+        '<div id="a-audit">' + auditList() + '</div>' +
+      '</div>';
+  }
+
+  function paintUsers() {
+    var b = document.getElementById('a-users');
+    if (b) b.innerHTML = usersBody();
+    var s = document.getElementById('a-savebar-host');
+    if (s) s.innerHTML = saveBar();
+    var a = document.getElementById('a-audit');
+    if (a) a.innerHTML = auditList();
+    var sub = document.getElementById('a-sub');
+    if (sub) sub.textContent = usersSub();
+  }
+
+  function loadUsers() {
+    var c = U.sb();
+    if (!c) return;
+    c.rpc('admin_list_users').then(function (r) {
+      if (r.error) { S.users = null; S.usersError = r.error.message; }
+      else { S.users = r.data || []; S.usersError = ''; }
+      if (S.view === 'users') paintUsers();
+    });
+    c.rpc('admin_audit_list').then(function (r) {
+      S.audit = r.data || [];
+      if (S.view === 'users') paintUsers();
+    });
+  }
+
+  function stage(el) {
+    var row = el.closest('tr');
+    if (!row || !S.users) return;
+    var id = row.getAttribute('data-id');
+    var user = S.users.filter(function (u) { return u.id === id; })[0];
+    if (!user) return;
+    if (!S.pending[id]) S.pending[id] = {};
+    var p = S.pending[id];
+    var act = el.getAttribute('data-act');
+    if (act === 'status') {
+      var next = el.getAttribute('data-status');
+      if (next === user.status) delete p.status; else p.status = next;
+    } else if (act === 'plan') {
+      if (el.value === user.plan) delete p.plan; else p.plan = el.value;
+    } else {
+      p.delta = (p.delta || 0) + parseInt(el.getAttribute('data-delta'), 10);
+      if (!p.delta) delete p.delta;
+    }
+    paintUsers();
+  }
+
+  function commit() {
+    var c = U.sb();
+    if (!c) return;
+    var ids = Object.keys(S.pending).filter(function (k) {
+      var p = S.pending[k];
+      return p.plan || p.delta || p.status;
+    });
+    if (!ids.length) return;
+    S.saving = true;
+    paintUsers();
+    var chain = Promise.resolve();
+    var failed = [];
+    function call(fn, args) {
+      chain = chain.then(function () {
+        return c.rpc(fn, args).then(function (r) { if (r.error) failed.push(r.error.message); });
+      });
+    }
+    ids.forEach(function (id) {
+      var p = S.pending[id];
+      if (p.plan) call('admin_set_plan', { p_user: id, p_plan: p.plan });
+      if (p.delta) call('admin_add_credits', { p_user: id, p_delta: p.delta });
+      if (p.status) call('admin_set_status', { p_user: id, p_status: p.status });
+    });
+    chain.catch(function (e) { failed.push(e && e.message ? e.message : 'خطأ'); }).then(function () {
+      S.pending = {};
+      S.saving = false;
+      if (failed.length) toast('تعذر حفظ بعض التغييرات: ' + failed[0], 'err');
+      else toast('تم حفظ التغييرات.');
+      loadUsers();
+    });
+  }
+
+  /* ---------- settings ---------- */
+  function state(s, key) {
+    var v = s[key];
+    if (v === 'set') return badge('مضبوط', 'ok');
+    if (v === 'empty' || v == null || v === '') return badge('غير مضبوط', 'warn');
+    return '<span class="a-badge a-badge--val" dir="ltr">' + esc(v) + '</span>';
+  }
+  function field(s, key, label, type, ph, hint) {
+    return '<label class="a-field"><span>' + label + ' ' + state(s, key) + '</span>' +
+      '<input class="a-input" type="' + type + '" name="' + key + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') +
+      (type === 'password' ? ' autocomplete="off"' : '') + (type === 'number' ? ' min="0" step="10"' : '') + ' dir="ltr" />' +
+      (hint ? '<small>' + hint + '</small>' : '') + '</label>';
+  }
+  function viewSettings() {
+    var s = (S.stats && S.stats.settings) || {};
+    return pageHead('الإعدادات', 'المفاتيح تُحفظ في قاعدة البيانات ولا تُعاد إلى المتصفح. الحقول الفارغة لا تغيّر القيمة الحالية.') +
+      '<form id="a-settings" class="a-settings">' +
+        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('sparkles') + 'التوليد</h2></div>' +
+          '<div class="a-fields">' +
+            field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً لمسحه.') +
+            field(s, 'generation_model', 'موديل التوليد الافتراضي', 'text', 'google/gemini-2.5-flash-image') +
+            field(s, 'secondary_api_name', 'اسم المزوّد الثاني', 'text', 'fal.ai أو Replicate') +
+            field(s, 'secondary_api_key', 'مفتاح المزوّد الثاني', 'password', '', 'اتركه فارغاً لمسحه.') +
+          '</div></section>' +
+        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('mail') + 'البريد</h2></div>' +
+          '<div class="a-fields">' +
+            field(s, 'resend_api_key', 'مفتاح Resend', 'password', 're_...') +
+            field(s, 'email_from', 'مرسل البريد', 'text', 'استوديو صدارة <hello@sadara-ai.com>') +
+            field(s, 'email_enabled', 'تفعيل بريد الحساب', 'text', 'false', 'اكتب true للتفعيل.') +
+          '</div></section>' +
+        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة</h2></div>' +
+          '<div class="a-fields">' +
+            field(s, 'trial_credits', 'رصيد التجربة', 'number', '150') +
+          '</div></section>' +
+        '<div class="a-savebar is-on a-savebar--sticky"><span class="a-muted" id="a-settings-msg">احفظ لتطبيق التغييرات على كل المستخدمين.</span>' +
+          '<div><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الإعدادات</button></div></div>' +
+      '</form>';
+  }
+
+  function saveSettings(sf) {
+    var c = U.sb();
+    if (!c) return;
+    var msg = document.getElementById('a-settings-msg');
+    var fields = ['openrouter_api_key', 'secondary_api_name', 'secondary_api_key', 'generation_model', 'trial_credits', 'resend_api_key', 'email_from', 'email_enabled'];
+    var calls = [];
+    fields.forEach(function (k) {
+      var v = (sf.elements[k] || {}).value;
+      if (v === undefined || v === null) return;
+      if (v === '' && k !== 'openrouter_api_key' && k !== 'secondary_api_key') return;
+      calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: String(v) }));
+    });
+    var btn = sf.querySelector('button[type=submit]');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="a-spin"></span>جارٍ الحفظ...';
+    Promise.all(calls).then(function (res) {
+      var err = (res || []).filter(function (r) { return r && r.error; })[0];
+      if (err) throw err.error;
+      toast('تم حفظ الإعدادات.');
+      setTimeout(function () { boot(); }, 600);
+    }).catch(function (e) {
+      btn.disabled = false;
+      btn.innerHTML = ico('check') + 'حفظ الإعدادات';
+      if (msg) msg.textContent = 'فشل الحفظ: ' + (e && e.message ? e.message : 'خطأ');
+      toast('فشل حفظ الإعدادات.', 'err');
+    });
+  }
+
+  /* ---------- events ---------- */
+  function wire() {
+    var shell = host.querySelector('.a-shell');
+    if (!shell || shell.__wired) return;
+    shell.__wired = true;
+
+    shell.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-act]');
+      if (!t || t.getAttribute('data-act') !== 'user-menu') setMenu(false);
+      if (!t) {
+        if (e.target.closest('.a-nav') && S.drawer) { S.drawer = false; shell.classList.remove('is-drawer'); }
+        return;
+      }
+      var act = t.getAttribute('data-act');
+      if (act === 'user-menu') { setMenu(t.getAttribute('aria-expanded') !== 'true'); return; }
+      if (act === 'drawer') { S.drawer = true; shell.classList.add('is-drawer'); }
+      else if (act === 'drawer-close') { S.drawer = false; shell.classList.remove('is-drawer'); }
+      else if (act === 'refresh') { boot(); }
+      else if (act === 'logout') {
+        var c = U.sb();
+        if (c) c.auth.signOut();
+        history.replaceState(null, '', location.pathname);
+        renderLogin(null);
+      }
+      else if (act === 'credits' || act === 'status') stage(t);
+      else if (act === 'cancel') { S.pending = {}; paintUsers(); }
+      else if (act === 'save') commit();
+    });
+    shell.addEventListener('change', function (e) {
+      if (e.target.matches('select[data-act="plan"]')) stage(e.target);
+    });
+    shell.addEventListener('input', function (e) {
+      if (e.target.id === 'a-q') {
+        S.q = e.target.value.trim().toLowerCase();
+        var b = document.getElementById('a-users');
+        if (b) b.innerHTML = usersBody();
+      }
+    });
+    shell.addEventListener('submit', function (e) {
+      if (e.target.id === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
+    });
+  }
+
+  function fromHash() {
+    var h = (location.hash || '').replace('#', '');
+    return VIEWS.some(function (v) { return v.id === h; }) ? h : 'overview';
+  }
+
+  window.addEventListener('hashchange', function () {
+    if (!S.session) return;
+    S.view = fromHash();
+    S.drawer = false;
+    renderShell();
+    window.scrollTo(0, 0);
+    if (S.view === 'users' && S.users === null) loadUsers();
+  });
+
+  window.addEventListener('beforeunload', function (e) {
+    if (pendingCount()) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (host && !e.target.closest('.a-usermenu')) setMenu(false);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var menu = host && host.querySelector('#a-usermenu-list');
+    if (menu && !menu.hidden) {
+      var items = Array.prototype.slice.call(menu.querySelectorAll('.a-menu__item'));
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { setMenu(false); var b = host.querySelector('.a-user'); if (b) b.focus(); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); return; }
+    }
+    if (e.key === 'Escape' && S.drawer) {
+      S.drawer = false;
+      var sh = host && host.querySelector('.a-shell');
+      if (sh) sh.classList.remove('is-drawer');
+    }
+  });
+
+  /* ---------- boot ---------- */
+  function boot() {
+    ensureCss();
+    mount();
+    if (!S.session) host.innerHTML = '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>';
+    U.ready(function () {
+      var c = U.sb();
+      if (!c) { renderLogin('تعذر تحميل مكتبة الاتصال. أعد تحميل الصفحة.'); return; }
+      c.auth.getSession().then(function (r) {
+        var session = r && r.data ? r.data.session : null;
+        if (!session) { renderLogin(null); return; }
+        var email = session.user && session.user.email;
+        if (ADMIN_EMAILS.indexOf(email) < 0) {
+          c.auth.signOut();
+          renderLogin('هذا الحساب ليس حساب إدارة: ' + email);
+          return;
+        }
+        var t0 = Date.now();
+        c.rpc('admin_stats').then(function (res) {
+          if (res.error) { renderLogin('قاعدة البيانات رفضت الطلب: ' + res.error.message); return; }
+          S.session = session;
+          S.stats = res.data || {};
+          S.latency = Date.now() - t0;
+          S.view = fromHash();
+          renderShell();
+          loadUsers();
+        }).catch(function () { renderLogin('تعذر قراءة البيانات.'); });
+      });
+    });
+  }
+
+  boot();
+})();

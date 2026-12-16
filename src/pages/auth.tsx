@@ -55,7 +55,7 @@ export function Login() {
             <Link to="/help" className="small underlined">نسيت كلمة المرور؟</Link>
           </div>
           <button className="btn btn--clay btn--block" type="submit">تسجيل الدخول</button>
-          <p className="small muted center">ليس لديك حساب؟ <Link to="/signup" className="underlined">أنشئ حساباً</Link></p>
+          <p className="small muted center">ليس لديك حساب؟ <Link to="/signup" className="underlined">ابدأ مجاناً</Link></p>
           <p className="tiny muted center">نسخة تجريبية: أي بريد صحيح وكلمة مرور من 6 أحرف تفتح لوحة التحكم.</p>
         </form>
       </div>
@@ -106,7 +106,7 @@ export function Signup() {
           </label>
           {err && <div className="field__err">{err}</div>}
           <button className="btn btn--clay btn--block" type="submit">ابدأ التجربة المجانية</button>
-          <p className="small muted center">لديك حساب؟ <Link to="/login" className="underlined">سجّل الدخول</Link></p>
+          <p className="small muted center">لديك حساب؟ <Link to="/login" className="underlined">تسجيل الدخول</Link></p>
         </form>
       </div>
       <Aside />

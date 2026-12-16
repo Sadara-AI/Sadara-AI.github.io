@@ -53,7 +53,8 @@
   function injectOut() {
     if (!read()) return
     var bar = document.querySelector('.appbar')
-    if (!bar || bar.querySelector('.gate-out')) return
+    // The app header has its own account menu with sign-out; only add the fallback button without it.
+    if (!bar || bar.querySelector('.gate-out, .um')) return
     var btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'btn btn--ghost btn--sm gate-out'

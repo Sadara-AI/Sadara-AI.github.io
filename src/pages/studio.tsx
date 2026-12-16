@@ -1,28 +1,136 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { isHttps, readPrefs } from '../cloud'
 import { looks, models, products } from '../data'
-import { AppShell, SiteFooter, SiteHeader } from '../components'
+import { AppShell, Ico } from '../components'
 
 const steps = ['المنتج', 'العارض والوضعيات', 'الخلفية والجودة', 'المراجعة والإنشاء']
 const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
-const bgs = ['استوديو رمادي', 'أبيض نظيف', 'خلفية رملية', 'حجر طبيعي', 'شارع نهاري', 'خلفية داكنة']
+type Bg = { id: string; kind: 'استوديو' | 'خارجي' | 'داخلي'; img?: string; swatch?: string }
+/** Backgrounds with a real sample photo where one exists; plain studio sweeps are drawn in CSS. */
+export const BGS: Bg[] = [
+  { id: 'استوديو رمادي', kind: 'استوديو', swatch: 'radial-gradient(120% 80% at 50% 30%, #e9e7e3 0%, #cfccc6 60%, #b9b5ae 100%)' },
+  { id: 'أبيض نظيف', kind: 'استوديو', swatch: 'radial-gradient(120% 80% at 50% 30%, #ffffff 0%, #f4f3f1 65%, #e6e3de 100%)' },
+  { id: 'استوديو بيج', kind: 'استوديو', img: '/img/look-07.jpg' },
+  { id: 'استوديو داكن', kind: 'استوديو', img: '/img/look-05.jpg' },
+  { id: 'حجر طبيعي', kind: 'خارجي', img: '/img/look-01.jpg' },
+  { id: 'شارع نهاري', kind: 'خارجي', img: '/img/look-02.jpg' },
+  { id: 'كثبان رملية', kind: 'خارجي', img: '/img/look-04.jpg' },
+  { id: 'جدار طيني', kind: 'خارجي', img: '/img/look-08.jpg' },
+  { id: 'جدار خرساني', kind: 'خارجي', img: '/img/look-03.jpg' },
+  { id: 'صالة رياضية', kind: 'داخلي', img: '/img/look-06.jpg' },
+]
+const BG_KINDS = ['الكل', 'استوديو', 'خارجي', 'داخلي'] as const
+const MODEL_GROUPS = ['الكل', 'نساء', 'رجال', 'أطفال'] as const
+/** Which model notes suit which product category, to flag a suggested model. */
+const SUITS: Record<string, string[]> = { 'عبايات': ['عبايات', 'محتشمة'], 'فساتين': ['فساتين'], 'بولو': ['بولو', 'تيشيرتات'], 'أطقم': ['أطقم', 'كتان'] }
+const PAGE = 12
+const QUALITY = [
+  { id: 'HD', cost: 30, note: 'مناسبة للمعاينة والسوشيال' },
+  { id: '2K', cost: 30, note: 'الأنسب لصفحة المنتج' },
+  { id: '4K', cost: 60, note: 'للطباعة والتكبير' },
+]
+
+/** Arabic count + noun with the right number form (1, 2, 3–10, 11+). */
+function looksLabel(n: number) {
+  if (n === 1) return 'إطلالة واحدة'
+  if (n === 2) return 'إطلالتان'
+  if (n <= 10) return `${n} إطلالات`
+  return `${n} إطلالة`
+}
+
+/** Reads the balance cloud.js wrote into the header pill, so the wizard can warn before spending. */
+function useBalance() {
+  const [bal, setBal] = useState<number | null>(null)
+  useEffect(() => {
+    const read = () => {
+      const el = document.querySelector('.credit-pill b')
+      const n = el ? parseInt((el.textContent || '').replace(/[^0-9]/g, ''), 10) : NaN
+      setBal(Number.isFinite(n) ? n : null)
+    }
+    read()
+    const t = window.setInterval(read, 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  return bal
+}
 
 export function Studio({ embedded = false }: { embedded?: boolean }) {
+  const loc = useLocation()
+  // links from the products page: ?product=<demo id> or ?src=<https image>&name=<title>
+  const qs = new URLSearchParams(loc.search)
+  const qsProduct = products.find((p) => p.id === qs.get('product'))
+  const qsSrc = isHttps(qs.get('src')) ? qs.get('src') : null
+  const prefs = readPrefs()
   const [step, setStep] = useState(0)
-  const [productId, setProductId] = useState<string>(products[0].id)
-  const [upload, setUpload] = useState<string | null>(null)
-  const [modelId, setModelId] = useState(models[0].id)
+  const [productId, setProductId] = useState<string>((qsProduct ?? products[0]).id)
+  const [upload, setUpload] = useState<string | null>(qsSrc)
+  const [uploadName] = useState(qsSrc ? (qs.get('name') || '').slice(0, 120) : '')
+  const [modelId, setModelId] = useState(() => (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
   const [picked, setPicked] = useState<string[]>([poses[0], poses[1]])
-  const [bg, setBg] = useState(bgs[0])
-  const [quality, setQuality] = useState('2K')
+  const [bg, setBg] = useState(BGS.some((b) => b.id === prefs.bg) ? prefs.bg! : BGS[0].id)
+  // step 1 filters
+  const [pq, setPq] = useState('')
+  const [cat, setCat] = useState('الكل')
+  const [pStatus, setPStatus] = useState('all')
+  const [sort, setSort] = useState('recent')
+  const [limit, setLimit] = useState(PAGE)
+  // step 2 filters
+  const [mq, setMq] = useState('')
+  const [group, setGroup] = useState<string>('الكل')
+  const [country, setCountry] = useState('all')
+  const [onlySuited, setOnlySuited] = useState(false)
+  // step 3 filter
+  const [bgKind, setBgKind] = useState<string>('الكل')
+  const [quality, setQuality] = useState(['HD', '2K', '4K'].includes(prefs.quality || '') ? prefs.quality! : '2K')
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(false)
+  const [note, setNote] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const balance = useBalance()
 
   const product = products.find((p) => p.id === productId)!
   const model = models.find((m) => m.id === modelId)!
   const sourceImg = upload ?? product.img
+
+  const cats = useMemo(() => {
+    const m = new Map<string, number>()
+    products.forEach((p) => m.set(p.category, (m.get(p.category) || 0) + 1))
+    return [['الكل', products.length] as const, ...[...m.entries()]]
+  }, [])
+  const filteredProducts = useMemo(() => {
+    const q = pq.trim().toLowerCase()
+    const list = products.filter((p) =>
+      (cat === 'الكل' || p.category === cat) &&
+      (pStatus === 'all' || p.status === pStatus) &&
+      (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)))
+    if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ar'))
+    if (sort === 'price') list.sort((a, b) => b.price - a.price)
+    return list
+  }, [pq, cat, pStatus, sort])
+  const productFiltersOn = !!pq || cat !== 'الكل' || pStatus !== 'all'
+  const clearProductFilters = () => { setPq(''); setCat('الكل'); setPStatus('all'); setLimit(PAGE) }
+
+  const suits = (m: (typeof models)[number]) => !upload && (SUITS[product.category] || []).some((k) => m.note.includes(k))
+  const countries = useMemo(() => [...new Set(models.map((m) => m.country))], [])
+  const filteredModels = useMemo(() => {
+    const q = mq.trim()
+    return models
+      .filter((m) => (group === 'الكل' || m.group === group) && (country === 'all' || m.country === country) && (!q || m.name.includes(q) || m.note.includes(q)) && (!onlySuited || suits(m)))
+      .sort((a, b) => Number(suits(b)) - Number(suits(a)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mq, group, country, onlySuited, productId, upload])
+  const modelFiltersOn = !!mq || group !== 'الكل' || country !== 'all' || onlySuited
+  const clearModelFilters = () => { setMq(''); setGroup('الكل'); setCountry('all'); setOnlySuited(false) }
+  /** Picking a product also picks a model suited to it, unless the current one already suits. */
+  const pickProduct = (id: string) => {
+    setProductId(id); setUpload(null)
+    const keys = SUITS[products.find((p) => p.id === id)!.category] || []
+    const fits = (m: (typeof models)[number]) => keys.some((k) => m.note.includes(k))
+    if (!fits(model)) { const m = models.find(fits); if (m) setModelId(m.id) }
+  }
+  const filteredBgs = BGS.filter((b) => bgKind === 'الكل' || b.kind === bgKind)
 
   useEffect(() => {
     if (!running) return
@@ -36,8 +144,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     return () => clearInterval(t)
   }, [running])
 
-  const reset = () => { setStep(0); setDone(false); setProgress(0); setUpload(null); setPicked([poses[0], poses[1]]) }
+  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked([poses[0], poses[1]]) }
   const results = looks.slice(0, Math.max(2, picked.length))
+  const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
+  const cost = picked.length * unit
+  const short = !embedded && balance !== null && cost > balance
+  const current = done ? steps.length : step
 
   const body = (
     <div className="wizard">
@@ -46,24 +158,79 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <h2 style={{ fontSize: '1.4rem' }}>اختر منتجاً أو ارفع صورة</h2>
             <p className="small muted" style={{ marginTop: 6, marginBottom: 18 }}>صورة أمامية واضحة تكفي. الخلفية والتفاصيل اختيارية.</p>
-            <div className="grid g4" style={{ gap: 10 }}>
-              {products.map((p) => (
-                <button key={p.id} onClick={() => { setProductId(p.id); setUpload(null) }} className="plate plate--1x1"
-                  style={{ border: productId === p.id && !upload ? '2px solid var(--clay)' : '2px solid transparent', padding: 0, cursor: 'pointer', background: 'var(--white)' }}>
-                  <img src={p.img} alt={p.name} />
+            <div className="filters">
+              <label className="search">
+                <Ico name="search" />
+                <span className="sr-only">ابحث في المنتجات</span>
+                <input className="input" type="search" placeholder="ابحث بالاسم أو رمز SKU" value={pq} onChange={(e) => { setPq(e.target.value); setLimit(PAGE) }} />
+                {pq && <button type="button" className="search__clear" onClick={() => setPq('')} aria-label="مسح البحث"><Ico name="x" /></button>}
+              </label>
+              <label className="sr-only" htmlFor="f-status">الحالة</label>
+              <select id="f-status" className="select filters__select" value={pStatus} onChange={(e) => { setPStatus(e.target.value); setLimit(PAGE) }}>
+                <option value="all">كل الحالات</option>
+                <option value="جاهز">جاهز</option>
+                <option value="قيد الإنشاء">قيد الإنشاء</option>
+                <option value="مسودة">مسودة</option>
+              </select>
+              <label className="sr-only" htmlFor="f-sort">الترتيب</label>
+              <select id="f-sort" className="select filters__select" value={sort} onChange={(e) => setSort(e.target.value)}>
+                <option value="recent">الأحدث</option>
+                <option value="name">الاسم</option>
+                <option value="price">الأعلى سعراً</option>
+              </select>
+            </div>
+            <div className="cats" role="tablist" aria-label="التصنيفات">
+              {cats.map(([c, n]) => (
+                <button key={c} role="tab" aria-selected={cat === c} className="chip" aria-pressed={cat === c} onClick={() => { setCat(c); setLimit(PAGE) }}>
+                  {c} <span className="chip__n">{n}</span>
                 </button>
               ))}
             </div>
-            <div className="row gap-12 wrapflex" style={{ marginTop: 18 }}>
-              <button className="btn btn--ghost btn--sm" onClick={() => fileRef.current?.click()}>ارفع صورة من جهازك</button>
+            <div className="filters__meta">
+              <span className="small muted">{filteredProducts.length} من {products.length} منتج</span>
+              {productFiltersOn && <button type="button" className="linkbtn" onClick={clearProductFilters}>مسح الفلاتر</button>}
+            </div>
+            <div className="picks">
+              <button type="button" className={`pick pick--upload${upload ? ' is-on' : ''}`} onClick={() => fileRef.current?.click()} aria-pressed={!!upload}>
+                <span className="pick__img">
+                  {upload ? <img src={upload} alt="الصورة المرفوعة" /> : <span className="pick__drop"><Ico name="upload" /><b>ارفع صورة</b><small>من جهازك</small></span>}
+                </span>
+                <span className="pick__meta"><b>{upload ? 'صورة من جهازك' : 'منتج جديد'}</b><small>{upload ? 'اضغط للتغيير' : 'JPG أو PNG'}</small></span>
+                {upload && <span className="pick__check"><Ico name="check" /></span>}
+              </button>
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => {
                 const f = e.target.files?.[0]; if (f) setUpload(URL.createObjectURL(f))
               }} />
-              {upload && <span className="tag tag--clay">تم اختيار صورة من الجهاز</span>}
+              {filteredProducts.slice(0, limit).map((p) => {
+                const on = productId === p.id && !upload
+                return (
+                  <button key={p.id} onClick={() => pickProduct(p.id)} className={`pick${on ? ' is-on' : ''}`} aria-pressed={on}>
+                    <span className="pick__img"><img src={p.img} alt="" loading="lazy" /></span>
+                    <span className="pick__meta"><b>{p.name}</b><small><span>{p.category}</span><span dir="ltr">{p.sku}</span></small></span>
+                    {p.status !== 'جاهز' && <span className="pick__badge">{p.status}</span>}
+                    {on && <span className="pick__check"><Ico name="check" /></span>}
+                  </button>
+                )
+              })}
             </div>
-            {upload && <div className="plate plate--1x1" style={{ maxWidth: 220, marginTop: 14 }}><img src={upload} alt="الصورة المرفوعة" /></div>}
-            <div className="row gap-12" style={{ marginTop: 24 }}>
-              <button className="btn btn--clay" onClick={() => setStep(1)}>التالي: العارض</button>
+            {!filteredProducts.length && (
+              <div className="empty-mini">
+                <Ico name="search" />
+                <b>لا منتجات تطابق البحث</b>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={clearProductFilters}>مسح الفلاتر</button>
+              </div>
+            )}
+            {filteredProducts.length > limit && (
+              <div style={{ textAlign: 'center', marginTop: 16 }}>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setLimit(limit + PAGE)}>عرض المزيد ({filteredProducts.length - limit})</button>
+              </div>
+            )}
+            <div className="wizard__actions">
+              <span className="wizard__sel">
+                <img src={sourceImg} alt="" />
+                <span><small>المنتج المختار</small><b>{upload ? (uploadName || 'صورة من جهازك') : product.name}</b></span>
+              </span>
+              <button className="btn btn--clay" onClick={() => setStep(1)}>التالي: العارض<Ico name="arrowLeft" /></button>
             </div>
           </div>
         )}
@@ -72,22 +239,73 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <h2 style={{ fontSize: '1.4rem' }}>اختر العارض والوضعيات</h2>
             <p className="small muted" style={{ marginTop: 6, marginBottom: 14 }}>ثبّت العارض على كل منتجاتك لتبدو الشبكة موحّدة.</p>
-            <div className="thumb-row">
-              {models.map((m) => (
-                <button key={m.id} className={`thumb ${modelId === m.id ? 'is-on' : ''}`} onClick={() => setModelId(m.id)}>
-                  <img src={m.img} alt={m.name} /><span>{m.name}</span>
+            <div className="filters">
+              <label className="search">
+                <Ico name="search" />
+                <span className="sr-only">ابحث عن عارض</span>
+                <input className="input" type="search" placeholder="ابحث بالاسم أو نوع الأزياء" value={mq} onChange={(e) => setMq(e.target.value)} />
+                {mq && <button type="button" className="search__clear" onClick={() => setMq('')} aria-label="مسح البحث"><Ico name="x" /></button>}
+              </label>
+              <label className="sr-only" htmlFor="f-country">البلد</label>
+              <select id="f-country" className="select filters__select" value={country} onChange={(e) => setCountry(e.target.value)}>
+                <option value="all">كل البلدان</option>
+                {countries.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="cats">
+              {MODEL_GROUPS.map((g) => (
+                <button key={g} className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>
+                  {g} <span className="chip__n">{g === 'الكل' ? models.length : models.filter((m) => m.group === g).length}</span>
                 </button>
               ))}
+              {!upload && (
+                <button className="chip chip--suit" aria-pressed={onlySuited} onClick={() => setOnlySuited(!onlySuited)}>
+                  <Ico name="star" />مناسب لـ{product.category}
+                </button>
+              )}
             </div>
-            <h3 style={{ fontSize: '1rem', marginTop: 20, marginBottom: 10 }}>الوضعيات ({picked.length})</h3>
+            <div className="filters__meta">
+              <span className="small muted">{filteredModels.length} من {models.length} عارض</span>
+              {modelFiltersOn && <button type="button" className="linkbtn" onClick={clearModelFilters}>مسح الفلاتر</button>}
+            </div>
+            <div className="mpicks">
+              {filteredModels.map((m) => {
+                const on = modelId === m.id
+                return (
+                  <button key={m.id} className={`mpick${on ? ' is-on' : ''}`} onClick={() => setModelId(m.id)} aria-pressed={on}>
+                    <span className="mpick__img"><img src={m.img} alt="" loading="lazy" /></span>
+                    <span className="mpick__meta">
+                      <b>{m.name}</b>
+                      <small>{m.country} · {m.height}</small>
+                      <small className="mpick__note">{m.note}</small>
+                    </span>
+                    {suits(m) && <span className="pick__badge pick__badge--suit"><Ico name="star" />مقترح</span>}
+                    {on && <span className="pick__check"><Ico name="check" /></span>}
+                  </button>
+                )
+              })}
+            </div>
+            {!filteredModels.length && (
+              <div className="empty-mini">
+                <Ico name="search" />
+                <b>لا عارضين يطابقون الفلاتر</b>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={clearModelFilters}>مسح الفلاتر</button>
+              </div>
+            )}
+            <h3 className="wizard__h3">الوضعيات <span className="muted small">({picked.length} مختارة · كل وضعية صورة)</span></h3>
             <div className="row gap-8 wrapflex">
               {poses.map((p) => (
                 <button key={p} className="chip" aria-pressed={picked.includes(p)} onClick={() => setPicked(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked, p])}>{p}</button>
               ))}
             </div>
-            <div className="row gap-12" style={{ marginTop: 24 }}>
+            {!picked.length && <p className="field__err" style={{ marginTop: 10 }}>اختر وضعية واحدة على الأقل.</p>}
+            <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(0)}>السابق</button>
-              <button className="btn btn--clay" onClick={() => setStep(2)} disabled={!picked.length}>التالي: الخلفية</button>
+              <span className="wizard__sel">
+                <img src={model.img} alt="" />
+                <span><small>العارض المختار</small><b>{model.name} · {picked.length} وضعيات</b></span>
+              </span>
+              <button className="btn btn--clay" onClick={() => setStep(2)} disabled={!picked.length}>التالي: الخلفية<Ico name="arrowLeft" /></button>
             </div>
           </div>
         )}
@@ -96,20 +314,41 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <h2 style={{ fontSize: '1.4rem' }}>الخلفية والجودة</h2>
             <p className="small muted" style={{ marginTop: 6, marginBottom: 16 }}>الخلفية الواحدة تُبقي الكتالوج متناسقاً.</p>
-            <div className="row gap-8 wrapflex">
-              {bgs.map((b) => <button key={b} className="chip" aria-pressed={bg === b} onClick={() => setBg(b)}>{b}</button>)}
-            </div>
-            <h3 style={{ fontSize: '1rem', marginTop: 20, marginBottom: 10 }}>الجودة</h3>
-            <div className="row gap-8 wrapflex">
-              {['HD', '2K', '4K'].map((q) => (
-                <button key={q} className="chip" aria-pressed={quality === q} onClick={() => setQuality(q)}>
-                  {q} <span className="tiny" style={{ opacity: .6 }}>{q === '4K' ? '60 رصيداً' : '30 رصيداً'}</span>
+            <div className="cats">
+              {BG_KINDS.map((k) => (
+                <button key={k} className="chip" aria-pressed={bgKind === k} onClick={() => setBgKind(k)}>
+                  {k} <span className="chip__n">{k === 'الكل' ? BGS.length : BGS.filter((b) => b.kind === k).length}</span>
                 </button>
               ))}
             </div>
-            <div className="row gap-12" style={{ marginTop: 24 }}>
+            <div className="bgpicks" role="radiogroup" aria-label="الخلفية">
+              {filteredBgs.map((b) => {
+                const on = bg === b.id
+                return (
+                  <button key={b.id} role="radio" aria-checked={on} className={`bgpick${on ? ' is-on' : ''}`} onClick={() => setBg(b.id)}>
+                    <span className="bgpick__img" style={b.swatch ? { background: b.swatch } : undefined}>
+                      {b.img ? <img src={b.img} alt="" loading="lazy" /> : <span className="bgpick__floor" />}
+                    </span>
+                    <span className="bgpick__meta"><b>{b.id}</b><small>{b.kind}</small></span>
+                    {on && <span className="pick__check"><Ico name="check" /></span>}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="tiny muted" style={{ marginTop: 8 }}>الصور أمثلة على الخلفية. صورك ستُنشأ بمنتجك وعارضك.</p>
+            <h3 className="wizard__h3">الجودة</h3>
+            <div className="qopts" role="radiogroup" aria-label="الجودة">
+              {QUALITY.map((q) => (
+                <button key={q.id} role="radio" aria-checked={quality === q.id} className={`qopt${quality === q.id ? ' is-on' : ''}`} onClick={() => setQuality(q.id)}>
+                  <b>{q.id}</b>
+                  <span>{q.cost} رصيداً للصورة</span>
+                  <small>{q.note}</small>
+                </button>
+              ))}
+            </div>
+            <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(1)}>السابق</button>
-              <button className="btn btn--clay" onClick={() => setStep(3)}>التالي: المراجعة</button>
+              <button className="btn btn--clay" onClick={() => setStep(3)}>التالي: المراجعة<Ico name="arrowLeft" /></button>
             </div>
           </div>
         )}
@@ -117,26 +356,34 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         {step === 3 && !done && (
           <div className="fade-in">
             <h2 style={{ fontSize: '1.4rem' }}>المراجعة</h2>
-            <div className="split" style={{ marginTop: 14, alignItems: 'start', gap: 18 }}>
-              <div className="plate plate--3x4"><img src={sourceImg} alt="المنتج" /></div>
-              <div className="card">
-                <div className="kv"><span className="muted">المنتج</span><b>{upload ? 'صورة مرفوعة' : product.name}</b></div>
+            <p className="small muted" style={{ marginTop: 6 }}>راجع الإعدادات قبل الإنشاء. يُخصم الرصيد عند اكتمال الصور فقط.</p>
+            <div className="review">
+              <div className="review__img"><img src={sourceImg} alt="المنتج" /></div>
+              <div className="card review__card">
+                <div className="kv"><span className="muted">المنتج</span><b>{upload ? (uploadName || 'صورة مرفوعة') : product.name}</b></div>
                 <div className="kv"><span className="muted">العارض</span><b>{model.name} · {model.country}</b></div>
                 <div className="kv"><span className="muted">الوضعيات</span><b>{picked.length}</b></div>
                 <div className="kv"><span className="muted">الخلفية</span><b>{bg}</b></div>
                 <div className="kv"><span className="muted">الجودة</span><b>{quality}</b></div>
-                <div className="kv"><span className="muted">التكلفة</span><b>{picked.length * (quality === '4K' ? 60 : 30)} رصيداً</b></div>
+                <div className="kv review__total"><span>التكلفة</span><b>{cost} رصيداً</b></div>
               </div>
             </div>
+            {short && (
+              <div className="notice notice--warn" style={{ marginTop: 16 }}>
+                رصيدك المتاح ({balance}) أقل من تكلفة الجلسة ({cost}). قلّل الوضعيات أو الجودة، أو <Link to="/app/billing" className="underlined">أضف رصيداً</Link>.
+              </div>
+            )}
             {running && (
               <div style={{ marginTop: 18 }}>
                 <div className="progress"><i style={{ width: `${progress}%` }} /></div>
                 <div className="small muted" style={{ marginTop: 8 }}>جارٍ التوليد… {progress}%</div>
               </div>
             )}
-            <div className="row gap-12" style={{ marginTop: 20 }}>
+            <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(2)} disabled={running}>السابق</button>
-              <button className="btn btn--clay" onClick={() => setRunning(true)} disabled={running}>{running ? 'جارٍ الإنشاء…' : 'أنشئ الإطلالات'}</button>
+              <button className="btn btn--clay" onClick={() => setRunning(true)} disabled={running || short}>
+                {running ? <><span className="spin" />جارٍ الإنشاء…</> : <><Ico name="sparkles" />أنشئ {looksLabel(picked.length)}</>}
+              </button>
             </div>
           </div>
         )}
@@ -144,10 +391,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         {done && (
           <div className="fade-in">
             <div className="row between wrapflex" style={{ marginBottom: 14, gap: 10 }}>
-              <h2 style={{ fontSize: '1.4rem' }}>النتيجة ({results.length} إطلالات)</h2>
+              <div>
+                <h2 style={{ fontSize: '1.4rem' }}>النتيجة · {looksLabel(results.length)}</h2>
+                <p className="small muted" style={{ marginTop: 4 }}>{model.name} · {bg} · {quality}</p>
+              </div>
               <div className="row gap-8">
-                <button className="btn btn--ghost btn--sm" onClick={reset}>جلسة جديدة</button>
-                <button className="btn btn--sm" onClick={() => alert('في النسخة التجريبية لا يوجد تنزيل فعلي.')}>تنزيل الكل</button>
+                <button className="btn btn--ghost btn--sm" onClick={reset}><Ico name="plus" />جلسة جديدة</button>
+                <button className="btn btn--clay btn--sm" onClick={() => setNote('التنزيل غير متاح في النسخة التجريبية. الصور هنا عيّنات.')}><Ico name="download" />تنزيل الكل</button>
               </div>
             </div>
             <div className="grid g3" style={{ gap: 10 }}>
@@ -158,8 +408,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 </div>
               ))}
             </div>
-            <div className="notice" style={{ marginTop: 16 }}>
-              الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.
+            <div className="notice" style={{ marginTop: 16 }} role="status">
+              {note || 'الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.'}
             </div>
           </div>
         )}
@@ -167,16 +417,34 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
 
       <div className="wizard__rail">
         <div className="small" style={{ fontWeight: 700, marginBottom: 8 }}>الخطوات</div>
-        {steps.map((s, i) => (
-          <div key={s} className={`rail-step ${step === i ? 'is-active' : ''} ${step > i ? 'is-done' : ''}`}>
-            <b>{step > i ? '✓' : i + 1}</b> {s}
-          </div>
-        ))}
+        {steps.map((s, i) => {
+          const isDone = current > i
+          const canGo = isDone && !running && !done
+          return (
+            <button
+              key={s}
+              type="button"
+              className={`rail-step ${current === i ? 'is-active' : ''} ${isDone ? 'is-done' : ''}`}
+              onClick={() => canGo && setStep(i)}
+              disabled={!canGo}
+              aria-current={current === i ? 'step' : undefined}
+            >
+              <b>{isDone ? <Ico name="check" /> : i + 1}</b> {s}
+            </button>
+          )
+        })}
         <hr className="hr" style={{ margin: '12px 0' }} />
-        <div className="tiny muted">التكلفة التقديرية</div>
-        <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700 }}>{picked.length * (quality === '4K' ? 60 : 30)} رصيداً</div>
-        <div className="tiny muted" style={{ marginTop: 8 }}>الرصيد المتاح: 840</div>
-        <Link to="/app/billing" className="tiny underlined" style={{ display: 'inline-block', marginTop: 8 }}>إدارة الاشتراك</Link>
+        <div className="rail-cost">
+          <span className="tiny muted">التكلفة التقديرية</span>
+          <b><span className="num">{cost}</span> رصيداً</b>
+          <small className="tiny muted">{picked.length} × {unit} رصيداً</small>
+        </div>
+        {!embedded && (
+          <div className={`rail-bal${short ? ' is-short' : ''}`}>
+            <span className="tiny">الرصيد المتبقي</span><b>{balance ?? '—'}</b>
+          </div>
+        )}
+        <Link to="/app/billing" className="tiny underlined" style={{ display: 'inline-block', marginTop: 10 }}>إدارة الاشتراك</Link>
       </div>
     </div>
   )
@@ -184,7 +452,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   if (embedded) {
     return (
       <>
-        <SiteHeader />
+        {/* the /studio route already wraps this page in the site header and footer */}
         <section className="section">
           <div className="wrap">
             <div className="row between wrapflex" style={{ marginBottom: 18, gap: 10 }}>
@@ -192,12 +460,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <span className="eyebrow">جرّب بدون حساب</span>
                 <h1 style={{ fontSize: 'clamp(1.7rem,3.4vw,2.5rem)', marginTop: 8 }}>الاستوديو</h1>
               </div>
-              <Link to="/signup" className="btn btn--clay">أنشئ حساباً لحفظ الجلسات</Link>
+              <Link to="/signup" className="btn btn--clay">ابدأ مجاناً</Link>
             </div>
             {body}
           </div>
         </section>
-        <SiteFooter />
       </>
     )
   }

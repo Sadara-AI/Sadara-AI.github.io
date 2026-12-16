@@ -1,144 +1,128 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { looks, models, plans, products } from '../data'
-import { AppShell } from '../components'
+import { AppShell, Ico } from '../components'
 
 export { Studio } from './studio'
+export { Products, MyGallery, Settings } from './workspace'
+
+const SHOOTS = [
+  { name: 'عباية كلوش مطرزة', model: 'ليان', n: 6, when: 'اليوم · 11:20', status: 'مكتملة', img: '/img/look-01.jpg' },
+  { name: 'فستان ساتان بحمالات', model: 'دانة', n: 4, when: 'أمس · 19:04', status: 'مكتملة', img: '/img/model-01.jpg' },
+  { name: 'بولو بيكيه كلاسيك', model: 'عمر', n: 5, when: 'أمس · 14:31', status: 'مكتملة', img: '/img/model-06.jpg' },
+  { name: 'ثوب قطني سادة', model: 'فيصل', n: 2, when: '12 ديسمبر', status: 'قيد المعالجة', img: '' },
+]
+
+function StatCard({ to, label, value, icon, sync, accent }: { to: string; label: string; value: string; icon: string; sync: string; accent?: boolean }) {
+  return (
+    <Link to={to} className="dstat">
+      {/* label + value share a parent so cloud.js can find and replace the real number */}
+      <div className="dstat__body">
+        <span className="dstat__label">{label}</span>
+        <b className="dstat__value" data-sync={sync}>{value}</b>
+      </div>
+      <span className={`dstat__ico${accent ? ' is-accent' : ''}`}><Ico name={icon} /></span>
+    </Link>
+  )
+}
+
+function QuickAction({ to, icon, title, body, featured }: { to: string; icon: string; title: string; body: string; featured?: boolean }) {
+  return (
+    <Link to={to} className={`qa${featured ? ' qa--featured' : ''}`}>
+      <span className="qa__ico"><Ico name={icon} /></span>
+      <span>
+        <b>{title}</b>
+        <small>{body}</small>
+      </span>
+    </Link>
+  )
+}
 
 export function Dashboard() {
-  const shoots = [
-    { name: 'عباية كلوش مطرزة', model: 'ليان', n: 6, when: 'اليوم · 11:20', status: 'مكتملة' },
-    { name: 'فستان ساتان بحمالات', model: 'دانة', n: 4, when: 'أمس · 19:04', status: 'مكتملة' },
-    { name: 'بولو بيكيه كلاسيك', model: 'عمر', n: 5, when: 'أمس · 14:31', status: 'مكتملة' },
-    { name: 'ثوب قطني سادة', model: 'فيصل', n: 2, when: '12 ديسمبر', status: 'قيد المعالجة' },
-  ]
+  const recent = [...looks.map((l) => l.img), ...models.map((m) => m.img)].slice(0, 6)
   return (
-    <AppShell title="نظرة عامة" actions={<Link to="/app/studio" className="btn btn--clay btn--sm">جلسة جديدة</Link>}>
-      <div className="grid g3" style={{ gap: 14 }}>
-        <div className="card">
-          <div className="card__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
-          <div className="tiny muted">الرصيد المتاح</div>
-          <div className="mono" style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--display)' }}>840</div>
-          <div className="meter" style={{ marginTop: 10 }}><i style={{ width: '70%' }} /></div>
-          <div className="tiny muted" style={{ marginTop: 6 }}>من 1200 شهرياً · يتجدد 1 يناير</div>
+    <AppShell title="نظرة عامة">
+      <div className="dash">
+        <div className="dash__head">
+          <div>
+            <h2 className="dash__title">مرحباً بك في استوديو صدارة</h2>
+            <p className="muted small">مساحة عملك لتصوير الأزياء بالذكاء الاصطناعي وإدارة صور الكتالوج.</p>
+          </div>
+          <Link to="/app/studio" className="btn btn--clay"><Ico name="plus" />جلسة تصوير جديدة</Link>
         </div>
-        <div className="card">
-          <div className="card__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
-          <div className="tiny muted">صور هذا الشهر</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--display)' }}>28</div>
-          <div className="tiny muted" style={{ marginTop: 10 }}>12 منتجاً · 4 عارضين</div>
+
+        <div className="dash__stats">
+          <StatCard to="/app/products" label="إجمالي المنتجات" value={String(products.length)} icon="shirt" sync="products" />
+          <StatCard to="/app/gallery" label="جلسات التصوير" value={String(SHOOTS.length)} icon="camera" sync="sessions" />
+          <StatCard to="/app/gallery" label="الصور المولّدة" value="28" icon="image" sync="images" />
+          <StatCard to="/app/billing" label="الرصيد المتاح" value="840" icon="sparkles" sync="credits" accent />
         </div>
-        <div className="card">
-          <div className="card__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <div className="tiny muted">الباقة الحالية</div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, fontFamily: 'var(--display)' }}>الاحترافية</div>
-          <Link to="/app/billing" className="tiny underlined" style={{ display: 'inline-block', marginTop: 12 }}>إدارة الاشتراك</Link>
+
+        <section>
+          <h2 className="dash__h">إجراءات سريعة</h2>
+          <div className="dash__qa">
+            <QuickAction to="/app/products" icon="plusSquare" title="إضافة منتج يدوياً" body="ارفع صور القطعة وأضف تفاصيلها للبدء." />
+            <QuickAction to="/app/products" icon="download" title="استيراد من متجرك" body="اجلب منتجاتك مباشرة من رابط متجر سلة أو شوبيفاي." />
+            <QuickAction to="/app/studio" icon="aperture" title="بدء جلسة تصوير" body="اختر المنتج والعارض والخلفية والكادر." featured />
+          </div>
+        </section>
+
+        <div className="dash__grid">
+          <section className="dcard dcard--shoots">
+            <div className="dcard__head">
+              <h2>أحدث جلسات التصوير</h2>
+              <Link to="/app/gallery" className="dcard__more">عرض الكل</Link>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="dtable">
+                <thead>
+                  <tr><th>الجلسة</th><th className="hide-sm">العارض</th><th>الحالة</th><th className="hide-sm"><span className="sr-only">إجراء</span></th></tr>
+                </thead>
+                <tbody data-sync="shoots">
+                  {SHOOTS.map((s) => (
+                    <tr key={s.name}>
+                      <td>
+                        <div className="dshoot">
+                          <span className="dshoot__thumb">{s.img ? <img src={s.img} alt="" loading="lazy" /> : <Ico name="camera" />}</span>
+                          <span className="dshoot__txt">
+                            <b>{s.name}</b>
+                            <small>{s.when} · {s.n} صور</small>
+                          </span>
+                        </div>
+                      </td>
+                      <td className="hide-sm muted small">{s.model}</td>
+                      <td><span className={`tag ${s.status === 'مكتملة' ? 'tag--pine' : 'tag--clay'} dot-status`}>{s.status}</span></td>
+                      <td className="hide-sm" style={{ textAlign: 'end' }}><Link to="/app/gallery" className="btn btn--ghost btn--sm">عرض التفاصيل</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="dcard dcard--images">
+            <div className="dcard__head">
+              <h2>أحدث الصور المولّدة</h2>
+              <Link to="/app/gallery" className="dcard__more">عرض الكل</Link>
+            </div>
+            <div className="dimgs">
+              {recent.map((src) => (
+                <Link key={src} to="/app/gallery" className="dimgs__item" aria-label="عرض في المعرض">
+                  <img src={src} alt="" loading="lazy" />
+                </Link>
+              ))}
+            </div>
+          </section>
         </div>
-      </div>
 
-      <div className="row between wrapflex" style={{ margin: '28px 0 12px', gap: 10 }}>
-        <h2 style={{ fontSize: '1.15rem' }}>آخر الجلسات</h2>
-        <Link to="/app/gallery" className="link-arrow">كل الصور</Link>
       </div>
-      <div style={{ overflowX: 'auto' }}>
-        <table className="table">
-          <thead><tr><th>المنتج</th><th>العارض</th><th>الصور</th><th>التاريخ</th><th>الحالة</th><th /></tr></thead>
-          <tbody>
-            {shoots.map((s) => (
-              <tr key={s.name}>
-                <td><b>{s.name}</b></td>
-                <td>{s.model}</td>
-                <td className="mono">{s.n}</td>
-                <td className="muted">{s.when}</td>
-                <td><span className={`tag ${s.status === 'مكتملة' ? 'tag--pine' : 'tag--clay'}`}>{s.status}</span></td>
-                <td style={{ textAlign: 'end' }}><Link to="/app/gallery" className="small underlined">عرض</Link></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="grid g3" style={{ marginTop: 26, gap: 14 }}>
-        <Link to="/app/studio" className="card"><h3 style={{ fontSize: '1rem' }}>جلسة جديدة</h3><p className="small muted" style={{ marginTop: 6 }}>ارفع منتجاً واختر عارضاً ووضعيات.</p></Link>
-        <Link to="/app/products" className="card"><h3 style={{ fontSize: '1rem' }}>استيراد الكتالوج</h3><p className="small muted" style={{ marginTop: 6 }}>الصق رابط متجرك لجلب المنتجات.</p></Link>
-        <Link to="/app/gallery" className="card"><h3 style={{ fontSize: '1rem' }}>المعرض</h3><p className="small muted" style={{ marginTop: 6 }}>نزّل الصور أو احذفها.</p></Link>
-      </div>
-    </AppShell>
-  )
-}
-
-export function Products() {
-  const [q, setQ] = useState('')
-  const [url, setUrl] = useState('')
-  const [imported, setImported] = useState(false)
-  const list = products.filter((p) => p.name.includes(q) || p.sku.toLowerCase().includes(q.toLowerCase()))
-
-  return (
-    <AppShell title="المنتجات" actions={<button className="btn btn--clay btn--sm" onClick={() => setImported(true)}>استيراد من متجر</button>}>
-      <div className="card" style={{ marginBottom: 18 }}>
-        <div className="row gap-8 wrapflex">
-          <input className="input" placeholder="https://your-store.com" value={url} onChange={(e) => setUrl(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
-          <button className="btn btn--sm" onClick={() => setImported(true)}>استخرج المنتجات</button>
-        </div>
-        {imported && <div className="notice" style={{ marginTop: 12 }}>تم استيراد 6 منتجات (بيانات تجريبية). استخدم «جلسة جديدة» لإنشاء صورها.</div>}
-      </div>
-
-      <div className="row between wrapflex" style={{ marginBottom: 12, gap: 10 }}>
-        <input className="input" placeholder="ابحث بالاسم أو الكود" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 300 }} />
-        <span className="small muted">{list.length} منتجاً</span>
-      </div>
-
-      <div style={{ overflowX: 'auto' }}>
-        <table className="table">
-          <thead><tr><th></th><th>المنتج</th><th>الكود</th><th>السعر</th><th>الإطلالات</th><th>الحالة</th><th /></tr></thead>
-          <tbody>
-            {list.map((p) => (
-              <tr key={p.id}>
-                <td style={{ width: 56 }}><img src={p.img} alt={p.name} style={{ width: 40, height: 50, objectFit: 'cover', borderRadius: 6 }} /></td>
-                <td><b>{p.name}</b><div className="tiny muted">{p.category}</div></td>
-                <td className="mono tiny">{p.sku}</td>
-                <td className="mono">{p.price} ر.س</td>
-                <td className="mono">{p.looks}</td>
-                <td><span className={`tag ${p.status === 'جاهز' ? 'tag--pine' : p.status === 'مسودة' ? '' : 'tag--clay'}`}>{p.status}</span></td>
-                <td style={{ textAlign: 'end' }}><Link to="/app/studio" className="small underlined">أنشئ صوراً</Link></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!list.length && <div className="empty" style={{ marginTop: 16 }}>لا توجد نتائج مطابقة.</div>}
-    </AppShell>
-  )
-}
-
-export function MyGallery() {
-  const [sel, setSel] = useState<string[]>([])
-  const items = looks
-  return (
-    <AppShell title="صوري" actions={
-      <button className="btn btn--sm" disabled={!sel.length} onClick={() => { alert(`تنزيل ${sel.length} صورة (تجريبي)`); setSel([]) }}>
-        تنزيل المحدد ({sel.length})
-      </button>
-    }>
-      <div className="grid g4" style={{ gap: 10 }}>
-        {items.map((l) => {
-          const on = sel.includes(l.id)
-          return (
-            <button key={l.id} onClick={() => setSel(on ? sel.filter((x) => x !== l.id) : [...sel, l.id])}
-              className="plate plate--3x4" style={{ border: on ? '3px solid var(--clay)' : '3px solid transparent', padding: 0, cursor: 'pointer' }}>
-              <img src={l.img} alt={l.title} loading="lazy" />
-              <div className="plate__cap"><span>{l.garment}</span><span>{l.bg}</span></div>
-            </button>
-          )
-        })}
-      </div>
-      <div className="small muted" style={{ marginTop: 14 }}>تُحفظ الصور 90 يوماً في باقتك الحالية.</div>
     </AppShell>
   )
 }
 
 export function Billing() {
   const [plan, setPlan] = useState('pro')
+  const [note, setNote] = useState('')
   return (
     <AppShell title="الاشتراك والرصيد">
       <div className="grid g2" style={{ gap: 16, alignItems: 'start' }}>
@@ -160,8 +144,8 @@ export function Billing() {
               </button>
             ))}
           </div>
-          <button className="btn btn--clay btn--block" style={{ marginTop: 14 }} onClick={() => alert('الدفع غير مفعّل في النسخة التجريبية.')}>تأكيد التغيير</button>
-          <div className="tiny muted" style={{ marginTop: 8 }}>لا يوجد دفع فعلي في هذه النسخة.</div>
+          <button className="btn btn--clay btn--block" style={{ marginTop: 14 }} onClick={() => setNote('الدفع غير مفعّل بعد. سنفتح الترقية فور ربط بوابة الدفع.')}>تأكيد التغيير</button>
+          <div className="tiny muted" style={{ marginTop: 8 }} role="status">{note || 'لا يوجد دفع فعلي في هذه النسخة.'}</div>
         </div>
       </div>
 

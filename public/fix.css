@@ -1,7 +1,7 @@
 /* Sadara Studio — responsive + RTL corrections (loaded after the main bundle). */
 
 /* 1. no page-level horizontal scroll, in either direction */
-html, body { max-width: 100%; overflow-x: hidden; }
+html, body { max-width: 100%; overflow-x: clip; } /* clip, not hidden: hidden breaks position: sticky */
 .wrap { max-width: min(var(--wrap), 100%); }
 img, svg { max-width: 100%; }
 

@@ -1,19 +1,61 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { readStore } from './cloud'
+
+const LUCIDE: Record<string, string> = {
+  dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+  shirt: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+  plusSquare: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+  download: '<path d="M12 13v8l-4-4"/><path d="m12 21 4-4"/><path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284"/>',
+  aperture: '<circle cx="12" cy="12" r="10"/><path d="m14.31 8 5.74 9.94"/><path d="M9.69 8h11.48"/><path d="m7.38 12 5.74-9.94"/><path d="M9.69 16 3.95 6.06"/><path d="M14.31 16H2.83"/><path d="m16.62 12-5.74 9.94"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  logout: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+  store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>',
+}
+
+export function Ico({ name, className }: { name: string; className?: string }) {
+  return (
+    <svg className={'sd-ico' + (className ? ' ' + className : '')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: LUCIDE[name] || '' }} />
+  )
+}
+
 
 const productLinks = [
-  { to: '/studio', label: 'الاستوديو', desc: 'حوّل صورة منتج إلى إطلالة كاملة' },
-  { to: '/models', label: 'العارضون', desc: 'وجوه ثابتة لكل تشكيلة' },
-  { to: '/gallery', label: 'المعرض', desc: 'أمثلة من تشكيلات حقيقية' },
-  { to: '/use-cases', label: 'حالات الاستخدام', desc: 'عبايات، أزياء، أطفال وأكثر' },
-  { to: '/integrations', label: 'التكاملات', desc: 'سلة، شوبيفاي، وواجهة برمجية' },
+  { to: '/studio', label: 'الاستوديو', desc: 'حوّل صورة منتج إلى إطلالة كاملة', icon: 'camera' },
+  { to: '/models', label: 'العارضون', desc: 'وجوه ثابتة لكل تشكيلة', icon: 'users' },
+  { to: '/gallery', label: 'المعرض', desc: 'أمثلة من تشكيلات حقيقية', icon: 'image' },
+  { to: '/use-cases', label: 'حالات الاستخدام', desc: 'عبايات، أزياء، أطفال وأكثر', icon: 'layers' },
+  { to: '/integrations', label: 'التكاملات', desc: 'سلة، شوبيفاي، وواجهة برمجية', icon: 'plug' },
 ]
 
 const resourceLinks = [
-  { to: '/blog', label: 'المدونة', desc: 'ملاحظات عن التصوير والكتالوج' },
-  { to: '/help', label: 'مركز المساعدة', desc: 'أسئلة متكررة ودعم' },
-  { to: '/whats-new', label: 'ما الجديد', desc: 'آخر التحديثات' },
-  { to: '/about', label: 'من نحن', desc: 'لماذا بنينا صدارة' },
+  { to: '/blog', label: 'المدونة', desc: 'ملاحظات عن التصوير والكتالوج', icon: 'book' },
+  { to: '/help', label: 'مركز المساعدة', desc: 'أسئلة متكررة ودعم', icon: 'help' },
+  { to: '/whats-new', label: 'ما الجديد', desc: 'آخر التحديثات', icon: 'sparkles' },
+  { to: '/about', label: 'من نحن', desc: 'لماذا بنينا صدارة', icon: 'info' },
 ]
 
 export function Brand({ dark = false }: { dark?: boolean }) {
@@ -34,10 +76,11 @@ function NavMenu({ id, items, title }: { id: string; items: typeof productLinks;
   const btn = useRef<HTMLButtonElement>(null)
   const timer = useRef<number | null>(null)
   const suppress = useRef(0)
+  const openedAt = useRef(0)
   const loc = useLocation()
 
   const clear = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null } }
-  const show = () => { clear(); setOpen(true) }
+  const show = () => { clear(); if (!open) openedAt.current = Date.now(); setOpen(true) }
   const hideNow = () => { clear(); suppress.current = Date.now(); setOpen(false) }
   const hideSoon = () => { clear(); timer.current = window.setTimeout(() => setOpen(false), 200) }
 
@@ -76,14 +119,20 @@ function NavMenu({ id, items, title }: { id: string; items: typeof productLinks;
         aria-expanded={open}
         aria-haspopup="true"
         aria-controls={'menu-' + id}
-        onClick={() => (open ? hideNow() : show())}
+        onClick={() => {
+          // Hover or focus usually opens the menu a moment before the click lands;
+          // that click should not close it again.
+          if (open && Date.now() - openedAt.current > 400) hideNow()
+          else show()
+        }}
       >
-        {title} <span style={{ fontSize: '.6rem', opacity: 0.6 }}>▾</span>
+        {title} <Ico name="chevronDown" className="nav__chev" />
       </button>
       {open && (
         <div className="nav__sub" id={'menu-' + id} role="menu">
           {items.map((i) => (
             <Link key={i.to} to={i.to} role="menuitem" tabIndex={-1}>
+              <span className="nav__ico"><Ico name={i.icon} /></span>
               <b>{i.label}</b>
               <i>{i.desc}</i>
             </Link>
@@ -112,7 +161,7 @@ export function SiteHeader() {
         </nav>
         <div className="nav__actions">
           <Link to="/login" className="btn btn--ghost btn--sm">تسجيل الدخول</Link>
-          <Link to="/signup" className="btn btn--clay btn--sm">ابدأ مجاناً</Link>
+          <Link to="/signup" className="btn btn--clay btn--sm"><Ico name="sparkles" />ابدأ مجاناً</Link>
           <button className="burger" onClick={() => setMobile(!mobile)} aria-label="القائمة" aria-expanded={mobile}>
             <span /><span /><span />
           </button>
@@ -150,7 +199,7 @@ export function SiteFooter() {
           <div>
             <h4>الحساب</h4>
             <div><Link to="/login">تسجيل الدخول</Link></div>
-            <div><Link to="/signup">إنشاء حساب</Link></div>
+            <div><Link to="/signup">ابدأ مجاناً</Link></div>
             <div><Link to="/app">لوحة التحكم</Link></div>
             <div><Link to="/app/billing">الاشتراك والرصيد</Link></div>
           </div>
@@ -200,7 +249,7 @@ export function Accordion({ items }: { items: { q: string; a: string }[] }) {
         <div className={`acc__item ${open === i ? 'is-open' : ''}`} key={i}>
           <button className="acc__q" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
             <span>{it.q}</span>
-            <i>+</i>
+            <i><Ico name="plus" /></i>
           </button>
           {open === i && <div className="acc__a">{it.a}</div>}
         </div>
@@ -209,31 +258,223 @@ export function Accordion({ items }: { items: { q: string; a: string }[] }) {
   )
 }
 
-const LUCIDE: Record<string, string> = {
-  dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
-  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
-  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
-  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
-  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
-  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+type CloudClient = {
+  auth: {
+    getSession: () => Promise<{ data: { session: { user: { id: string; email?: string } } | null } }>
+    signOut: () => Promise<unknown>
+  }
+  from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => Promise<{ data: { full_name?: string } | null }> } } }
+}
+type Cloud = { sb: () => CloudClient | null; ready: (cb: () => void) => void }
+const cloud = () => (window as unknown as { SadaraCloud?: Cloud }).SadaraCloud
+
+function initials(s: string) {
+  const t = s.trim()
+  if (!t) return '؟'
+  const words = t.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w))
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
+  if (words.length === 1 && !t.includes('@')) return words[0].slice(0, 2).toUpperCase()
+  return t.split('@')[0].slice(0, 2).toUpperCase()
 }
 
-function Ico({ name }: { name: string }) {
+const NOTES = [
+  { id: 'shoot-ready-1', icon: 'image', to: '/app/gallery', title: 'جلسة «عباية كلوش مطرزة» جاهزة', sub: '6 صور بانتظار مراجعتك', when: 'اليوم · 11:20' },
+  { id: 'shoot-processing-1', icon: 'camera', to: '/app/gallery', title: 'جلسة «ثوب قطني سادة» قيد المعالجة', sub: 'سنخبرك عند اكتمال الصور', when: '12 ديسمبر' },
+  { id: 'credits-renew-1', icon: 'wallet', to: '/app/billing', title: 'يتجدد رصيدك في 1 يناير', sub: 'الرصيد غير المستخدم لا يُرحّل في الباقة الحالية', when: 'تذكير' },
+]
+const SEEN_KEY = 'sadara.notesSeen'
+
+/** Notification bell in the app header: unread dot, list of recent studio events. */
+function Notifications() {
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]') } catch { return [] }
+  })
+  const wrap = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const loc = useLocation()
+  const unread = NOTES.filter((n) => !seen.includes(n.id)).length
+
+  useEffect(() => { setOpen(false) }, [loc.pathname])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+
+  const markAll = () => {
+    const ids = NOTES.map((n) => n.id)
+    setSeen(ids)
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(ids)) } catch { /* ignore */ }
+  }
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!open) return
+    const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('.nt__item') || [])
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'Escape') { setOpen(false); btn.current?.focus() }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus() }
+  }
+
   return (
-    <svg className="sd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: LUCIDE[name] || '' }} />
+    <div className="um nt" ref={wrap} onKeyDown={onKey}>
+      <button
+        ref={btn}
+        className="nt__btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="nt-list"
+        aria-label={unread ? `الإشعارات، ${unread} غير مقروءة` : 'الإشعارات'}
+        onClick={() => setOpen(!open)}
+      >
+        <Ico name="bell" />
+        {unread > 0 && <span className="nt__dot" aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="um__menu nt__menu" id="nt-list" role="menu">
+          <div className="nt__head">
+            <b>الإشعارات</b>
+            {unread > 0
+              ? <button className="nt__mark" onClick={markAll}><Ico name="check" />تحديد الكل كمقروء</button>
+              : <span className="nt__all">لا جديد</span>}
+          </div>
+          {NOTES.map((n) => {
+            const isNew = !seen.includes(n.id)
+            return (
+              <Link key={n.id} role="menuitem" to={n.to} className={`nt__item${isNew ? ' is-new' : ''}`}>
+                <span className="nt__ico"><Ico name={n.icon} /></span>
+                <span className="nt__txt"><b>{n.title}</b><small>{n.sub}</small><i>{n.when}</i></span>
+                {isNew && <span className="nt__new" aria-label="جديد" />}
+              </Link>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 
-export function AppShell({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) {
+/** Account dropdown in the app header: who is signed in, quick links, and sign-out. */
+function UserMenu() {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [user, setUser] = useState<{ email: string; name: string }>({ email: '', name: '' })
+  const wrap = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const loc = useLocation()
+
+  useEffect(() => { setOpen(false) }, [loc.pathname])
+
+  // The signed-in account comes from the cloud layer (public/cloud.js), which loads after the bundle.
+  useEffect(() => {
+    let alive = true
+    let tries = 0
+    const t = window.setInterval(() => {
+      const U = cloud()
+      if (!U && ++tries < 40) return
+      window.clearInterval(t)
+      if (!U) return
+      U.ready(() => {
+        const c = U.sb()
+        if (!c) return
+        c.auth.getSession().then((r) => {
+          const u = r.data.session?.user
+          if (!u || !alive) return
+          setUser((p) => ({ ...p, email: u.email || '' }))
+          c.from('profiles').select('full_name').eq('id', u.id).maybeSingle().then((res) => {
+            if (alive && res.data?.full_name) setUser((p) => ({ ...p, name: res.data!.full_name! }))
+          })
+        })
+      })
+    }, 250)
+    return () => { alive = false; window.clearInterval(t) }
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    window.setTimeout(() => wrap.current?.querySelector<HTMLElement>('.um__item')?.focus(), 0)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!open) return
+    const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('.um__item') || [])
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'Escape') { setOpen(false); btn.current?.focus() }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus() }
+  }
+
+  // the settings page announces a saved name so the menu updates without a reload
+  useEffect(() => {
+    const onName = (e: Event) => { const n = (e as CustomEvent<{ name?: string }>).detail?.name; if (n) setUser((p) => ({ ...p, name: n })) }
+    window.addEventListener('sd:profile', onName)
+    return () => window.removeEventListener('sd:profile', onName)
+  }, [])
+
+  const signOut = async () => {
+    setBusy(true)
+    try {
+      const c = cloud()?.sb()
+      if (c) await Promise.race([c.auth.signOut(), new Promise((r) => window.setTimeout(r, 1500))])
+    } catch { /* leave anyway */ }
+    try {
+      localStorage.removeItem('sadara.session')
+      sessionStorage.removeItem('sadara.lastPath')
+      sessionStorage.removeItem('sadara.intent')
+    } catch { /* storage unavailable */ }
+    window.location.replace('/')
+  }
+
+  const label = user.name || 'حسابي'
+  const sub = user.email || 'باقة Pro'
+
+  return (
+    <div className="um" ref={wrap} onKeyDown={onKey}>
+      <button ref={btn} className="um__btn" aria-haspopup="menu" aria-expanded={open} aria-controls="um-list" onClick={() => setOpen(!open)}>
+        <span className="um__avatar">{initials(user.name || user.email)}</span>
+        <span className="um__txt"><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{sub}</small></span>
+        <Ico name="chevronDown" className="um__chev" />
+      </button>
+      {open && (
+        <div className="um__menu" id="um-list" role="menu">
+          <div className="um__head">
+            <span className="um__avatar">{initials(user.name || user.email)}</span>
+            <span><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{user.email || 'حساب تجريبي'}</small></span>
+          </div>
+          <Link role="menuitem" to="/app" className="um__item"><Ico name="dashboard" />نظرة عامة</Link>
+          <Link role="menuitem" to="/app/billing" className="um__item"><Ico name="wallet" />الاشتراك والرصيد</Link>
+          <Link role="menuitem" to="/app/settings" className="um__item"><Ico name="settings" />الإعدادات</Link>
+          <Link role="menuitem" to="/" className="um__item"><Ico name="arrowLeft" />العودة للموقع</Link>
+          <div className="um__sep" role="separator" />
+          <button role="menuitem" className="um__item um__item--danger" onClick={signOut} disabled={busy}>
+            <Ico name="logout" />{busy ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
+export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
+  const [store, setStore] = useState(readStore())
+  useEffect(() => {
+    const on = () => setStore(readStore())
+    window.addEventListener('sd:store', on)
+    return () => window.removeEventListener('sd:store', on)
+  }, [])
   const nav = [
     { to: '/app', label: 'نظرة عامة', end: true, icon: 'dashboard' },
     { to: '/app/studio', label: 'جلسة جديدة', icon: 'camera' },
     { to: '/app/products', label: 'المنتجات', icon: 'box' },
     { to: '/app/gallery', label: 'صوري', icon: 'image' },
     { to: '/app/billing', label: 'الاشتراك والرصيد', icon: 'wallet' },
+    { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
   ]
   return (
     <div className="shell">
@@ -247,17 +488,25 @@ export function AppShell({ title, children, actions }: { title: string; children
         ))}
         <div className="side__label">أخرى</div>
         <Link to="/admin" id="sd-owner-link" style={{ display: 'none' }}><Ico name="shield" /> لوحة المالك</Link>
-        <Link to="/">← العودة للموقع</Link>
-        <div className="side__credits">
+        <Link to="/"><Ico name="arrowLeft" /> العودة للموقع</Link>
+        <Link to="/app/settings#integrations" className="side__store">
+          <span><Ico name="store" /></span>
+          {store ? <div><b>متجري · شوبيفاي</b><small dir="ltr">{store}</small></div> : <div><b>اربط متجرك</b><small>شوبيفاي · سلة قريباً</small></div>}
+        </Link>
+        <div className="side__credits" style={{ marginTop: 8 }}>
           <div className="row between small"><span>الرصيد المتبقي</span><b>840</b></div>
           <div className="meter"><i style={{ width: '70%' }} /></div>
           <div className="tiny muted" style={{ marginTop: 6 }}>من 1200 رصيد شهرياً · باقة Pro</div>
         </div>
       </aside>
-      <div>
+      <div style={{ minWidth: 0 }}>
         <div className="appbar">
           <h1>{title}</h1>
-          <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>{actions}</div>
+          <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
+            <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" /><b className="mono">840</b><span aria-hidden="true">رصيد</span></Link>
+            <Notifications />
+            <UserMenu />
+          </div>
         </div>
         <div className="appmain">{children}</div>
       </div>

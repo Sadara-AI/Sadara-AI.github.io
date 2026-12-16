@@ -120,7 +120,7 @@ export function Models() {
           </div>
           <div className="notice" style={{ marginTop: 26 }}>
             جميع العارضين أشخاص مولّدون داخل الاستوديو ولا يمثّلون أي شخص حقيقي، ويمكن استخدامهم تجارياً دون عقود.
-            <Link to="/signup" style={{ marginInlineStart: 8, textDecoration: 'underline' }}>جرّب عارضاً الآن</Link>
+            <Link to="/signup" style={{ marginInlineStart: 8, textDecoration: 'underline' }}>ابدأ مجاناً</Link>
           </div>
         </div>
       </section>

@@ -1,0 +1,263 @@
+# AGENTS.md: rules for any coding model working on this repo
+
+Read this whole file before you touch anything. Then read `.agents/memory.md`.
+These rules apply to every agent (Claude, Codex, Gemini, OpenCode, Cursor and any other).
+
+---
+
+## 1. What this project is
+
+**استوديو صدارة (Sadara Studio)** is an Arabic-first, right-to-left site for an AI fashion photography
+studio. A store uploads one product photo and gets catalog images of that product on generated models.
+
+- **Live site:** https://studio.sadara-ai.com, hosted on GitHub Pages (`public/CNAME`).
+- **Stack:** Vite 5, React 18, react-router-dom 6, TypeScript. There is no CSS framework; all styles are hand-written CSS.
+- **Backend:** Supabase (auth, tables, RPCs). The client is loaded from a CDN by `public/cloud.js`.
+- **Deploy:** a push to `main` runs `.github/workflows/deploy.yml`, which builds and force-pushes to `gh-pages`.
+  **Every push to `main` goes to production.**
+
+### Two layers that share one page
+
+| Layer | Where | What it does |
+|---|---|---|
+| React SPA | `src/` | All pages, the layout, and the demo data in `src/data.ts`. |
+| Vanilla runtime | `public/*.js` | Loaded by `index.html` and runs alongside React (described below). |
+
+The vanilla runtime has these parts:
+
+- `gate.js` runs first, in `<head>`. It handles the UI session gate (`localStorage 'sadara.session'`) and converts Arabic-Indic digits to Latin ones.
+- `boot.js` loads `cloud.js` with a cache-busting stamp.
+- `cloud.js` handles:
+  - real Supabase auth on the site's own forms
+  - real numbers inside `/app`
+  - the suspension gate
+  - the owner link
+
+  It exposes `window.SadaraCloud` (`sb()`, `ready()`). React reaches it only through `useCloud()` in `src/cloud.ts`.
+- `admin.js` with `admin.css` is the whole owner dashboard at `/admin`. It is loaded by `cloud.js`, not by React, and React renders `null` on that route.
+- `fix.css` holds global overrides.
+- `demo.js` and `flow.js` are older helpers. `flow.js` is not loaded anywhere.
+
+**How the layers talk to each other**
+- `cloud.js` writes real data into React-rendered pages. It finds elements by text labels and by `data-sync` attributes:
+  - stat cards: `data-sync="products|sessions|images|credits"`
+  - recent sessions: `tbody[data-sync="shoots"]`
+  - the header credits pill: `.credit-pill b`
+  - text labels: `الرصيد المتاح`, `الرصيد المتبقي`, `صور هذا الشهر`
+- **If you rename one of those labels or remove one of those hooks, update `cloud.js` in the same change.**
+- On every route change, `cloud.js` fires a `sd:route` event (it patches `history`). Entering or leaving `/admin` reloads the page on purpose.
+- `src/pages/studio.tsx` reads the balance from `.credit-pill b`.
+
+### Files to know
+
+```
+src/App.tsx          routes
+src/cloud.ts         useCloud() (Supabase session from cloud.js), local UI prefs (sadara.prefs, sadara.store),
+                     storeDomain(), isHttps(), fmtDate()
+src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
+                     UserMenu, Notifications), Accordion, PageHead
+src/styles.css       design tokens and every component class
+src/data.ts          demo models / looks / products / plans / faqs / posts
+src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard, billing),
+                     workspace (products + Shopify import, my images + viewer, settings: account, password,
+                     integrations, studio defaults, security), studio (the 4-step wizard)
+public/*.js|css      vanilla runtime (above)
+scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json
+scripts/check-digits.mjs   CI guard: no Arabic-Indic digits in shipped source
+*.jpg (repo root)    photography; CI copies these into public/img
+src/src/             STALE duplicate of src. Do not edit it and do not import from it.
+```
+
+The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrations`, `/studio`, `/about`, `/faq`,
+`/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/app`, `/app/studio`,
+`/app/products`, `/app/gallery`, `/app/billing`, `/app/settings` and `/admin`.
+When you add a route, also add it to `seo.routes.json` so postbuild writes a static page for it.
+
+---
+
+## 2. Read before you edit
+
+1. Read every file you are going to change, all of it, not just a search hit.
+2. Find everything that depends on it: `grep` for the class name, label text or function in `src/` **and** in `public/`.
+   Vanilla JS often targets React markup by class or by Arabic text.
+3. Read `.agents/memory.md` for earlier decisions and known traps.
+4. If the request is ambiguous and the answer changes what you build, ask. Otherwise choose the conventional default and say which one you chose.
+5. Keep the change small and on target. Do not reformat files, rename things or "clean up" code nobody asked you to touch.
+
+---
+
+## 3. Identity and copy
+
+- **Language:** Arabic. The `<html>` element has `dir="rtl"`. Write all UI text in clear Modern Standard Arabic aimed at store owners.
+- **Name:** «استوديو صدارة», or «صدارة» for short. The Latin name is "Sadara Studio". Never invent other brand names.
+- **Fixed wording:**
+  - main call to action: «ابدأ مجاناً»
+  - sign in: «تسجيل الدخول»
+  - credits: «رصيد» / «رصيداً»
+  - a generated image: «إطلالة»
+  - a session: «جلسة تصوير»
+- **Digits:** use Latin digits (0-9) only. Arabic-Indic digits (٠-٩, ۰-۹) fail CI (`scripts/check-digits.mjs`).
+  The only exception is `gate.js`, which keeps the conversion table.
+- **Arabic number agreement:** 1 → «إطلالة واحدة», 2 → «إطلالتان», 3 to 10 → «N إطلالات», 11 and up → «N إطلالة».
+  See `looksLabel()` in `studio.tsx`.
+- **Prices:** in SAR. Pricing rules: standard image 30 credits, 4K image 60 credits.
+- **Layout direction:** use logical CSS properties (`inset-inline-start`, `margin-inline-end`, `text-align: start`),
+  not left and right. An arrow that means "next" points left (`arrowLeft`).
+- Do not use emoji or Unicode symbols (✓, ▾, →) as UI icons. Use `Ico` (see below).
+
+---
+
+## 4. Design system: follow it exactly
+
+The tokens are in `:root` in `src/styles.css`. The admin dashboard mirrors them in `public/admin.css`.
+**Use the CSS variables; never hard-code hex values in components.**
+
+### Brand colors are locked
+**Do not change the clay (orange) or pine (green) colors.** The owner said so explicitly.
+
+| Token | Value | Used for |
+|---|---|---|
+| `--clay` | `#b4462a` | primary buttons, accents, selected state |
+| `--clay-2` | `#8f3520` | hover on clay |
+| `--clay-soft` | `#f2e2db` | accent tiles, focus ring, warning background |
+| `--pine` | `#1e3a33` | green boxes, success tags |
+| `--pine-2` | `#142a25` | darker green |
+
+### Neutrals, shape and depth
+- **Neutrals:** `--paper #faf9f7`, `--paper-2 #f5f3ef`, `--ink #292724`, `--ink-2 #4a4640`, `--muted #78726a`,
+  `--line #eae7e2`, `--line-2 #dcd7cf`, `--white`.
+- **Radius:** cards use `--radius` (12px); buttons and inputs use `--radius-sm` (8px); chips, tags and pills are fully rounded (`999px`).
+- **Shadows:**
+  - `--shadow-card` is the 1px hairline for resting cards.
+  - `--shadow-pop` is for menus, popovers and dropdowns.
+  - Never use heavy or colored shadows.
+- **Selected state:** a clay border plus `box-shadow: 0 0 0 3px var(--clay-soft)`, with a clay check badge (`.pick__check`).
+- **Hover:** change the border or background color. Do not translate or scale buttons.
+- **Fonts:** `var(--display)` for headings and numbers, `var(--body)` for text. Use `font-variant-numeric: tabular-nums` for figures.
+
+### Icons
+- Use **lucide** paths only.
+  - React: `<Ico name="..." />` in `src/components.tsx`. To add an icon, put its lucide path in the `LUCIDE` map.
+  - Vanilla JS: `ico()` in `cloud.js` and `admin.js`.
+- Default size is 16px inside buttons and 20px inside 40–44px icon tiles.
+
+### Existing classes: reuse them before inventing new ones
+- **Buttons:** `.btn`, `.btn--clay`, `.btn--ghost`, `.btn--accent`, `.btn--sm`
+- **Chips and tags:** `.chip` (with `aria-pressed`) and `.chip__n` (count); `.tag`, `.tag--clay`, `.tag--pine`
+- **Forms:** `.input`, `.select`, `.field`
+- **Cards and tables:** `.card`, `.kv`, `.notice`, `.notice--warn`, `.table`
+- **App shell:** `.side`, `.appbar`, `.appmain`, `.credit-pill`, `.um*` (user menu), `.nt*` (notifications)
+- **Dashboard:** `.dash`, `.dstat`, `.qa`, `.dcard`, `.dtable`, `.dimgs`
+- **Wizard:**
+  - layout: `.wizard`, `.wizard__rail`, `.wizard__actions`, `.wizard__sel`
+  - filters: `.filters`, `.search`, `.cats`
+  - pickers: `.pick`, `.mpick`, `.bgpick`, `.qopt`
+  - review: `.review`
+  - empty state: `.empty-mini`
+- **Admin** (all inside `#adm`): `.a-btn`, `.a-card`, `.a-badge`, `.a-menu`, and so on.
+  Admin rules use `:where(#adm)` so they do not outrank the component classes. Keep it that way.
+
+### Layout rules
+- **Never put buttons in the app header.** `AppShell` has no `actions` slot on purpose. The header holds only the title, credits pill, notifications and user menu, so it stays one row on phones. Page actions go in the page (a toolbar or an empty state).
+- **Do not show dead disabled buttons** such as "تنزيل المحدد (0)". Show the action once it can be used, or replace it with something useful (for example, the sort control).
+- **No `alert()`, `confirm()` or `prompt()`.** Use an inline status line (`role="status"`) and two-step buttons for dangerous actions.
+- Overlays (`.lb`) are rendered with `createPortal` into `document.body`, so the header and sidebar are dimmed too.
+- On a phone, the sidebar becomes a horizontal scrolling nav strip and the header is 56px high. Check both at 420px after you change either one.
+- The app shell is a 240px sidebar plus a 64px header, and both are sticky.
+- Use `overflow-x: clip`, **not `hidden`**, on `html` and `body`. `hidden` breaks `position: sticky`.
+- Put a `@media` override **after** the base rule it overrides. If it comes first, the base rule wins.
+- Every screen must work at 420px wide with no horizontal scroll. Breakpoints in use: 1200, 1000, 900, 760, 700 and 560px.
+
+---
+
+## 5. How to work: edit, check, look
+
+### After every edit
+```bash
+npx tsc -b                      # types must pass
+node --check public/cloud.js    # run this on every vanilla JS file you touched
+npm run build                   # must end with "postbuild: N static route pages, plus 404.html and .nojekyll"
+rm -f tsconfig.tsbuildinfo      # the build creates this file; do not commit it
+```
+`node scripts/check-digits.mjs` is the CI digit guard. On Windows it reports `gate.js` because of backslash paths in its SKIP set.
+That is a known false alarm; CI on Linux passes. Every other file it reports is a real error.
+
+### Look at it in the browser: every UI change, every time
+1. Start the dev server with `npx vite --port 5180 --strictPort`, or reuse one that is already running. Images load from `public/img/`.
+   If that folder is missing, copy the root `*.jpg` files into it. It is local only and git-ignored.
+2. Open every route you changed, plus any route that shares the component you changed.
+3. Check it at desktop width (about 1440px) **and** at 420px.
+   - Check RTL alignment.
+   - Make sure nothing is clipped or overlapping and nothing scrolls sideways (`document.documentElement.scrollWidth > innerWidth` must be false).
+4. Click through the real flow: every wizard step, open and close the menus, try the empty states.
+5. Read the browser console. A change is not done if the console shows errors.
+6. `/app/*` needs the UI gate. Sign in with a real session through `/login`.
+
+### After every fix
+1. Reproduce the bug first, so you know what "fixed" looks like.
+2. Fix the cause, not the symptom.
+3. Confirm the original steps no longer show the bug.
+4. Check the nearby flows that use the same code; fixes there often break something else.
+5. In your report, say what you checked and how. If you could not check something, say so.
+
+### Definition of done
+- [ ] Types, `node --check` and the build pass.
+- [ ] Seen in the browser at desktop and 420px widths, with no console errors.
+- [ ] Brand colors untouched, tokens used, icons from lucide, Latin digits only.
+- [ ] Any labels or hooks that `cloud.js` depends on still match.
+- [ ] Security checklist (below) reviewed.
+- [ ] `.agents/memory.md` updated if you learned something non-obvious; this file updated if a convention changed.
+
+---
+
+## 6. Security
+
+- **Secrets:**
+  - The Supabase URL and the **anon** key are public by design.
+  - **Never** add a service-role key, a password, a token or a `.env` file to the repo or to `public/`.
+  - Everything in `public/` and `dist/` is world-readable.
+- **Authorization lives on the server:**
+  - `ADMIN_EMAILS` in `admin.js` and the owner link are UI-only; anyone can edit client JS.
+  - Every privileged action must go through a Supabase RPC that checks admin rights in SQL (`admin_*`) and is protected by RLS.
+  - Never "secure" anything with client-side checks alone.
+- **XSS:**
+  - Any data that comes from users, from Supabase or from third parties (for example Shopify `products.json`) must go through `esc()` before it reaches `innerHTML`.
+  - Better still, use `textContent` or React (which escapes automatically).
+  - Allow only `https:` URLs in `src`/`href`. Never use `dangerouslySetInnerHTML` with data.
+- **Storage:** `localStorage` holds UI flags only (`sadara.session`, `sadara.lastPath`, `sadara.notesSeen` and similar),
+  never tokens or personal data. Sign-out must clear the `sadara.*` keys.
+- **Privacy:** do not put emails or personal data in URLs or logs. Do not add new third-party scripts or trackers without asking.
+- **Real data:** a real Supabase account may be signed in during browser testing.
+  Look, but do not mutate: no saving plans or credits in `/admin`, no sign-out, no deletes. Inject mocks if you need to test writes.
+- **Dependencies:** do not add packages unless they are needed. If you do add one, run `npm audit`.
+
+---
+
+## 7. Git and deploy
+
+- Work on a branch. **Never commit or push to `main` unless the user asks.** A push to `main` is a production deploy.
+- Commit only when asked. Write imperative commit messages that describe the change.
+- Never commit `dist/`, `node_modules/`, `public/img/` (copied photos) or `tsconfig.tsbuildinfo`.
+- The required files CI checks for are listed in `deploy.yml`. Do not delete or rename them without updating the workflow.
+
+---
+
+## 8. Memory: write down what you learn
+
+**Agent memory lives in `.agents/memory.md`.** It records what the code and git history do not show.
+
+- **Read it** at the start of every task.
+- **Add an entry** (newest first) when you learn something the next agent would otherwise rediscover the hard way:
+  - an owner decision ("brand colors are locked")
+  - a trap ("a media query placed before the base rule loses")
+  - something removed on purpose ("profile name box removed at owner request")
+  - a known false alarm
+- Format: `- YYYY-MM-DD: <fact>. Why: <reason>. Applies to: <files/areas>.` Use absolute dates.
+- **Do not** record code structure (this file covers it), step-by-step logs, secrets or personal data.
+- If an entry turns out to be wrong or out of date, **edit or delete it**. Do not let wrong memory build up.
+
+## 9. Keep this file current
+
+When you change the architecture, add a route or a runtime file, add a design token or component family,
+or the owner sets a new rule, **update `AGENTS.md` in the same change.** Keep it accurate and short.
+`CLAUDE.md` only points here; do not split rules between the two files.

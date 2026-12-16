@@ -5,7 +5,7 @@ import { faqs } from './data'
 import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './pages/marketing'
 import { Blog, BlogPost } from './pages/content'
 import { Login, Signup } from './pages/auth'
-import { Dashboard, Studio, Products, MyGallery, Billing } from './pages/app'
+import { Dashboard, Studio, Products, MyGallery, Billing, Settings } from './pages/app'
 
 function ScrollTop() {
   const { pathname } = useLocation()
@@ -145,6 +145,9 @@ export default function App() {
         <Route path="/app/products" element={<Products />} />
         <Route path="/app/gallery" element={<MyGallery />} />
         <Route path="/app/billing" element={<Billing />} />
+        <Route path="/app/settings" element={<Settings />} />
+        {/* /admin is drawn by public/admin.js; cloud.js reloads into it on in-app navigation. */}
+        <Route path="/admin" element={null} />
         <Route path="*" element={m(<NotFound />)} />
       </Routes>
     </BrowserRouter>

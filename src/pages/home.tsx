@@ -220,7 +220,7 @@ function ImportDemo() {
           </div>
           <div className="row between" style={{ marginTop: 12 }}>
             <span className="small muted">{picked.length} محدَّدة</span>
-            <Link to="/signup" className="btn btn--sm btn--clay">أنشئ المحدَّد</Link>
+            <Link to="/signup" className="btn btn--sm btn--clay">ابدأ مجاناً</Link>
           </div>
         </div>
       )}
@@ -243,8 +243,7 @@ export function Home() {
             كتالوجك كامل على <em>عارضين</em>. بدون يوم تصوير.
           </h1>
           <p className="lead hero__sub">
-            يحوّل استوديو صدارة صور منتجاتك المسطّحة وصور المانيكان إلى صور احترافية على عارضين،
-            في الخلفية التي تختارها، وبجودة تكفي صفحة المنتج والإعلان.
+            ارفع صورة منتج واحدة، واختر العارض والخلفية. النتيجة صورة كتالوج جاهزة للنشر، بنفس قصّة المنتج ونسيجه.
           </p>
           <div className="hero__art">
             <Uploader />
@@ -304,6 +303,37 @@ export function Home() {
         </div>
       </section>
 
+      <section className="section" style={{ paddingTop: 0 }}>
+        <div className="wrap">
+          <div className="grid g2" style={{ gap: 24 }}>
+            <div className="quote-card">
+              <Stars />
+              <blockquote style={{ marginTop: 12 }}>
+                «كنا نصوّر 40 منتجاً في يوم كامل وننتظر أسبوعاً للتحرير. الآن نرفع الصور ونخرج بالكتالوج في نفس اليوم.»
+              </blockquote>
+              <div className="small muted">نورة · متجر عبايات · الرياض</div>
+            </div>
+            <div className="quote-card">
+              <Stars />
+              <blockquote style={{ marginTop: 12 }}>
+                «الفرق الحقيقي أن الوجه يبقى نفسه في كل الصور. العميل يشعر أنه يتسوّق من علامة واحدة.»
+              </blockquote>
+              <div className="small muted">كريم · علامة ملابس رجالية · القاهرة</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <div className="stats">
+            {stats.map((s) => (
+              <div className="stat" key={s.l}><b>{s.n}</b><span>{s.l}</span></div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="section">
         <div className="wrap split split--rev">
           <div className="grid g2">
@@ -353,37 +383,6 @@ export function Home() {
         </div>
       </section>
 
-      <section className="section">
-        <div className="wrap">
-          <div className="stats">
-            {stats.map((s) => (
-              <div className="stat" key={s.l}><b>{s.n}</b><span>{s.l}</span></div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section" style={{ paddingTop: 0 }}>
-        <div className="wrap">
-          <div className="grid g2" style={{ gap: 24 }}>
-            <div className="quote-card">
-              <Stars />
-              <blockquote style={{ marginTop: 12 }}>
-                «كنا نصوّر 40 منتجاً في يوم كامل وننتظر أسبوعاً للتحرير. الآن نرفع الصور ونخرج بالكتالوج في نفس اليوم.»
-              </blockquote>
-              <div className="small muted">نورة · متجر عبايات · الرياض</div>
-            </div>
-            <div className="quote-card">
-              <Stars />
-              <blockquote style={{ marginTop: 12 }}>
-                «الفرق الحقيقي أن الوجه يبقى نفسه في كل الصور. العميل يشعر أنه يتسوّق من علامة واحدة.»
-              </blockquote>
-              <div className="small muted">كريم · علامة ملابس رجالية · القاهرة</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
           <div className="card card--pine" style={{ padding: 'clamp(26px, 5vw, 54px)' }}>
@@ -397,7 +396,7 @@ export function Home() {
                 </p>
               </div>
               <div className="row gap-12 wrapflex" style={{ justifyContent: 'flex-end' }}>
-                <Link to="/signup" className="btn btn--light">ابدأ التجربة</Link>
+                <Link to="/signup" className="btn btn--light">ابدأ مجاناً</Link>
                 <Link to="/pricing" className="btn btn--outline-light">تفاصيل الباقات</Link>
               </div>
             </div>

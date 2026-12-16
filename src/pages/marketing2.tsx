@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { faqs, posts, whatsNew, stats } from '../data'
 import { Accordion, PageHead, Stars } from '../components'
@@ -177,6 +178,7 @@ export function Faq() {
 }
 
 export function Help() {
+  const [sent, setSent] = useState(false)
   return (
     <>
       <PageHead
@@ -202,14 +204,14 @@ export function Help() {
           </div>
           <div className="card">
             <h3>أرسل رسالة للدعم</h3>
-            <form style={{ marginTop: 14, display: 'grid', gap: 12 }} onSubmit={(e) => { e.preventDefault(); alert('تم تسجيل الرسالة في النسخة التجريبية فقط.'); }}>
+            <form style={{ marginTop: 14, display: 'grid', gap: 12 }} onSubmit={(e) => { e.preventDefault(); setSent(true) }}>
               <div className="field"><label htmlFor="h-email">البريد الإلكتروني</label><input id="h-email" className="input" type="email" placeholder="you@store.com" required /></div>
               <div className="field"><label htmlFor="h-topic">الموضوع</label>
                 <select id="h-topic" className="select"><option>مشكلة في جودة صورة</option><option>الرصيد والاشتراك</option><option>التكامل مع المتجر</option><option>أخرى</option></select>
               </div>
               <div className="field"><label htmlFor="h-msg">التفاصيل</label><textarea id="h-msg" className="textarea" placeholder="اكتب ما حدث بالتفصيل" required /></div>
               <button className="btn btn--clay" type="submit">إرسال</button>
-              <p className="tiny muted">هذا النموذج تجريبي ولا يرسل بيانات فعلية.</p>
+              <p className={sent ? 'notice' : 'tiny muted'} role="status">{sent ? 'تم تسجيل رسالتك في النسخة التجريبية فقط، ولم تُرسل فعلياً.' : 'هذا النموذج تجريبي ولا يرسل بيانات فعلية.'}</p>
             </form>
           </div>
         </div>
