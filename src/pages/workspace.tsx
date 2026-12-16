@@ -341,6 +341,8 @@ export function MyGallery() {
   const [note, setNote] = useState('')
   const [fmt, setFmt] = useState<Fmt>('orig')
   const [busy, setBusy] = useState(false)
+  // the saved file name is shown on its own so bidi does not scramble it
+  const [saved, setSaved] = useState<{ file: string; size: string } | null>(null)
 
   useEffect(() => {
     if (cl.status === 'out') { setMine([]); return }
@@ -404,6 +406,7 @@ export function MyGallery() {
     if (!ok.length) { setNote('العيّنات المحددة بلا ملفات قابلة للتنزيل.'); return }
     if (busy) return
     setBusy(true)
+    setSaved(null)
     setNote(fmt === 'orig' ? 'جارٍ تجهيز الملف…' : `جارٍ تحويل ${nImages(ok.length)} إلى ${FMT_LABEL[fmt]}…`)
     let total = 0
     let done = 0
@@ -423,9 +426,7 @@ export function MyGallery() {
     }
     setBusy(false)
     if (!done) { setNote('تعذّر تجهيز الملف. حاول مرة أخرى.'); return }
-    setNote(done === 1
-      ? `تم تنزيل ${last} (${kbSize(total)}).`
-      : `تم تنزيل ${nImages(done)} بصيغة ${FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
+    if (done === 1) { setSaved({ file: last, size: kbSize(total) }); setNote('') } else setNote(`تم تنزيل ${nImages(done)} بصيغة ${FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
   }
 
   // lightbox keyboard: Esc closes, arrows move (RTL: left = next)
@@ -441,6 +442,10 @@ export function MyGallery() {
   }, [open, list.length])
 
   const cur = open !== null ? list[open] : null
+  // the file name is Latin, so it gets its own LTR isolate inside the Arabic sentence
+  const noteView = saved
+    ? <>تم تنزيل <bdi dir="ltr">{saved.file}</bdi> ({saved.size}).</>
+    : note
   return (
     <AppShell title="صوري">
       <div className="toolbar">
@@ -475,7 +480,7 @@ export function MyGallery() {
           </span>
         </div>
       )}
-      {note && <div className="notice" role="status" style={{ marginBottom: 14 }}>{note}</div>}
+      {noteView && <div className="notice" role="status" style={{ marginBottom: 14 }}>{noteView}</div>}
 
       {loading ? (
         <div className="gal">{[0, 1, 2, 3].map((i) => <div key={i} className="gal__item"><span className="skel" style={{ position: 'absolute', inset: 0, borderRadius: 0 }} /></div>)}</div>
@@ -519,7 +524,7 @@ export function MyGallery() {
               {cur.url ? <img src={cur.full || cur.url} alt={cur.title} /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
             </div>
             {/* the save confirmation has to show where the button was pressed, not behind the overlay */}
-            {note && <p className="lb__note" role="status">{note}</p>}
+            {noteView && <p className="lb__note" role="status">{noteView}</p>}
             <div className="lb__bar">
               <div><b>{cur.title}</b><small>{cur.demo ? cur.sub : fmtDate(cur.date)}</small></div>
               <div className="row gap-8">
