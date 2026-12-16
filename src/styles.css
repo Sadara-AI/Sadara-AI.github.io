@@ -1005,6 +1005,7 @@ body:has(.lb) { overflow: hidden; }
 .selbar__end { margin-inline-start: auto; display: flex; }
 .selbar__sort { width: auto; height: 34px; padding-block: 0; font-size: .84rem; cursor: pointer; }
 .lb__fmt { width: auto; height: 32px; padding-block: 0; font-size: .8rem; cursor: pointer; }
+.lb__note { margin: 0; padding: 12px 14px 0; font-size: .82rem; color: var(--muted); text-align: center; }
 
 /* ---------- billing ---------- */
 .side a.side__credits { display: block; padding: 13px; gap: 0; font-weight: 400; color: var(--ink); transition: border-color .15s; }
