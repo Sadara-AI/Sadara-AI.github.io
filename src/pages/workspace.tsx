@@ -387,6 +387,16 @@ export function MyGallery() {
       })
   }, [cl, reload])
 
+  // opening صوري is what marks finished work as seen, on this device and on every other one:
+  // the badge is derived from the row, so a reload or a second device sees the same zero
+  useEffect(() => {
+    if (cl.status !== 'in' || !cl.sb) return
+    void (async () => {
+      await cl.sb.rpc('mark_jobs_seen')
+      jobBadgeStore.set(0)
+    })()
+  }, [cl])
+
   // running jobs render as tiles in the grid, so the slot he is waiting for is visible in place
   const prevJobs = useRef<string[]>([])
   useEffect(() => {
