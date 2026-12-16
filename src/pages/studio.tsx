@@ -83,6 +83,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [real, setReal] = useState(false)
   const [resultUrls, setResultUrls] = useState<string[]>([])
   const [genErr, setGenErr] = useState('')
+  const [resultMeta, setResultMeta] = useState('')
   const [bg, setBg] = useState(BGS.some((b) => b.id === prefs.bg) ? prefs.bg! : BGS[0].id)
   // step 1 filters
   const [pq, setPq] = useState('')
@@ -195,11 +196,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         const r = await fetch(SB_URL + '/functions/v1/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ session_id: String(ins.data.id), image_b64: dataUrl })
+          body: JSON.stringify({ session_id: String(ins.data.id), image_b64: dataUrl, quality })
         })
         const j = await r.json()
         if (!j.ok || !j.url) throw new Error(j.reason || 'failed')
         urls.push(String(j.url))
+        if (!resultMeta && j.width && j.height) setResultMeta(`${j.width}×${j.height}`)
         if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
         setResultUrls([...urls])
         setProgress(Math.round((urls.length / picked.length) * 96))
@@ -221,7 +223,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked([poses[0], poses[1]]); setReal(false); setResultUrls([]); setGenErr('') }
+  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked([poses[0], poses[1]]); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta('') }
   const results = looks.slice(0, Math.max(2, picked.length))
   const shown = resultUrls.length ? resultUrls.map((u, i) => ({ id: 'gen-' + i, img: u })) : results
   const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
@@ -492,7 +494,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               {shown.map((r, i) => (
                 <div key={r.id} className="plate plate--3x4">
                   <img src={r.img} alt={`إطلالة ${i + 1}`} />
-                  <div className="plate__cap"><span>{bg}</span><span>{quality}</span></div>
+                  <div className="plate__cap"><span>{bg}</span><span>{resultUrls.length ? resultMeta || quality : quality}</span></div>
                 </div>
               ))}
             </div>
