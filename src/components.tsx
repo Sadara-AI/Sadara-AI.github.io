@@ -33,11 +33,12 @@ function NavMenu({ id, items, title }: { id: string; items: typeof productLinks;
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const timer = useRef<number | null>(null)
+  const suppress = useRef(0)
   const loc = useLocation()
 
   const clear = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null } }
   const show = () => { clear(); setOpen(true) }
-  const hideNow = () => { clear(); setOpen(false) }
+  const hideNow = () => { clear(); suppress.current = Date.now(); setOpen(false) }
   const hideSoon = () => { clear(); timer.current = window.setTimeout(() => setOpen(false), 200) }
 
   useEffect(() => { hideNow() }, [loc.pathname])
@@ -66,7 +67,7 @@ function NavMenu({ id, items, title }: { id: string; items: typeof productLinks;
       ref={wrap}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') show() }}
       onPointerLeave={(e) => { if (e.pointerType === 'mouse') hideSoon() }}
-      onFocus={() => show()}
+      onFocus={() => { if (Date.now() - suppress.current > 350) show() }}
       onBlur={(e) => { if (!wrap.current?.contains(e.relatedTarget as Node)) hideSoon() }}
       onKeyDown={onKey}
     >
