@@ -925,8 +925,7 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .gal__sel { position: absolute; top: 10px; inset-inline-start: 10px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 7px; border: 1.5px solid rgba(255,255,255,.95); background: rgba(41,39,36,.28); color: #fff; cursor: pointer; transition: background-color .15s, opacity .15s; opacity: 0; }
 .gal__item:hover .gal__sel, .gal__sel:focus-visible, .gal__sel[aria-pressed='true'] { opacity: 1; }
 .gal__sel[aria-pressed='true'] { background: var(--clay); border-color: var(--clay); }
-.gal__pub { position: absolute; top: 10px; inset-inline-end: 10px; display: grid; place-items: center; height: 26px; padding: 0 8px; border-radius: 7px; border: 1.5px solid rgba(255,255,255,.95); background: rgba(41,39,36,.42); color: #fff; cursor: pointer; font-size: .62rem; opacity: 0; transition: opacity .15s, background-color .15s; }
-.gal__item:hover .gal__pub, .gal__pub:focus-visible, .gal__pub.is-on { opacity: 1; }
+.gal__pub { position: absolute; top: 10px; inset-inline-end: 10px; display: grid; place-items: center; height: 26px; padding: 0 8px; border-radius: 7px; border: 1.5px solid rgba(255,255,255,.95); background: rgba(41,39,36,.5); color: #fff; cursor: pointer; font-size: .62rem; transition: background-color .15s; }
 .gal__pub.is-on { background: var(--pine); border-color: var(--pine); }
 .gal__sel .sd-ico { width: 15px; height: 15px; }
 @media (hover: none) { .gal__sel { opacity: 1; } }
