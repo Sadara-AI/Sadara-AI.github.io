@@ -479,6 +479,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <div className="small muted" style={{ marginTop: 8 }} role="status">{stageText ? `${stageText} · ` : 'جارٍ التوليد… '}{progress}%</div>
               </div>
             )}
+            {/* a failed start has to be visible where the button is, not only on the results screen */}
+            {genErr && !running && (
+              <div className="notice notice--warn" style={{ marginTop: 16 }} role="alert">{genErr}</div>
+            )}
             <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(2)} disabled={running}>السابق</button>
               <button className="btn btn--clay" onClick={runGenerate} disabled={running || short}>
