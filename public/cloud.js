@@ -4,7 +4,7 @@
 (function () {
   var SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co';
   var SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT';
-  var ADMIN_EMAIL = 'khdmatseo@gmail.com';
+  var ADMIN_EMAILS = ['khdmatseo@gmail.com', 'a.grinta22@gmail.com'];
   var LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
   var client = null;
 
@@ -783,7 +783,7 @@
         var session = r && r.data ? r.data.session : null;
         if (!session) { renderLogin(host, null); return; }
         var email = session.user && session.user.email;
-        if (email !== ADMIN_EMAIL) {
+        if (ADMIN_EMAILS.indexOf(email) < 0) {
           renderLogin(host, 'هذا الحساب ليس حساب إدارة: ' + email);
           c.auth.signOut();
           return;
