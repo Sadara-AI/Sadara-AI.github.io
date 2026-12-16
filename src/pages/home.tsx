@@ -30,7 +30,10 @@ function Uploader() {
           <strong style={{ fontFamily: 'var(--display)', fontWeight: 800 }}>أضف صورة منتجك</strong>
           <div className="small muted">صورة مسطّحة، أو على علّاقة، أو على مانيكان.</div>
         </div>
-        <span className="tag">مجاني للتجربة</span>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+          <span className="tag">مجاني للتجربة</span>
+          <Link to="/gallery" style={{ fontSize: '.82rem', textDecoration: 'underline', textUnderlineOffset: 3 }}>شاهد أمثلة جاهزة</Link>
+        </div>
       </div>
 
       <div className="uploader__drop" onClick={() => inputRef.current?.click()} role="button" tabIndex={0}
@@ -62,7 +65,6 @@ function Uploader() {
         <button className="btn btn--clay" onClick={() => navigate('/app/studio')} disabled={!preview}>
           {preview ? 'ابدأ الجلسة' : 'اختر صورة للبدء'}
         </button>
-        <Link to="/gallery" className="link-arrow">شاهد أمثلة جاهزة</Link>
       </div>
       <div className="tiny muted center" style={{ marginTop: 12 }}>
         كل ما تراه هنا بيانات تجريبية. لا يتم رفع أي صورة إلى خادم.
