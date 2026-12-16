@@ -176,11 +176,15 @@ ul { margin: 0; padding: 0; list-style: none; }
   box-shadow: var(--shadow); padding: 10px; z-index: 70;
   display: grid; gap: 2px;
 }
+.nav__sub::before {
+  content: ''; position: absolute; inset-inline: 0; top: -8px; height: 8px; background: transparent;
+}
 .nav__sub a { display: block; padding: 9px 11px; border-radius: 7px; }
 .nav__sub a b { display: block; font-size: .9rem; font-weight: 600; color: var(--ink); }
 .nav__sub a i { font-style: normal; font-size: .78rem; color: var(--muted); }
 .nav__sub a:hover { background: var(--paper); }
 .nav__item { position: relative; }
+.nav__item:focus-within > button { color: var(--ink); background: rgba(23,21,18,.045); }
 .burger { display: none; background: none; border: 1px solid var(--line-2); border-radius: 6px; width: 40px; height: 38px; cursor: pointer; }
 .burger span { display: block; width: 18px; height: 1.5px; background: var(--ink); margin: 3.5px auto; }
 .mobile-menu { display: none; border-top: 1px solid var(--line); padding: 12px 20px 20px; background: var(--paper); }
