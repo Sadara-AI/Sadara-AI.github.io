@@ -428,8 +428,11 @@
       var icols = invRows[0].children.length;
       if (it && !it.getAttribute('data-sb-synced')) {
         it.setAttribute('data-sb-synced', '1');
-        it.innerHTML = '<tr><td colspan="' + icols + '" style="padding:16px;color:#6B6357;font-size:.85rem">' +
-          'لا فواتير. الدفع غير موصول بعد، والحساب على الباقة المجانية.</td></tr>';
+        it.innerHTML = '<tr class="table__empty-row"><td colspan="' + icols + '">' +
+          '<div class="table__empty">' +
+            '<b>لا فواتير بعد</b>' +
+            '<span>الدفع غير موصول بعد، والحساب على الباقة المجانية. أول فاتورة هتظهر هنا بعد أول اشتراك.</span>' +
+          '</div></td></tr>';
       }
     }
   }
