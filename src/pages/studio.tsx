@@ -169,16 +169,6 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     setReal(true)
     setRunning(true)
     try {
-      const ins = await cl.sb.from('sessions').insert({
-        user_id: cl.user.id,
-        gender: 'f',
-        model_key: modelId,
-        background_key: bg,
-        pose_key: picked[0] || poses[0],
-        status: 'pending'
-      }).select('id').single()
-      if (ins.error || !ins.data) throw new Error('session')
-      const sid = String(ins.data.id)
       const src = upload || product.img
       const blob = await (await fetch(src)).blob()
       const dataUrl = await new Promise<string>((res, rej) => {
@@ -190,15 +180,30 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       const { data: sess } = await cl.sb.auth.getSession()
       const token = sess?.session?.access_token
       if (!token) throw new Error('auth')
-      const r = await fetch(SB_URL + '/functions/v1/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ session_id: sid, image_b64: dataUrl })
-      })
-      const j = await r.json()
-      if (!j.ok || !j.url) throw new Error(j.reason || 'failed')
-      setResultUrls([j.url])
-      if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
+      // one image per chosen pose: the estimate shown in the rail is poses x unit
+      const urls: string[] = []
+      for (const pose of picked) {
+        const ins = await cl.sb.from('sessions').insert({
+          user_id: cl.user.id,
+          gender: 'f',
+          model_key: modelId,
+          background_key: bg,
+          pose_key: pose,
+          status: 'pending'
+        }).select('id').single()
+        if (ins.error || !ins.data) throw new Error('session')
+        const r = await fetch(SB_URL + '/functions/v1/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ session_id: String(ins.data.id), image_b64: dataUrl })
+        })
+        const j = await r.json()
+        if (!j.ok || !j.url) throw new Error(j.reason || 'failed')
+        urls.push(String(j.url))
+        if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
+        setResultUrls([...urls])
+        setProgress(Math.round((urls.length / picked.length) * 96))
+      }
       setProgress(100)
       setRunning(false)
       setDone(true)
