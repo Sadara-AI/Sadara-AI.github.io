@@ -494,7 +494,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               {shown.map((r, i) => (
                 <div key={r.id} className="plate plate--3x4">
                   <img src={r.img} alt={`إطلالة ${i + 1}`} />
-                  <div className="plate__cap"><span>{bg}</span><span>{resultUrls.length ? resultMeta || quality : quality}</span></div>
+                  <div className="plate__cap"><span>{bg}</span><span dir="ltr">{resultUrls.length ? resultMeta || quality : quality}</span></div>
                 </div>
               ))}
             </div>
