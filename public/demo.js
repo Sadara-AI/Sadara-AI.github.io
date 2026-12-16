@@ -61,12 +61,26 @@
                   mark(); res(host, g);
           };
     }
+    // Reserve the card's space on the first tick so inserting it never pushes the
+    // page around; the panel is filled once the uploader exists.
+    function placeholder() {
+          if (document.getElementById('sf')) { return; }
+          var main = document.querySelector('main');
+          if (!main) { return; }
+          var host = e('div', 'card'); host.id = 'sf'; host.style.marginTop = '18px';
+          host.style.minHeight = window.innerWidth < 700 ? '430px' : '300px';
+          main.appendChild(host);
+    }
     function build() {
           var u = document.querySelector('.uploader');
-          if (!u || document.getElementById('sf')) { return false; }
+          if (!u) { placeholder(); return false; }
+          var host = document.getElementById('sf');
+          if (!host) { placeholder(); host = document.getElementById('sf'); if (!host) { return false; } }
+          if (host.getAttribute('data-filled') === '1') { return true; }
+          host.setAttribute('data-filled', '1');
+          host.style.minHeight = '';
           var rowEl = u.querySelector('.uploader__row'); if (rowEl) { rowEl.style.display = 'none'; }
-          var host = e('div', 'card'); host.id = 'sf'; host.style.marginTop = '18px';
-          u.parentNode.insertBefore(host, u.nextSibling);
+          if (host.previousElementSibling !== u) { u.parentNode.insertBefore(host, u.nextSibling); }
           if (used()) { hook(host, 'f'); } else { form(host); }
           return true;
     }
@@ -78,7 +92,7 @@
     if (document.getElementById('sadara-polish')) { return; }
     var s = document.createElement('script');
     s.id = 'sadara-polish';
-    s.src = '/polish.js?v=3';
+    s.src = '/polish.js?v=4';
     s.defer = true;
     document.body.appendChild(s);
 })();
