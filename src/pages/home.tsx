@@ -34,13 +34,19 @@ function Uploader() {
       </div>
 
       <div className="uploader__drop" onClick={() => inputRef.current?.click()} role="button" tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}>
+        onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0]) }}>
         {preview ? (
           <div className="row gap-16" style={{ justifyContent: 'center' }}>
             <img src={preview} alt="معاينة المنتج" style={{ width: 88, height: 110, objectFit: 'cover', borderRadius: 8 }} />
             <div style={{ textAlign: 'start' }}>
               <strong>الصورة جاهزة</strong>
               <div className="small muted">سنضعها على العارض الذي تختاره.</div>
+              <button type="button" className="small" onClick={(e) => { e.stopPropagation(); setPreview(null) }}
+                style={{ marginTop: 6, background: 'none', border: 0, color: 'var(--clay)', cursor: 'pointer', padding: 0 }}>
+                إزالة الصورة
+              </button>
             </div>
           </div>
         ) : (
