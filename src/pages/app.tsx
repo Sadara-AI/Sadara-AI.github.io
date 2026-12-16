@@ -51,10 +51,10 @@ export function Dashboard() {
         </div>
 
         <div className="dash__stats">
-          <StatCard to="/app/products" label="إجمالي المنتجات" value={String(products.length)} icon="shirt" sync="products" />
-          <StatCard to="/app/gallery" label="جلسات التصوير" value={String(SHOOTS.length)} icon="camera" sync="sessions" />
-          <StatCard to="/app/gallery" label="الصور المولّدة" value="28" icon="image" sync="images" />
-          <StatCard to="/app/billing" label="الرصيد المتاح" value="840" icon="sparkles" sync="credits" accent />
+          <StatCard to="/app/products" label="إجمالي المنتجات" value="—" icon="shirt" sync="products" />
+          <StatCard to="/app/gallery" label="جلسات التصوير" value="—" icon="camera" sync="sessions" />
+          <StatCard to="/app/gallery" label="الصور المولّدة" value="—" icon="image" sync="images" />
+          <StatCard to="/app/billing" label="الرصيد المتاح" value="—" icon="sparkles" sync="credits" accent />
         </div>
 
         <section>
