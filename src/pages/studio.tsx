@@ -204,6 +204,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         setResultUrls([...urls])
         setProgress(Math.round((urls.length / picked.length) * 96))
       }
+      // the header pill is rendered from a profile read that happened on mount: refresh it from the row
+      const fresh = await cl.sb.from('profiles').select('credits').eq('id', cl.user.id).maybeSingle()
+      const left = fresh?.data?.credits
+      if (typeof left === 'number') {
+        writeHdr({ credits: left })
+        document.querySelectorAll('.credit-pill b, .side__credits b').forEach((el) => { el.textContent = String(left) })
+      }
       setProgress(100)
       setRunning(false)
       setDone(true)
