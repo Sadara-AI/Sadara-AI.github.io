@@ -265,6 +265,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <h2 style={{ fontSize: '1.4rem' }}>اختر منتجاً أو ارفع صورة</h2>
             <p className="small muted" style={{ marginTop: 6, marginBottom: 18 }}>صورة أمامية واضحة تكفي. الخلفية والتفاصيل اختيارية.</p>
+            {demoMode && (<>
             <div className="filters">
               <label className="search">
                 <Ico name="search" />
@@ -297,6 +298,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               <span className="small muted">{filteredProducts.length} من {products.length} منتج</span>
               {productFiltersOn && <button type="button" className="linkbtn" onClick={clearProductFilters}>مسح الفلاتر</button>}
             </div>
+            </>)}
             <div className="picks">
               <button type="button" className={`pick pick--upload${upload ? ' is-on' : ''}`} onClick={() => fileRef.current?.click()} aria-pressed={!!upload}>
                 <span className="pick__img">
