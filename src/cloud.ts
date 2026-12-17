@@ -19,6 +19,18 @@ export function readHdr(): Hdr {
 export function writeHdr(patch: Hdr): void {
   try { localStorage.setItem(HDR, JSON.stringify({ ...readHdr(), ...patch })) } catch { /* storage blocked */ }
 }
+
+/** Wipes every last-known value that stood in for a session. Called whenever there is no live session. */
+export function clearStale(): void {
+  try {
+    localStorage.removeItem(HDR)
+    localStorage.removeItem('sd.admin.hdr')
+    localStorage.removeItem('sadara.session')
+    sessionStorage.removeItem('sadara.lastPath')
+    sessionStorage.removeItem('sadara.intent')
+  } catch { /* storage blocked */ }
+  accountCache = null
+}
 export type CloudState = { status: 'loading' | 'out' | 'in'; sb: Sb | null; user: CloudUser | null }
 
 /** Waits for cloud.js, then reports the signed-in Supabase user (or 'out'). */
@@ -27,7 +39,7 @@ export function useCloud(): CloudState {
   useEffect(() => {
     let alive = true
     let tries = 0
-    const out = (c: Sb | null = null) => { if (alive) setSt({ status: 'out', sb: c, user: null }) }
+    const out = (c: Sb | null = null) => { clearStale(); if (alive) setSt({ status: 'out', sb: c, user: null }) }
     const giveUp = window.setTimeout(() => out(), 10000)
     const t = window.setInterval(() => {
       const U = cloud()
@@ -99,16 +111,26 @@ export function fmtDate(iso?: string | null) {
 
 /* ---------- account: plan + credits, shared by the sidebar and billing ---------- */
 
+/** Drops the cached balance so the next read shows the real number (a job just spent or refunded credits). */
+export function invalidateAccount(): void {
+  accountCache = null
+  try { window.dispatchEvent(new CustomEvent('sd:account')) } catch { /* no window */ }
+}
+
 export type Account = { plan: string; credits: number }
 let accountCache: { at: number; uid: string; v: Account } | null = null
-
 /** The signed-in user's plan and credit balance (cached for 30s across pages). */
 export function useAccount(): { cl: CloudState; acct: Account | null; reload: () => void } {
   const cl = useCloud()
   const [acct, setAcct] = useState<Account | null>(null)
   const [tick, setTick] = useState(0)
   useEffect(() => {
-    if (cl.status !== 'in') return
+    const on = () => setTick((t) => t + 1)
+    window.addEventListener('sd:account', on)
+    return () => window.removeEventListener('sd:account', on)
+  }, [])
+  useEffect(() => {
+    if (cl.status !== 'in') { setAcct(null); return }
     const uid = cl.user!.id
     if (!tick && accountCache && accountCache.uid === uid && Date.now() - accountCache.at < 30000) { setAcct(accountCache.v); return }
     let alive = true
