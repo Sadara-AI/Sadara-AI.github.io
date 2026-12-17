@@ -834,6 +834,10 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pick__badge { position: absolute; top: 10px; inset-inline-end: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.92); border: 1px solid var(--line); font-size: .68rem; font-weight: 600; color: var(--ink-2); }
 .pick__badge .sd-ico { width: 11px; height: 11px; }
 .pick__badge--suit { color: var(--clay-2); border-color: color-mix(in srgb, var(--clay) 30%, transparent); }
+/* a sample garment is labelled wherever it appears: in the picker and next to the chosen product */
+.pick__badge--demo { top: auto; bottom: 10px; inset-inline-end: 10px; background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.wizard__sel .pick__badge--demo { position: static; inset-inline: auto; padding: 2px 7px; font-size: .64rem; }
+.wizard__sel em { font-style: normal; }
 .pick--upload .pick__img { display: grid; place-items: center; background: var(--paper); border-bottom: 1px dashed var(--line-2); }
 .pick--upload:not(.is-on) { border-style: dashed; border-color: var(--line-2); box-shadow: none; background: var(--paper); }
 .pick--upload:not(.is-on):hover { border-color: var(--clay); }
