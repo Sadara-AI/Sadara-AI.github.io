@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { SiteFooter, SiteHeader } from './components'
+import { useCloud } from './cloud'
 import { faqs } from './data'
 import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './pages/marketing'
 import { Blog, BlogPost } from './pages/content'
@@ -113,6 +114,24 @@ function Marketing({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Every /app route needs a real Supabase session. No session: straight to the login form. */
+function RequireAuth({ children }: { children: React.ReactElement }) {
+  const { status } = useCloud()
+  if (status === 'loading') {
+    return (
+      <div className="auth" aria-busy="true">
+        <div className="auth__panel">
+          <div className="skel" style={{ height: 220, borderRadius: 18 }} />
+        </div>
+      </div>
+    )
+  }
+  if (status === 'out') return <Navigate to="/login" replace />
+  return children
+}
+
+const g = (el: JSX.Element) => <RequireAuth>{el}</RequireAuth>
+
 const m = (el: JSX.Element) => <Marketing>{el}</Marketing>
 
 export default function App() {
@@ -140,12 +159,12 @@ export default function App() {
         <Route path="/terms" element={m(<Legal kind="terms" />)} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-        <Route path="/app" element={<Dashboard />} />
-        <Route path="/app/studio" element={<Studio />} />
-        <Route path="/app/products" element={<Products />} />
-        <Route path="/app/gallery" element={<MyGallery />} />
-        <Route path="/app/billing" element={<Billing />} />
-        <Route path="/app/settings" element={<Settings />} />
+        <Route path="/app" element={g(<Dashboard />)} />
+        <Route path="/app/studio" element={g(<Studio />)} />
+        <Route path="/app/products" element={g(<Products />)} />
+        <Route path="/app/gallery" element={g(<MyGallery />)} />
+        <Route path="/app/billing" element={g(<Billing />)} />
+        <Route path="/app/settings" element={g(<Settings />)} />
         {/* /admin is drawn by public/admin.js; cloud.js reloads into it on in-app navigation. */}
         <Route path="/admin" element={null} />
         <Route path="*" element={m(<NotFound />)} />
