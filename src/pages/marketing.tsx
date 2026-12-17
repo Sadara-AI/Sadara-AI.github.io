@@ -131,9 +131,10 @@ export function Models() {
 export function Gallery() {
   const [tag, setTag] = useState('الكل')
   const tags = ['الكل', 'استوديو', 'خارجي', 'أطفال', 'رجالي']
+  // keyed by the look id in data.ts (l1 to l8), not by the image file name
   const mapped: Record<string, string> = {
-    'look-01': 'خارجي', 'look-02': 'خارجي', 'look-03': 'رجالي', 'look-04': 'خارجي',
-    'look-05': 'استوديو', 'look-06': 'استوديو', 'look-07': 'أطفال', 'look-08': 'أطفال',
+    l1: 'خارجي', l2: 'خارجي', l3: 'رجالي', l4: 'خارجي',
+    l5: 'استوديو', l6: 'استوديو', l7: 'أطفال', l8: 'خارجي',
   }
   const list = looks.filter((l) => tag === 'الكل' || mapped[l.id] === tag)
   return (
