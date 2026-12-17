@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { SiteFooter, SiteHeader } from './components'
 import { useCloud } from './cloud'
@@ -117,7 +117,14 @@ function Marketing({ children }: { children: React.ReactNode }) {
 /** Every /app route needs a real Supabase session. No session: straight to the login form. */
 function RequireAuth({ children }: { children: React.ReactElement }) {
   const { status } = useCloud()
-  if (status === 'loading') {
+  // never sit on a skeleton forever: if the session check has not answered in 6s, treat it as signed out
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setLate(true), 6000)
+    return () => window.clearTimeout(t)
+  }, [])
+  const state = status === 'loading' ? (late ? 'out' : 'loading') : status
+  if (state === 'loading') {
     return (
       <div className="auth" aria-busy="true">
         <div className="auth__panel">
@@ -126,7 +133,7 @@ function RequireAuth({ children }: { children: React.ReactElement }) {
       </div>
     )
   }
-  if (status === 'out') return <Navigate to="/login" replace />
+  if (state === 'out') return <Navigate to="/login" replace />
   return children
 }
 
