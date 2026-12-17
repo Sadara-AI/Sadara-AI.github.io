@@ -50,7 +50,7 @@ export function Pricing() {
                     {p.features.map((f) => <li key={f}>{f}</li>)}
                   </ul>
                   <Link to={p.id === 'business' ? '/help' : '/signup'} className={`btn ${p.featured ? 'btn--clay' : 'btn--ghost'} btn--block`}>
-                    {p.id === 'business' ? 'تحدّث مع المبيعات' : p.id === 'starter' ? 'ابدأ مجاناً' : 'جرّب 3 أيام مجاناً'}
+                    {p.id === 'business' ? 'تحدّث مع المبيعات' : p.id === 'starter' ? 'ابدأ مجاناً' : 'ابدأ بصورة مجانية'}
                   </Link>
                 </div>
               )
@@ -58,8 +58,8 @@ export function Pricing() {
           </div>
 
           <div className="notice" style={{ marginTop: 22 }}>
-            <b>تجربة مجانية:</b> 3 أيام على باقة Pro بكل مزاياها. لا نطلب بطاقة عند التسجيل،
-            ويمكنك الإلغاء قبل نهاية التجربة دون أي رسوم.
+            <b>تجربة مجانية:</b> صورة واحدة مجاناً عند التسجيل، على باقة المبتدئة.
+            لا نطلب بطاقة، ولا يوجد أي التزام.
           </div>
         </div>
       </section>
