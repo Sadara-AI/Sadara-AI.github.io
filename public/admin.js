@@ -496,12 +496,39 @@
     '</div>';
   }
 
+  /* the log is read by a person: every action becomes a sentence with its real numbers, never a code and JSON */
+  function at(ar, en) { return (String(document.documentElement.lang || '').indexOf('en') === 0) ? en : ar }
+  function planWord(id) {
+    var m = { free: at('المجانية', 'Free'), starter: at('المبتدئة', 'Starter'), pro: at('الاحترافية', 'Pro'), business: at('الأعمال', 'Business') };
+    return m[String(id || '')] || String(id || at('غير معروفة', 'unknown'));
+  }
+  function auditText(a) {
+    var d = a.details && typeof a.details === 'object' ? a.details : {};
+    var act = String(a.action || '');
+    var has = function (k) { return Object.prototype.hasOwnProperty.call(d, k) };
+    var n = function (v) { return Number(v || 0).toLocaleString('en-US') };
+    var left = has('result') && d.result !== null && d.result !== undefined
+      ? (at('، والرصيد بقى ', ', balance now ') + n(d.result))
+      : '';
+    if (act === 'add_credits' || act === 'admin_add_credits') {
+      var delta = Number(d.delta || 0);
+      if (delta > 0) return at('أضاف ', 'Added ') + n(delta) + at(' رصيد', ' credits') + left;
+      if (delta < 0) return at('خصم ', 'Deducted ') + n(Math.abs(delta)) + at(' رصيد', ' credits') + left;
+      return at('ضبط الرصيد دون تغيير', 'Adjusted credits without a change') + left;
+    }
+    if (act === 'set_plan' || act === 'admin_set_plan') return at('غيّر الخطة إلى ', 'Changed the plan to ') + planWord(d.plan || d.p_plan);
+    if (act === 'suspend' || (act === 'set_status' && String(d.status || d.p_status) === 'suspended')) return at('أوقف الحساب', 'Suspended the account');
+    if (act === 'reactivate' || act === 'activate' || (act === 'set_status' && String(d.status || d.p_status) === 'active')) return at('فعّل الحساب من جديد', 'Reactivated the account');
+    if (act === 'set_status') return at('غيّر حالة الحساب إلى ', 'Changed the account status to ') + String(d.status || d.p_status || '');
+    if (act === 'set_setting' || act === 'admin_set_setting') return at('غيّر إعداداً في اللوحة', 'Changed an admin setting');
+    if (act === 'delete_user' || act === 'delete') return at('حذف الحساب', 'Deleted the account');
+    // anything new keeps its code in small text, but never its JSON
+    return at('إجراء إداري', 'Admin action') + ' · ' + act;
+  }
   function auditList() {
     if (!S.audit.length) return empty('history', 'لا إجراءات بعد', 'كل تعديل على باقة أو رصيد أو حالة يُسجل هنا.');
     return '<ol class="a-audit">' + S.audit.map(function (a) {
-      var d = a.details ? JSON.stringify(a.details) : '';
-      return '<li><i></i><div><b>' + esc(a.action) + '</b> <span dir="ltr">' + esc(a.target_email || '') + '</span>' +
-        (d && d !== '{}' ? ' <code dir="ltr">' + esc(d) + '</code>' : '') +
+      return '<li><i></i><div><b dir="auto">' + esc(auditText(a)) + '</b> <span dir="ltr">' + esc(a.target_email || '') + '</span>' +
         '<small>' + when(a.created_at) + ' · <span dir="ltr">' + esc(a.admin_email || '') + '</span></small></div></li>';
     }).join('') + '</ol>';
   }
