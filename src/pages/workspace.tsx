@@ -503,6 +503,20 @@ export function MyGallery() {
     else setNote(`تم تنزيل ${nImages(done)} بصيغة ${fmt === 'orig' ? extNow : FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
   }
 
+  // the phone's back button closes the viewer: opening pushes one history entry, closing consumes it
+  const lbOpen = open !== null
+  useEffect(() => {
+    if (!lbOpen) return
+    let closedByPop = false
+    window.history.pushState({ sdLb: true }, '')
+    const onPop = () => { closedByPop = true; setOpen(null); setNote(''); setSaved(null) }
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      if (!closedByPop) window.history.back()
+    }
+  }, [lbOpen])
+
   // lightbox keyboard: Esc closes, arrows move (RTL: left = next)
   useEffect(() => {
     if (open === null) return
