@@ -85,7 +85,7 @@ function nProducts(n: number, lang: Lang = 'ar') {
   return `${n} منتجاً`
 }
 /** Arabic count + "image" with the right number form (English: plain plural). */
-function nImages(n: number, lang: Lang = 'ar') {
+export function nImages(n: number, lang: Lang = 'ar') {
   if (lang === 'en') return n === 0 ? 'No images' : n === 1 ? '1 image' : `${n} images`
   if (n === 0) return 'لا صور'
   if (n === 1) return 'صورة واحدة'

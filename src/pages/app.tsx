@@ -1,20 +1,28 @@
 import { useEffect, useState } from 'react'
-import { Link, useT, L, type Bi } from '../i18n'
+import { Link, useLang, useT } from '../i18n'
 import { models } from '../data'
 import { AppShell, Ico } from '../components'
-import { isHttps, useAccount } from '../cloud'
+import { fmtDate, isHttps, useAccount } from '../cloud'
+import { nImages } from './workspace'
 
 export { Studio } from './studio'
 export { Products, MyGallery, Settings, Billing, Identity } from './workspace'
 
-// status stays the Arabic value (it picks the tag colour); only its display is translated
-const SHOOTS: { name: Bi; model: string; n: number; when: Bi; status: string; img: string }[] = [
-  { name: L('عباية كلوش مطرزة', 'Embroidered flared abaya'), model: 'ليان', n: 6, when: L('اليوم · 11:20', 'Today · 11:20'), status: 'مكتملة', img: '/img/look-abaya.jpg' },
-  { name: L('فستان ساتان بحمالات', 'Satin slip dress'), model: 'دانة', n: 4, when: L('أمس · 19:04', 'Yesterday · 19:04'), status: 'مكتملة', img: '/img/model-01.jpg' },
-  { name: L('بولو بيكيه كلاسيك', 'Classic piqué polo'), model: 'عمر', n: 5, when: L('أمس · 14:31', 'Yesterday · 14:31'), status: 'مكتملة', img: '/img/model-06.jpg' },
-  { name: L('ثوب قطني سادة', 'Plain cotton thobe'), model: 'فيصل', n: 2, when: L('12 ديسمبر', '12 December'), status: 'قيد المعالجة', img: '' },
-]
-const STATUS_EN: Record<string, string> = { 'مكتملة': 'Completed', 'قيد المعالجة': 'Processing', 'فاشلة': 'Failed' }
+// The database keeps a status key and a source key; only the label a visitor reads is translated here.
+const SESSION_STATUS: Record<string, { ar: string; en: string; tag: string }> = {
+  done: { ar: 'مكتملة', en: 'Completed', tag: 'tag--pine' },
+  completed: { ar: 'مكتملة', en: 'Completed', tag: 'tag--pine' },
+  sample: { ar: 'عيّنة', en: 'Sample', tag: '' },
+  processing: { ar: 'قيد المعالجة', en: 'Processing', tag: 'tag--clay' },
+  pending: { ar: 'قيد المعالجة', en: 'Processing', tag: 'tag--clay' },
+  failed: { ar: 'فشلت', en: 'Failed', tag: 'tag--clay' },
+}
+const SESSION_TITLE: Record<string, { ar: string; en: string }> = {
+  demo: { ar: 'جلسة تجريبية', en: 'Sample session' },
+  upload: { ar: 'جلسة تصوير', en: 'Photo session' },
+  manual: { ar: 'جلسة يدوية', en: 'Manual session' },
+}
+const sessionTitle = (source: string | null) => SESSION_TITLE[String(source ?? '')] ?? SESSION_TITLE.upload
 
 function StatCard({ to, label, value, icon, sync, accent }: { to: string; label: string; value: string; icon: string; sync: string; accent?: boolean }) {
   return (
@@ -38,6 +46,104 @@ function QuickAction({ to, icon, title, body, featured }: { to: string; icon: st
         <small>{body}</small>
       </span>
     </Link>
+  )
+}
+
+/** The account's own latest sessions. Real rows only: skeleton while loading, an empty state when there are none.
+    Rendered here rather than injected by cloud.js so a language switch re-renders it like the rest of the page. */
+function RecentSessions() {
+  const t = useT()
+  const lang = useLang()
+  const { cl } = useAccount()
+  const [rows, setRows] = useState<{ id: string; model: string | null; status: string | null; source: string | null; created_at: string | null; images: number }[] | null>(null)
+
+  useEffect(() => {
+    if (cl.status === 'out') { setRows([]); return }
+    if (cl.status !== 'in' || !cl.sb) return
+    let alive = true
+    cl.sb.from('sessions').select('id,model_key,status,source,created_at').eq('user_id', cl.user!.id)
+      .order('created_at', { ascending: false }).limit(4)
+      .then(async (r: { data?: Record<string, unknown>[] }) => {
+        const list = r.data || []
+        // one image per finished pose, so the count is read from the images table rather than assumed
+        const counts: Record<string, number> = {}
+        const ids = list.map((s) => String(s.id))
+        if (ids.length) {
+          const im = await cl.sb.from('images').select('session_id').in('session_id', ids)
+          ;((im.data || []) as { session_id?: string }[]).forEach((x) => {
+            const k = String(x.session_id || '')
+            if (k) counts[k] = (counts[k] || 0) + 1
+          })
+        }
+        if (!alive) return
+        setRows(list.map((s) => ({
+          id: String(s.id),
+          model: s.model_key ? String(s.model_key) : null,
+          status: s.status ? String(s.status) : null,
+          source: s.source ? String(s.source) : null,
+          created_at: s.created_at ? String(s.created_at) : null,
+          images: counts[String(s.id)] || 0,
+        })))
+      })
+      .catch(() => { if (alive) setRows([]) })
+    return () => { alive = false }
+  }, [cl])
+
+  // the date is formatted once per language and isolated with <bdi>, so RTL cannot reorder its parts
+  const date = (iso: string | null) => {
+    if (!iso) return '—'
+    if (lang !== 'en') return fmtDate(iso)
+    const d = new Date(iso)
+    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  }
+
+  if (rows === null) {
+    return (
+      <tbody aria-busy="true">
+        {[0, 1, 2, 3].map((i) => (
+          <tr key={i}><td colSpan={4}><span className="skel" style={{ display: 'block', height: 38, borderRadius: 8 }} /></td></tr>
+        ))}
+      </tbody>
+    )
+  }
+  if (!rows.length) {
+    return (
+      <tbody>
+        <tr className="table__empty-row">
+          <td colSpan={4}>
+            <div className="table__empty">
+              <Ico name="camera" />
+              <b>{t('لا جلسات بعد', 'No sessions yet')}</b>
+              <span>{t('ابدأ أول جلسة لترى صور منتجك على عارض.', 'Start your first session to see your product on a model.')}</span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    )
+  }
+  return (
+    <tbody>
+      {rows.map((s) => {
+        const st = SESSION_STATUS[String(s.status ?? '')] ?? { ar: String(s.status ?? '—'), en: String(s.status ?? '—'), tag: '' }
+        const who = models.find((m) => m.id === s.model)
+        return (
+          <tr key={s.id}>
+            <td>
+              <div className="dshoot">
+                <span className="dshoot__thumb"><Ico name="camera" /></span>
+                <span className="dshoot__txt">
+                  <b>{t(sessionTitle(s.source))}</b>
+                  <small><bdi>{date(s.created_at)}</bdi> · {nImages(s.images, lang)}</small>
+                </span>
+              </div>
+            </td>
+            <td className="hide-sm muted small">{who ? t(who.name) : '—'}</td>
+            <td><span className={`tag ${st.tag} dot-status`}>{t(st.ar, st.en)}</span></td>
+            <td className="hide-sm" style={{ textAlign: 'end' }}><Link to="/app/gallery" className="btn btn--ghost btn--sm">{t('عرض التفاصيل', 'View details')}</Link></td>
+          </tr>
+        )
+      })}
+    </tbody>
   )
 }
 
@@ -146,24 +252,7 @@ export function Dashboard() {
                 <thead>
                   <tr><th>{t('الجلسة', 'Session')}</th><th className="hide-sm">{t('العارض', 'Model')}</th><th>{t('الحالة', 'Status')}</th><th className="hide-sm"><span className="sr-only">{t('إجراء', 'Action')}</span></th></tr>
                 </thead>
-                <tbody data-sync="shoots">
-                  {SHOOTS.map((s) => (
-                    <tr key={s.name.ar}>
-                      <td>
-                        <div className="dshoot">
-                          <span className="dshoot__thumb">{s.img ? <img src={s.img} alt="" loading="lazy" /> : <Ico name="camera" />}</span>
-                          <span className="dshoot__txt">
-                            <b>{t(s.name)}</b>
-                            <small>{t(s.when)} · {t(`${s.n} صور`, `${s.n} ${s.n === 1 ? 'image' : 'images'}`)}</small>
-                          </span>
-                        </div>
-                      </td>
-                      <td className="hide-sm muted small">{t(s.model)}</td>
-                      <td><span className={`tag ${s.status === 'مكتملة' ? 'tag--pine' : 'tag--clay'} dot-status`}>{t(s.status, STATUS_EN[s.status])}</span></td>
-                      <td className="hide-sm" style={{ textAlign: 'end' }}><Link to="/app/gallery" className="btn btn--ghost btn--sm">{t('عرض التفاصيل', 'View details')}</Link></td>
-                    </tr>
-                  ))}
-                </tbody>
+                <RecentSessions />
               </table>
             </div>
           </section>
