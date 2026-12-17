@@ -707,14 +707,15 @@ export function MyGallery() {
           <div className="lb__box">
             <div className="lb__img">
               {cur.url ? <img src={cur.full || cur.url} alt={tx(cur.title)} /> : <span className="gal__ph"><Ico name="image" /><small>{t('عيّنة بدون ملف', 'Sample with no file')}</small></span>}
+              {/* the arrows ride on the image itself so the bar below stays free for the buttons */}
+              <button type="button" className="lb__nav lb__nav--prev" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className={lang === 'ar' ? 'flip' : undefined} /></button>
+              <button type="button" className="lb__nav lb__nav--next" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" className={lang === 'ar' ? undefined : 'flip'} /></button>
             </div>
             {/* the save confirmation has to show where the button was pressed, not behind the overlay */}
             {noteView && <p className="lb__note" role="status">{noteView}</p>}
             <div className="lb__bar">
               <div><b>{tx(cur.title)}</b><small>{cur.demo ? tx(cur.sub) : fd(cur.date)}</small></div>
               <div className="row gap-8">
-                <button type="button" className="iconbtn" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className="flip" /></button>
-                <button type="button" className="iconbtn" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" /></button>
                 <label className="sr-only" htmlFor="lb-fmt">{t('صيغة التنزيل', 'Download format')}</label>
                 <select id="lb-fmt" className="select lb__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
                   {fmtOpts.map((f) => (
