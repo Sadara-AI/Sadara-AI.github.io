@@ -1230,3 +1230,8 @@ body:has(.lb) { overflow: hidden; }
 /* Turnstile stays invisible for most visitors; the slot only takes room when Cloudflare asks for a click */
 .captcha { display: flex; justify-content: center; }
 .captcha:empty, .captcha > div:empty { display: none; }
+
+/* contact address: icon + LTR email inside RTL text */
+.footer__mail, .link-mail { display: inline-flex; align-items: center; gap: 6px; unicode-bidi: isolate; }
+.footer__mail .sd-ico, .link-mail .sd-ico { width: 14px; height: 14px; flex: 0 0 auto; }
+.link-mail { color: var(--clay); text-decoration: underline; text-underline-offset: 3px; }

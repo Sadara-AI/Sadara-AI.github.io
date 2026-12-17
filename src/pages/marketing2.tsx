@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { faqs, posts, whatsNew, stats } from '../data'
 import { faqsEn, postsEn, statsEn, whatsNewEn } from '../en'
-import { Accordion, PageHead, Stars } from '../components'
+import { Accordion, CONTACT_EMAIL, Ico, PageHead, Stars } from '../components'
 import { L, Link, useLang, useT } from '../i18n'
 
 export function UseCases() {
@@ -214,7 +214,16 @@ export function Faq() {
 
 export function Help() {
   const [sent, setSent] = useState(false)
+  const [topic, setTopic] = useState('')
+  const [msg, setMsg] = useState('')
   const t = useT()
+  // no mail server in the browser: the form writes the email and the visitor's own mail app sends it
+  const send = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = new URLSearchParams({ subject: `${t('استوديو صدارة', 'Sadara Studio')}: ${topic || t('مشكلة في جودة صورة', 'Image quality problem')}`, body: msg })
+    window.location.href = `mailto:${CONTACT_EMAIL}?${q.toString().replace(/\+/g, '%20')}`
+    setSent(true)
+  }
   const topics: [ReturnType<typeof L>, ReturnType<typeof L>, string][] = [
     [L('البداية السريعة', 'Quick start'), L('من صورة المنتج إلى أول إطلالة في أربع خطوات.', 'From a product photo to your first look in four steps.'), '/blog/how-to-prepare-product-photos'],
     [L('الجودة والدقة', 'Quality and accuracy'), L('ماذا تفعل إن جاءت الصورة غير دقيقة.', 'What to do if an image comes out inaccurate.'), '/faq'],
@@ -241,14 +250,18 @@ export function Help() {
           </div>
           <div className="card">
             <h3>{t('أرسل رسالة للدعم', 'Message support')}</h3>
-            <form style={{ marginTop: 14, display: 'grid', gap: 12 }} onSubmit={(e) => { e.preventDefault(); setSent(true) }}>
-              <div className="field"><label htmlFor="h-email">{t('البريد الإلكتروني', 'Email')}</label><input id="h-email" className="input" type="email" placeholder="you@store.com" required /></div>
+            <p className="small muted" style={{ marginTop: 6 }}>
+              {t('راسلنا مباشرة على', 'Email us directly at')} <a href={`mailto:${CONTACT_EMAIL}`} className="link-mail" dir="ltr"><Ico name="mail" />{CONTACT_EMAIL}</a>
+            </p>
+            <form style={{ marginTop: 14, display: 'grid', gap: 12 }} onSubmit={send}>
               <div className="field"><label htmlFor="h-topic">{t('الموضوع', 'Topic')}</label>
-                <select id="h-topic" className="select"><option>{t('مشكلة في جودة صورة', 'Image quality problem')}</option><option>{t('الرصيد والاشتراك', 'Credits and subscription')}</option><option>{t('التكامل مع المتجر', 'Store integration')}</option><option>{t('أخرى', 'Other')}</option></select>
+                <select id="h-topic" className="select" value={topic} onChange={(e) => setTopic(e.target.value)}><option>{t('مشكلة في جودة صورة', 'Image quality problem')}</option><option>{t('الرصيد والاشتراك', 'Credits and subscription')}</option><option>{t('التكامل مع المتجر', 'Store integration')}</option><option>{t('أخرى', 'Other')}</option></select>
               </div>
-              <div className="field"><label htmlFor="h-msg">{t('التفاصيل', 'Details')}</label><textarea id="h-msg" className="textarea" placeholder={t('اكتب ما حدث بالتفصيل', 'Describe what happened in detail')} required /></div>
-              <button className="btn btn--clay" type="submit">{t('إرسال', 'Send')}</button>
-              <p className={sent ? 'notice' : 'tiny muted'} role="status">{sent ? t('تم تسجيل رسالتك في النسخة التجريبية فقط، ولم تُرسل فعلياً.', 'Your message was recorded in the demo version only; it was not actually sent.') : t('هذا النموذج تجريبي ولا يرسل بيانات فعلية.', 'This form is a demo and does not send any real data.')}</p>
+              <div className="field"><label htmlFor="h-msg">{t('التفاصيل', 'Details')}</label><textarea id="h-msg" className="textarea" placeholder={t('اكتب ما حدث بالتفصيل', 'Describe what happened in detail')} required value={msg} onChange={(e) => setMsg(e.target.value)} /></div>
+              <button className="btn btn--clay" type="submit"><Ico name="mail" />{t('اكتب الرسالة في بريدك', 'Write it in your email')}</button>
+              <p className={sent ? 'notice' : 'tiny muted'} role="status">{sent
+                ? t(`فتحنا الرسالة في تطبيق البريد لديك. اضغط «إرسال» هناك. إن لم يُفتح شيء، راسلنا على ${CONTACT_EMAIL}.`, `We opened the message in your email app. Press Send there. If nothing opened, email us at ${CONTACT_EMAIL}.`)
+                : t('يفتح الزر رسالة جاهزة في تطبيق البريد لديك، وتُرسل من بريدك أنت.', 'The button opens a ready message in your email app, sent from your own address.')}</p>
             </form>
           </div>
         </div>
@@ -313,6 +326,8 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <p>Deleting your account removes the original images and the results within 30 days, and the deletion cannot be undone.</p>
               <h2>Children</h2>
               <p>Images of children are used for children's clothing only, and with a parent's or guardian's consent whenever an image of a child is uploaded.</p>
+              <h2>Contact</h2>
+              <p>For any question about privacy or deleting your data, email us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
             </>
           ) : (
             <>
@@ -326,6 +341,8 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <p>The service is provided "as is" in the demo version, without a guarantee of continuous availability.</p>
               <h2>Changes</h2>
               <p>We may update these terms, and we will notify you of any material change before it takes effect.</p>
+              <h2>Contact</h2>
+              <p>For any question about these terms, email us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
             </>
           )) : privacy ? (
             <>
@@ -339,6 +356,8 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <p>حذف الحساب يزيل الصور الأصلية والنتائج خلال 30 يوماً، ولا يمكن التراجع عن الحذف.</p>
               <h2>الأطفال</h2>
               <p>صور الأطفال تُستخدم لملابس الأطفال فقط، وبموافقة ولي الأمر عند رفع أي صورة لطفل.</p>
+              <h2>التواصل</h2>
+              <p>لأي سؤال عن الخصوصية أو حذف بياناتك، راسلنا على <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr">{CONTACT_EMAIL}</a>.</p>
             </>
           ) : (
             <>
@@ -352,6 +371,8 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <p>الخدمة تُقدَّم «كما هي» في النسخة التجريبية، دون ضمان توافر مستمر.</p>
               <h2>التغييرات</h2>
               <p>قد نحدّث هذه الشروط، وسنُعلمك بأي تغيير جوهري قبل تطبيقه.</p>
+              <h2>التواصل</h2>
+              <p>لأي سؤال عن هذه الشروط، راسلنا على <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr">{CONTACT_EMAIL}</a>.</p>
             </>
           )}
         </div>
