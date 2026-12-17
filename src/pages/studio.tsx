@@ -431,6 +431,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
   const cost = picked.length * unit
   const short = !embedded && balance !== null && cost > balance
+  // every pose on means the one-tap control clears them, otherwise it selects them all
+  const allPoses = poses.every((p) => picked.includes(p))
   const current = done ? steps.length : step
 
   const body = (
@@ -598,7 +600,18 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <button type="button" className="btn btn--ghost btn--sm" onClick={clearModelFilters}>{t('مسح الفلاتر', 'Clear filters')}</button>
               </div>
             )}
-            <h3 className="wizard__h3">{t('الوضعيات', 'Poses')} <span className="muted small">{t(`(${picked.length} مختارة · كل وضعية صورة)`, `(${picked.length} selected · one image per pose)`)}</span></h3>
+            <div className="wizard__h3row">
+              <h3 className="wizard__h3">{t('الوضعيات', 'Poses')} <span className="muted small">{t(`(${picked.length} مختارة · كل وضعية صورة)`, `(${picked.length} selected · one image per pose)`)}</span></h3>
+              <button
+                type="button"
+                className={`posepickall${allPoses ? ' is-on' : ''}`}
+                aria-pressed={allPoses}
+                onClick={() => setPicked(allPoses ? [] : [...poses])}
+              >
+                <span className="posepickall__dot"><Ico name="check" /></span>
+                {allPoses ? t('إلغاء تحديد الكل', 'Clear all') : t('تحديد كل الوضعيات', 'Select all poses')}
+              </button>
+            </div>
             <div className="posepicks">
               {poses.map((p) => {
                 const on = picked.includes(p)
