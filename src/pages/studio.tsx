@@ -189,7 +189,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       for (const pose of picked) {
         const ins = await cl.sb.from('sessions').insert({
           user_id: cl.user.id,
-          gender: 'f',
+          gender: model.gender,
           model_key: modelId,
           background_key: bg,
           pose_key: pose,

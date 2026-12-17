@@ -16,6 +16,8 @@ Rules for this file are in AGENTS.md section 8. Edit or delete entries that are 
 - 2026-12-16: The app and admin headers both use a user dropdown (name, email, links, sign-out) and the app header also has a notification bell. The old `gate.js` "خروج" button is skipped when `.um` exists. Applies to: components.tsx, admin.js, gate.js.
 
 ## Traps
+- 2026-12-17: The `generate` function used to ignore `model_key` and the wizard always saved `gender: 'f'`, so men and children came out as women. Now the function's `CAST` map (keyed by data.ts model ids) drives the prompt and the gender. A new model in data.ts without a CAST entry falls back to a generic adult. Applies to: supabase/functions/generate, src/data.ts.
+- 2026-12-17: The local Supabase CLI is signed in to a different account and cannot see this project. Edge Functions were deployed by pasting the code into the dashboard editor and clicking "Deploy updates" (asks to confirm; no automatic rollback). Applies to: supabase/functions.
 - 2026-12-17: `_redirects` must send SPA routes to `/`, not `/index.html`. Pages answers `/index.html` with a 301 to `/`, which bounced visitors to the home page. Applies to: public/_redirects.
 - 2026-12-16: `html, body { overflow-x: hidden }` breaks `position: sticky` (sidebar, header and wizard rail stopped sticking). Use `overflow-x: clip`. Applies to: public/fix.css.
 - 2026-12-16: A `@media` override written *before* its base rule loses. The wizard rail stayed sticky on mobile and covered the filters. Applies to: styles.css.

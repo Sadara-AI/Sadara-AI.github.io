@@ -3,6 +3,8 @@ export type Model = {
   name: string
   country: string
   group: 'نساء' | 'رجال' | 'أطفال'
+  /** Sent with every session; the generate function keeps its own copy keyed by id. */
+  gender: 'f' | 'm'
   img: string
   height: string
   note: string
@@ -29,14 +31,14 @@ export type Product = {
 }
 
 export const models: Model[] = [
-  { id: 'm1', name: 'ليان', country: 'السعودية', group: 'نساء', img: '/img/model-01.jpg', height: '172 سم', note: 'فساتين سهرة وساتان' },
-  { id: 'm2', name: 'مريم', country: 'مصر', group: 'نساء', img: '/img/model-04.jpg', height: '168 سم', note: 'عبايات وأزياء محتشمة' },
-  { id: 'm3', name: 'هيا', country: 'الكويت', group: 'نساء', img: '/img/model-05.jpg', height: '174 سم', note: 'كتان وأطقم صيفية' },
-  { id: 'm4', name: 'دانة', country: 'الإمارات', group: 'نساء', img: '/img/model-07.jpg', height: '175 سم', note: 'مخمل وإطلالات مسائية' },
-  { id: 'm5', name: 'نور', country: 'الأردن', group: 'نساء', img: '/img/model-08.jpg', height: '165 سم', note: 'ملابس رياضية وأداء' },
-  { id: 'm6', name: 'فيصل', country: 'قطر', group: 'رجال', img: '/img/model-02.jpg', height: '176 سم', note: 'أثواب وبشوت' },
-  { id: 'm7', name: 'عمر', country: 'مصر', group: 'رجال', img: '/img/model-06.jpg', height: '178 سم', note: 'تيشيرتات وبولو' },
-  { id: 'm8', name: 'جنى', country: 'السعودية', group: 'أطفال', img: '/img/model-03.jpg', height: '115 سم', note: 'فساتين بناتي 6-9 سنوات' },
+  { id: 'm1', gender: 'f', name: 'ليان', country: 'السعودية', group: 'نساء', img: '/img/model-01.jpg', height: '172 سم', note: 'فساتين سهرة وساتان' },
+  { id: 'm2', gender: 'f', name: 'مريم', country: 'مصر', group: 'نساء', img: '/img/model-04.jpg', height: '168 سم', note: 'عبايات وأزياء محتشمة' },
+  { id: 'm3', gender: 'f', name: 'هيا', country: 'الكويت', group: 'نساء', img: '/img/model-05.jpg', height: '174 سم', note: 'كتان وأطقم صيفية' },
+  { id: 'm4', gender: 'f', name: 'دانة', country: 'الإمارات', group: 'نساء', img: '/img/model-07.jpg', height: '175 سم', note: 'مخمل وإطلالات مسائية' },
+  { id: 'm5', gender: 'f', name: 'نور', country: 'الأردن', group: 'نساء', img: '/img/model-08.jpg', height: '165 سم', note: 'ملابس رياضية وأداء' },
+  { id: 'm6', gender: 'm', name: 'فيصل', country: 'قطر', group: 'رجال', img: '/img/model-02.jpg', height: '176 سم', note: 'أثواب وبشوت' },
+  { id: 'm7', gender: 'm', name: 'عمر', country: 'مصر', group: 'رجال', img: '/img/model-06.jpg', height: '178 سم', note: 'تيشيرتات وبولو' },
+  { id: 'm8', gender: 'f', name: 'جنى', country: 'السعودية', group: 'أطفال', img: '/img/model-03.jpg', height: '115 سم', note: 'فساتين بناتي 6-9 سنوات' },
 ]
 
 export const looks: Look[] = [

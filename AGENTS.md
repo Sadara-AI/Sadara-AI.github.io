@@ -68,6 +68,8 @@ public/*.js|css      vanilla runtime (above)
 public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
 public/_headers      Cloudflare Pages cache and security headers
 scripts/place-media.mjs   npm prebuild hook: copies the root photos into public/img
+supabase/functions/generate/index.ts   the live `generate` Edge Function (prompt, casting list CAST, credit cost).
+                     Keep it identical to what is deployed; its CAST keys must match the model ids in src/data.ts.
 scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json
 scripts/check-digits.mjs   digit guard: no Arabic-Indic digits in shipped source (not run by the build; run it yourself)
 *.jpg (repo root)    photography; place-media.mjs copies it into public/img before every build
