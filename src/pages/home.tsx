@@ -9,7 +9,7 @@ function Announce() {
   return (
     <div className="announce">
       <span>
-        <b>جرّب باقة Pro كاملة 3 أيام مجاناً</b> · بدون بطاقة، وإلغاء بنقرة واحدة
+        <b>صورة واحدة مجانية عند التسجيل</b> · بدون بطاقة، وبدون التزام
       </span>
       <Link to="/pricing">عرض الباقات</Link>
       <button className="announce__x" onClick={() => setShow(false)} aria-label="إغلاق">✕</button>
@@ -389,10 +389,10 @@ export function Home() {
             <div className="split" style={{ gap: 24 }}>
               <div>
                 <span className="eyebrow" style={{ color: 'rgba(247,244,239,.7)' }}>تجربة مجانية</span>
-                <h2 style={{ marginTop: 12 }}>جرّب الاستوديو كاملاً 3 أيام</h2>
+                <h2 style={{ marginTop: 12 }}>صورة واحدة مجانية، بدون بطاقة</h2>
                 <p className="lead" style={{ marginTop: 12, color: 'rgba(247,244,239,.8)' }}>
-                  الباقة الاحترافية من اليوم الأول: 1200 رصيد، جودة 2K، وبدون علامة مائية.
-                  لا بطاقة مطلوبة، والإلغاء بنقرة.
+                  ابدأ بحساب مجاني وصورة واحدة على حسابك، بدقة 1752×2336 بكسل جاهزة للكتالوج.
+                  لا بطاقة مطلوبة، ولا التزام.
                 </p>
               </div>
               <div className="row gap-12 wrapflex" style={{ justifyContent: 'flex-end' }}>
