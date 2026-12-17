@@ -147,6 +147,43 @@ function RecentSessions() {
   )
 }
 
+/** The four numbers on the overview: read from the account's own rows, never typed in. */
+function StatCards() {
+  const t = useT()
+  const { cl } = useAccount()
+  const [n, setN] = useState<{ products: number; sessions: number; images: number; credits: number } | null>(null)
+
+  useEffect(() => {
+    if (cl.status === 'out') { setN({ products: 0, sessions: 0, images: 0, credits: 0 }); return }
+    if (cl.status !== 'in' || !cl.sb) return
+    let alive = true
+    const uid = cl.user!.id
+    const count = (table: string, extra?: (q: any) => any) => {
+      let q = cl.sb.from(table).select('id', { count: 'exact', head: true }).eq('user_id', uid)
+      if (extra) q = extra(q)
+      return q.then((r: { count?: number | null }) => (typeof r?.count === 'number' ? r.count : 0)).catch(() => 0)
+    }
+    Promise.all([
+      count('products'),
+      count('sessions'),
+      // a row with no file is not an image, the same rule the gallery uses
+      count('images', (q) => q.not('url', 'is', null).neq('url', '')),
+      cl.sb.from('profiles').select('credits').eq('id', uid).maybeSingle().then((r: { data?: { credits?: number } | null }) => Number(r?.data?.credits ?? 0)).catch(() => 0),
+    ]).then(([products, sessions, images, credits]) => { if (alive) setN({ products, sessions, images, credits }) })
+    return () => { alive = false }
+  }, [cl])
+
+  const v = (x: number | undefined) => (n === null || x === undefined ? '—' : String(x))
+  return (
+    <div className="dash__stats">
+      <StatCard to="/app/products" label={t('إجمالي المنتجات', 'Total products')} value={v(n?.products)} icon="shirt" sync="products" />
+      <StatCard to="/app/gallery" label={t('جلسات التصوير', 'Photo sessions')} value={v(n?.sessions)} icon="camera" sync="sessions" />
+      <StatCard to="/app/gallery" label={t('الصور المولّدة', 'Generated images')} value={v(n?.images)} icon="image" sync="images" />
+      <StatCard to="/app/billing" label={t('الرصيد المتاح', 'Available credits')} value={v(n?.credits)} icon="sparkles" sync="credits" accent />
+    </div>
+  )
+}
+
 /** The account's own latest generations. Real rows only: skeleton while loading, an empty state when there are none. */
 function RecentImages() {
   const t = useT()
@@ -225,12 +262,7 @@ export function Dashboard() {
           <Link to="/app/studio" className="btn btn--clay"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New session')}</Link>
         </div>
 
-        <div className="dash__stats">
-          <StatCard to="/app/products" label={t('إجمالي المنتجات', 'Total products')} value="—" icon="shirt" sync="products" />
-          <StatCard to="/app/gallery" label={t('جلسات التصوير', 'Photo sessions')} value="—" icon="camera" sync="sessions" />
-          <StatCard to="/app/gallery" label={t('الصور المولّدة', 'Generated images')} value="—" icon="image" sync="images" />
-          <StatCard to="/app/billing" label={t('الرصيد المتاح', 'Available credits')} value="—" icon="sparkles" sync="credits" accent />
-        </div>
+        <StatCards />
 
         <section>
           <h2 className="dash__h">{t('إجراءات سريعة', 'Quick actions')}</h2>
