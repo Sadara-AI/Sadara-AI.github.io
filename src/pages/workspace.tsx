@@ -7,6 +7,9 @@ import { AppShell, Ico } from '../components'
 import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
 import { plansEn } from '../en'
 
+/** One page of the credit ledger, the same on mobile and desktop. */
+const LEDGER_PAGE = 10
+
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, QUALITY, RATIO_OPTS, poses as POSES } from './studio'
@@ -395,6 +398,10 @@ export function MyGallery() {
   const [mine, setMine] = useState<Pic[] | null>(null)
   const [tab, setTab] = useState<'mine' | 'demo'>('mine')
   const [sort, setSort] = useState('new')
+  // the date filter runs in the query, so the count, select-all and the grid all see the same set
+  const [when, setWhen] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom'>('all')
+  const [fromDay, setFromDay] = useState('')
+  const [toDay, setToDay] = useState('')
   const [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [note, setNote] = useState('')
@@ -409,10 +416,32 @@ export function MyGallery() {
   const lang = useLang()
   const fd = useFmtDate()
 
+  // local midnight, not UTC: "today" has to mean his today
+  const dayStart = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
+  const bounds = (() => {
+    const now = new Date()
+    const endOf = (d: Date) => { const x = dayStart(d); x.setHours(23, 59, 59, 999); return x }
+    if (when === 'today') return { lo: dayStart(now), hi: null as Date | null }
+    if (when === 'yesterday') { const y = dayStart(now); y.setDate(y.getDate() - 1); return { lo: y, hi: endOf(y) } }
+    if (when === 'week') { const w = dayStart(now); w.setDate(w.getDate() - 6); return { lo: w, hi: null } }
+    if (when === 'month') { const m = dayStart(now); m.setDate(m.getDate() - 29); return { lo: m, hi: null } }
+    if (when === 'custom') {
+      const lo = fromDay ? dayStart(new Date(fromDay + 'T00:00:00')) : null
+      const hi = toDay ? endOf(new Date(toDay + 'T00:00:00')) : null
+      return { lo, hi }
+    }
+    return { lo: null as Date | null, hi: null as Date | null }
+  })()
+  const loIso = bounds.lo ? bounds.lo.toISOString() : ''
+  const hiIso = bounds.hi ? bounds.hi.toISOString() : ''
+
   useEffect(() => {
     if (cl.status === 'out') { setMine([]); return }
     if (cl.status !== 'in') return
-    cl.sb.from('images').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(500)
+    let q = cl.sb.from('images').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(500)
+    if (loIso) q = q.gte('created_at', loIso)
+    if (hiIso) q = q.lte('created_at', hiIso)
+    q
       .then(async (r: { error?: unknown; data?: Record<string, unknown>[] }) => {
         // a row with no file behind it is not an image: never list it or count it
         const rows = (r.data || []).filter((im) => String(im.url || '') || String(im.thumb_url || ''))
@@ -446,7 +475,7 @@ export function MyGallery() {
           }
         }))
       })
-  }, [cl, reload])
+  }, [cl, reload, loIso, hiIso])
 
   // opening صوري is what marks finished work as seen, on this device and on every other one:
   // the badge is derived from the row, so a reload or a second device sees the same zero
@@ -611,6 +640,32 @@ export function MyGallery() {
       <div className="toolbar">
         <Tabs label={t('الصور', 'Images')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('صوري', 'My images'), n: mine?.length ?? 0 }, { id: 'demo', label: t('أمثلة من الاستوديو', 'Studio examples'), n: demo.length }]} />
       </div>
+
+      {tab === 'mine' && (
+        <div className="galfilters">
+          <label className="sr-only" htmlFor="g-when">{t('تصفية بالتاريخ', 'Filter by date')}</label>
+          <select id="g-when" className="select galfilters__when" value={when} onChange={(e) => setWhen(e.target.value as typeof when)}>
+            <option value="all">{t('كل التواريخ', 'All dates')}</option>
+            <option value="today">{t('اليوم', 'Today')}</option>
+            <option value="yesterday">{t('أمس', 'Yesterday')}</option>
+            <option value="week">{t('آخر أسبوع', 'Last 7 days')}</option>
+            <option value="month">{t('آخر شهر', 'Last 30 days')}</option>
+            <option value="custom">{t('مخصص', 'Custom')}</option>
+          </select>
+          {when === 'custom' && (
+            <div className="galfilters__range">
+              <label className="sr-only" htmlFor="g-from">{t('من تاريخ', 'From')}</label>
+              <input id="g-from" className="input galfilters__day" type="date" dir="ltr" value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} />
+              <span className="muted small">{t('إلى', 'to')}</span>
+              <label className="sr-only" htmlFor="g-to">{t('إلى تاريخ', 'To')}</label>
+              <input id="g-to" className="input galfilters__day" type="date" dir="ltr" value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} />
+            </div>
+          )}
+          {when !== 'all' && (
+            <button type="button" className="linkbtn" onClick={() => { setWhen('all'); setFromDay(''); setToDay('') }}>{t('إزالة التصفية', 'Clear filter')}</button>
+          )}
+        </div>
+      )}
 
       {list.length > 0 && (
         <div className="selbar">
@@ -1268,6 +1323,10 @@ function moveLabel(raw: unknown, delta: number) {
 export function Billing() {
   const { cl, acct } = useAccount()
   const [moves, setMoves] = useState<Move[] | null>(null)
+  // the ledger only grows, so it is paged on the server: one page of rows, plus the real total
+  const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [usedMonth, setUsedMonth] = useState(0)
   const [pick, setPick] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const t = useT()
@@ -1276,25 +1335,54 @@ export function Billing() {
   const fd = useFmtDate()
 
   useEffect(() => {
-    if (cl.status === 'out') { setMoves([]); return }
+    if (cl.status === 'out') { setMoves([]); setTotal(0); return }
     if (cl.status !== 'in') return
-    cl.sb.from('credit_ledger').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(50)
-      .then((r: { error?: unknown; data?: Record<string, unknown>[] }) => {
+    const from = page * LEDGER_PAGE
+    cl.sb.from('credit_ledger').select('*', { count: 'exact' }).eq('user_id', cl.user!.id)
+      .order('created_at', { ascending: false }).range(from, from + LEDGER_PAGE - 1)
+      .then((r: { error?: unknown; data?: Record<string, unknown>[]; count?: number | null }) => {
         if (r.error) { setMoves([]); return }
-        setMoves((r.data || []).map((m, i) => {
+        const rows = r.data || []
+        // a page that emptied (rows removed elsewhere) steps back instead of showing nothing
+        if (!rows.length && page > 0) { setPage((x) => Math.max(0, x - 1)); return }
+        setTotal(typeof r.count === 'number' ? r.count : 0)
+        setMoves(rows.map((m, i) => {
           const delta = Number(m.delta) || 0
           return { id: String(m.id ?? i), delta, label: moveLabel(m.reason ?? m.kind ?? m.source ?? m.note, delta), date: (m.created_at as string) || null }
         }))
       })
+  }, [cl, page])
+
+  // this month's spend is its own sum: the table only holds one page of rows now
+  useEffect(() => {
+    if (cl.status !== 'in' || !cl.sb) return
+    const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0)
+    cl.sb.from('credit_ledger').select('delta').eq('user_id', cl.user!.id).lt('delta', 0).gte('created_at', start.toISOString()).limit(1000)
+      .then((r: { data?: { delta?: number }[] }) => { setUsedMonth((r.data || []).reduce((a, m) => a - Number(m.delta || 0), 0)) })
+      .catch(() => { /* the header figure stays as it was */ })
   }, [cl])
 
   const cur = planInfo(acct?.plan || 'free')
   const credits = acct?.credits ?? 0
-  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
-  const usedMonth = (moves || []).filter((m) => m.delta < 0 && m.date && new Date(m.date) >= monthStart).reduce((a, m) => a - m.delta, 0)
   const pct = cur.allowance ? Math.min(100, Math.round((credits / cur.allowance) * 100)) : 0
   const target = pick && pick !== cur.id ? plans.find((p) => p.id === pick) : null
   const up = target ? target.monthly > cur.monthly : false
+  // page numbers under the table: first and last always reachable, a window around the current page
+  const pages = Math.max(1, Math.ceil(total / LEDGER_PAGE))
+  const pageList = (() => {
+    const all = Array.from({ length: pages }, (_, i) => i)
+    if (pages <= 7) return all
+    const win = all.filter((p) => Math.abs(p - page) <= 1)
+    const set = new Set([0, pages - 1, ...win])
+    const out: number[] = []
+    let prev = -2
+    for (const p of [...set].sort((a, b) => a - b)) {
+      if (p - prev > 1) out.push(-1) // gap marker
+      out.push(p)
+      prev = p
+    }
+    return out
+  })()
 
   return (
     <AppShell title={t('الاشتراك والرصيد', 'Plan & credits')}>
@@ -1373,6 +1461,16 @@ export function Billing() {
               ))}
             </tbody>
           </table>
+        )}
+        {moves !== null && pages > 1 && (
+          <nav className="pager" aria-label={t('صفحات حركة الرصيد', 'Credit history pages')}>
+            <button type="button" className="pager__btn" onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className="flip" /></button>
+            {pageList.map((p) => (p < 0
+              ? <span key={'gap' + p} className="pager__gap" aria-hidden="true">…</span>
+              : <button key={p} type="button" className={`pager__num${p === page ? ' is-on' : ''}`} aria-current={p === page ? 'page' : undefined} aria-label={t(`الصفحة ${p + 1}`, `Page ${p + 1}`)} onClick={() => setPage(p)}>{p + 1}</button>
+            ))}
+            <button type="button" className="pager__btn" onClick={() => setPage(Math.min(pages - 1, page + 1))} disabled={page === pages - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" /></button>
+          </nav>
         )}
       </div>
 
