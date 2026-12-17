@@ -262,6 +262,11 @@
 .a-kv li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .84rem; }
 .a-kv li:last-child { border-bottom: 0; }
 .a-kv li > span:first-child { color: var(--secondary); }
+/* a second list in the same card (the OpenRouter balance) continues the first one as if it were one list */
+.a-card > .a-kv:has(+ .a-kv) { padding-bottom: 0; }
+.a-card > .a-kv:has(+ .a-kv) > li:last-child { border-bottom: 1px solid var(--line); }
+.a-card > .a-kv + .a-kv { padding-top: 0; }
+.a-kv li.a-kv__note { justify-content: flex-start; }
 
 /* row list */
 .a-list { list-style: none; padding: 4px 0; }

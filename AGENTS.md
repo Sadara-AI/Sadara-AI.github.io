@@ -87,6 +87,16 @@ or a direct visit or a refresh on it gets the 404 page.
 
 ## 2. Read before you edit
 
+0. **Sync with `main` first, before every edit.** Others push to `main` directly (including from the GitHub web editor),
+   so a local copy goes stale fast. Run:
+   ```bash
+   git fetch origin
+   git log --oneline HEAD..origin/main   # what main has that you do not
+   git pull --ff-only origin main        # on main; on a branch: git merge --ff-only origin/main or rebase onto it
+   ```
+   If the pull refuses (your branch diverged, or local changes collide with incoming ones), stop and tell the user
+   what conflicts. Do not force anything, and do not discard their or your local changes to make the pull work.
+   Then read what the new commits changed in the files you are about to touch.
 1. Read every file you are going to change, all of it, not just a search hit.
 2. Find everything that depends on it: `grep` for the class name, label text or function in `src/` **and** in `public/`.
    Vanilla JS often targets React markup by class or by Arabic text.
@@ -246,6 +256,8 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
 
 ## 7. Git and deploy
 
+- Pull `main` before you start editing (section 2, step 0), and fetch again right before you commit or push,
+  so you never push over commits you have not seen.
 - Work on a branch. **Never commit or push to `main` unless the user asks.** A push to `main` is a production deploy.
 - Commit only when asked. Write imperative commit messages that describe the change.
 - Never commit `dist/`, `node_modules/`, `public/img/` (copied photos) or `tsconfig.tsbuildinfo`.

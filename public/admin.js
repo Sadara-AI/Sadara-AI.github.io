@@ -33,7 +33,8 @@
     audit: [],
     pending: {},
     saving: false,
-    drawer: false
+    drawer: false,
+    or: null // OpenRouter balance from the admin-openrouter function; null while loading
   };
   var host = null;
 
@@ -131,7 +132,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=3';
+    l.href = '/admin.css?v=4';
     document.head.appendChild(l);
   }
   function mount() {
@@ -316,6 +317,53 @@
       }).join('') + '</tbody></table></div>';
   }
 
+  /* ---------- OpenRouter balance ---------- */
+  var OR_LOW = 5; // dollars: below this the balance shows as a warning
+  function usd(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  /** The balance rows of the system card. Amounts are numbers from our own function, formatted here. */
+  function orRows() {
+    var v = S.or;
+    var head = '<li><span>رصيد OpenRouter</span>';
+    if (!v) return head + '<b class="a-dim">جارٍ القراءة...</b></li>';
+    if (!v.ok) {
+      return head + badge(v.reason === 'no_key' ? 'المفتاح غير مضبوط' : 'تعذرت القراءة', 'warn') + '</li>';
+    }
+    var acc = v.account || {};
+    var key = v.key || {};
+    // what can still be spent: the account balance, or the key's own limit when that is lower
+    var left = acc.remaining != null ? acc.remaining : null;
+    if (key.remaining != null && (left === null || key.remaining < left)) left = key.remaining;
+    var rows = head + (left === null ? badge('غير متاح', 'warn') : badge(usd(left), left < OR_LOW ? 'warn' : 'ok')) + '</li>';
+    if (acc.total != null) {
+      rows += '<li><span>المستهلك من الرصيد</span><b dir="ltr">' + usd(acc.used) + ' / ' + usd(acc.total) + '</b></li>';
+    }
+    if (key.limit != null) {
+      rows += '<li><span>حد المفتاح</span><b dir="ltr">' + usd(key.used) + ' / ' + usd(key.limit) + '</b></li>';
+    }
+    if (left !== null && left < OR_LOW) {
+      rows += '<li class="a-kv__note"><small class="a-muted">الرصيد منخفض: اشحن حساب OpenRouter حتى لا يتوقف التوليد.</small></li>';
+    }
+    return rows;
+  }
+
+  function paintOr() {
+    var el = document.getElementById('a-or');
+    if (el) el.innerHTML = orRows();
+  }
+
+  function loadOr() {
+    var c = U.sb();
+    if (!c) return;
+    S.or = null;
+    paintOr();
+    c.functions.invoke('admin-openrouter', { body: {} }).then(function (r) {
+      S.or = r.error ? { ok: false, reason: 'error' } : (r.data || { ok: false, reason: 'error' });
+    }).catch(function () {
+      S.or = { ok: false, reason: 'error' };
+    }).then(paintOr);
+  }
+
   function listRows(items, render, emptyHtml) {
     if (!items || !items.length) return emptyHtml;
     return '<ul class="a-list">' + items.map(render).join('') + '</ul>';
@@ -324,7 +372,6 @@
   function viewOverview() {
     var st = S.stats || {};
     var settings = st.settings || {};
-    var keyOk = settings.openrouter_api_key === 'set';
     var secondOk = settings.secondary_api_key === 'set';
     var users = st.recent_users || [];
     var orders = st.recent_orders || [];
@@ -347,11 +394,11 @@
           '<ul class="a-kv">' +
             '<li><span>قاعدة البيانات</span>' + badge('متصلة · ' + num(S.latency) + 'ms', 'ok') + '</li>' +
             '<li><span>المصادقة</span>' + badge('تعمل', 'ok') + '</li>' +
-            '<li><span>مفتاح OpenRouter</span>' + badge(keyOk ? 'مضبوط' : 'غير مضبوط', keyOk ? 'ok' : 'warn') + '</li>' +
             '<li><span>المزوّد الثاني</span>' + badge(secondOk ? 'مضبوط' : 'غير مضبوط', secondOk ? 'ok' : 'warn') + '</li>' +
             '<li><span>الموديل</span><b class="a-code" dir="ltr">' + esc(settings.generation_model || 'غير محدد') + '</b></li>' +
             '<li><span>رصيد التجربة</span><b dir="ltr">' + esc(settings.trial_credits || '150') + '</b></li>' +
           '</ul>' +
+          '<ul class="a-kv" id="a-or" aria-live="polite">' + orRows() + '</ul>' +
         '</div>' +
         '<div class="a-card">' +
           '<div class="a-card__head"><h2 class="a-h2">' + ico('users') + 'أحدث الحسابات</h2><a href="#users" class="a-link">إدارة' + ico('chevronLeft', 'a-ico') + '</a></div>' +
@@ -732,6 +779,7 @@
           S.view = fromHash();
           renderShell();
           loadUsers();
+          loadOr();
         }).catch(function () { renderLogin('تعذر قراءة البيانات.'); });
       });
     });
