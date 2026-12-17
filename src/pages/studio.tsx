@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, useCloud, writeHdr, jobPct, type Job } from '../cloud'
+import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, writeHdr, jobPct, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -76,7 +76,7 @@ const MODEL_GROUPS = ['الكل', 'نساء', 'رجال', 'أطفال'] as const
 /** Which model notes suit which product category, to flag a suggested model. */
 const SUITS: Record<string, string[]> = { 'عبايات': ['عبايات', 'محتشمة'], 'فساتين': ['فساتين'], 'بولو': ['بولو', 'تيشيرتات'], 'أطقم': ['أطقم', 'كتان'] }
 const PAGE = 12
-const QUALITY = [
+export const QUALITY = [
   { id: 'HD', cost: 30, note: L('مناسبة للمعاينة والسوشيال', 'Good for previews and social media') },
   { id: '2K', cost: 30, note: L('الأنسب لصفحة المنتج', 'Best for the product page') },
   { id: '4K', cost: 60, note: L('للطباعة والتكبير', 'For print and zooming in') },
@@ -395,7 +395,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       if (lostSession) {
         // a dead session cannot be repaired from here, and every later action would fail the same way:
         // clear it so the app goes back to the sign-in form instead of looking alive
-        try { await cl.sb.auth.signOut() } catch { /* the session is already gone */ }
+        await endSession()
       }
       setGenErr(lostSession
         ? t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')
@@ -698,7 +698,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   const r = await writePrefs({ ...readPrefs(), model: modelId, bg, ratio, quality, poses: picked })
                   setSavedId(r === 'ok' ? 'ok' : r === 'auth' ? 'auth' : 'err')
                   // a session that is gone cannot save to the account: say so instead of blaming the connection
-                  if (r === 'auth') { setGenErr(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')); try { await cl.sb.auth.signOut() } catch { /* the session is already gone */ } }
+                  if (r === 'auth') { setGenErr(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')); await endSession() }
                 }}>
                   <Ico name="bookmark" />{t('احفظ هذه الاختيارات كهوية المتجر', 'Save these choices as your store identity')}
                 </button>
