@@ -517,9 +517,32 @@
       '</div>';
   }
 
+  /** A stable name for a users-table control, so focus can find the same button after a repaint. */
+  function controlKey(el) {
+    if (!el || !el.closest || !el.closest('#a-users')) return null;
+    var row = el.closest('tr[data-id]');
+    var act = el.getAttribute('data-act');
+    if (!row || !act) return null;
+    return '#a-users tr[data-id="' + row.getAttribute('data-id') + '"] [data-act="' + act + '"]' +
+      (el.getAttribute('data-delta') ? '[data-delta="' + el.getAttribute('data-delta') + '"]' : '');
+  }
+
   function paintUsers() {
     var b = document.getElementById('a-users');
+    // the table is rebuilt on every staged change: keep the sideways scroll (on a phone the credit buttons are
+    // far along the row), the page position and the focused button, or the view jumps after each tap
+    var wrap = b && b.querySelector('.a-tablewrap');
+    var x = wrap ? wrap.scrollLeft : 0;
+    var y = window.scrollY;
+    var key = controlKey(document.activeElement);
     if (b) b.innerHTML = usersBody();
+    var wrap2 = b && b.querySelector('.a-tablewrap');
+    if (wrap2) wrap2.scrollLeft = x;
+    if (key) {
+      var again = document.querySelector(key);
+      if (again && !again.disabled) again.focus({ preventScroll: true });
+    }
+    if (window.scrollY !== y) window.scrollTo(window.scrollX, y);
     var s = document.getElementById('a-savebar-host');
     if (s) s.innerHTML = saveBar();
     var a = document.getElementById('a-audit');

@@ -212,7 +212,11 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
    - Make sure nothing is clipped or overlapping and nothing scrolls sideways (`document.documentElement.scrollWidth > innerWidth` must be false).
 4. Click through the real flow: every wizard step, open and close the menus, try the empty states.
 5. Read the browser console. A change is not done if the console shows errors.
-6. `/app/*` needs the UI gate. Sign in with a real session through `/login`.
+6. `/app/*` and `/admin` need a real session. A session is stored per origin, so the user signs in on
+   `http://localhost:<port>/login` once; agents never type the password.
+7. **Test on localhost before you commit, and push last.** The order is: edit, check (section 5), see it working on
+   the local dev server, then commit, then push. Do not push untested changes to "test on the live site";
+   every push to `main` is a production deploy.
 
 ### After every fix
 1. Reproduce the bug first, so you know what "fixed" looks like.
