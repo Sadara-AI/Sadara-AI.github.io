@@ -702,13 +702,13 @@
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('sparkles') + 'التوليد</h2></div>' +
           '<div class="a-fields">' +
             modelSelect(s) +
+            modelSelect(s, 'trial_model', 'موديل التجربة من برة', 'لتجربة الصفحة الرئيسية وحدها، منفصل عن موديل التطبيق. إن كان «بدون اختيار» تبقى التجربة مغلقة.') +
+            field(s, 'trial_daily_cap', 'سقف التجربة اليومي (صورة في اليوم)', 'number', '30', 'أقصى عدد صور تجربة في اليوم لكل الموقع. 0 يعني إيقاف التجربة، والحد الأقصى 500.') +
             field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً للإبقاء على المفتاح الحالي.') +
           '</div></section>' +
-        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة والتجربة</h2></div>' +
+        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة</h2></div>' +
           '<div class="a-fields">' +
-            field(s, 'trial_credits', 'رصيد التجربة', 'number', '150') +
-            modelSelect(s, 'trial_model', 'موديل التجربة من برة', 'يُستخدم لتجربة الصفحة الرئيسية وحدها. إن لم يُختر، تبقى التجربة مغلقة.') +
-            field(s, 'trial_daily_cap', 'سقف التجربة اليومي', 'number', '30', 'صورة في اليوم لكل الموقع. 0 يعني إيقاف التجربة. الحد الأقصى 500.') +
+            field(s, 'trial_credits', 'رصيد الترحيب عند إنشاء حساب', 'number', '150', 'يُمنح مرة واحدة لكل حساب جديد. هذا ليس حد التجربة من برة.') +
           '</div></section>' +
         '<div class="a-savebar is-on a-savebar--sticky"><span class="a-muted" id="a-settings-msg">احفظ لتطبيق التغييرات على كل المستخدمين.</span>' +
           '<div><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الإعدادات</button></div></div>' +

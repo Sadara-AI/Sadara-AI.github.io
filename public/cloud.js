@@ -428,7 +428,7 @@
   /* /admin is its own module: shell, users, sessions, settings. */
   function loadAdmin() {
     var s = document.createElement('script');
-    s.src = '/admin.js?v=12';
+    s.src = '/admin.js?v=' + Date.now();
     s.defer = true;
     document.head.appendChild(s);
   }
