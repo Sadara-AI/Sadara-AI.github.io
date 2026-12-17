@@ -411,7 +411,7 @@ export function MyGallery() {
     const tick = async () => {
       const since = new Date(Date.now() - 15 * 60000).toISOString()
       const r = await cl.sb.from('jobs').select('*').eq('user_id', cl.user!.id)
-        .in('status', ['queued', 'running', 'failed']).gte('created_at', since)
+        .in('status', ['queued', 'running', 'failed']).eq('cleared', false).gte('created_at', since)
         .order('created_at', { ascending: true })
       if (stop) return
       const now = (r.data || []) as Job[]
@@ -442,7 +442,12 @@ export function MyGallery() {
       })
       const out = await r.json()
       if (!out.ok) { setNote(out.reason === 'credits' ? 'الرصيد لا يكفي لإعادة المحاولة.' : 'تعذّرت إعادة المحاولة.'); return }
-      setJobs((prev) => prev.filter((x) => x.id !== j.id))
+      // the old failure must stop rendering the moment the retry is accepted: it becomes the running tile
+      await cl.sb.rpc('dismiss_job', { p_id: j.id })
+      setJobs((prev) => [
+        ...prev.filter((x) => x.id !== j.id),
+        { ...j, id: String(out.job_id), status: 'queued', stage: 'queued', stage_at: new Date().toISOString(), error: null, cleared: false }
+      ])
       setNote('أُعيد تشغيل الطلب.')
     } catch { setNote('تعذّرت إعادة المحاولة.') }
   }
