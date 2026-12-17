@@ -1083,7 +1083,8 @@ body:has(.lb) { overflow: hidden; }
   .wizard__rail .rail-cost,
   .wizard__rail .rail-bal,
   .wizard__rail > a { display: none; }
-  .rail-step { width: auto; flex: 0 0 auto; white-space: nowrap; padding: 9px 10px; }
+  /* the chip must be as wide as its own content: a squeezed chip cuts the number at its edge */
+  .rail-step { width: max-content; max-width: 100%; flex: 0 0 auto; white-space: nowrap; padding: 9px 12px; }
   .filters { gap: 8px; }
   .search { flex: 1 1 100%; }
   .filters__select { flex: 1 1 calc(50% - 4px); min-width: 0; }
