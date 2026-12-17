@@ -454,7 +454,7 @@ a.card:hover { box-shadow: var(--shadow-pop); border-color: var(--line-2); trans
 .side__store > span svg { width: 14px; height: 14px; }
 .side__store b { display: block; font-size: .78rem; line-height: 1.3; }
 .side__store small { display: block; font-size: .7rem; color: var(--muted); text-align: end; }
-.credit-pill { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; white-space: nowrap; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--white); font-size: .8rem; color: var(--muted); transition: background-color .15s ease; }
+.credit-pill { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: max-content; white-space: nowrap; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--white); font-size: .8rem; color: var(--muted); transition: background-color .15s ease; }
 .credit-pill:hover { background: var(--paper-2); }
 .credit-pill svg { width: 15px; height: 15px; color: var(--accent); }
 .credit-pill b { color: var(--ink); font-size: .86rem; }
