@@ -1270,15 +1270,16 @@ body:has(.lb) { overflow: hidden; }
 .pager__btn .sd-ico { width: 15px; height: 15px; }
 .pager__gap { display: grid; place-items: center; min-width: 20px; height: 34px; color: var(--muted); }
 
-/* library date filter: its own row so the header never crowds at 390 */
-.galfilters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
-.galfilters__when { width: auto; height: 36px; padding-block: 0; font-size: .84rem; cursor: pointer; }
-.galfilters__range { display: flex; align-items: center; gap: 6px; }
-.galfilters__day { width: 148px; height: 36px; padding-block: 0; font-size: .84rem; }
-.galfilters .linkbtn { font-size: .82rem; }
-@media (max-width: 420px) {
-  .galfilters__day { width: 132px; }
-}
-
 /* the custom range, spelled out in the app's own date format beside the native pickers */
 .galfilters__said { white-space: nowrap; }
+
+/* library filter: the date control sits beside the sort on one row and shares the width with it */
+.selbar__end { flex-wrap: nowrap; }
+.selbar__end .selbar__sort { min-width: 0; flex: 1 1 0; }
+.galfilters__when { flex: 1 1 0; min-width: 0; max-width: 160px; }
+.galfilters__clear { flex: 0 0 auto; white-space: nowrap; font-size: .8rem; }
+.galfilters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
+.galfilters__range { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.galfilters__day { width: 148px; height: 36px; padding-block: 0; font-size: .84rem; }
+.galfilters__said { white-space: nowrap; }
+@media (max-width: 420px) { .galfilters__day { width: 132px; } }
