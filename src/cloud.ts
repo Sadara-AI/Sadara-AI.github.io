@@ -5,10 +5,42 @@ import { plans } from './data'
 // The Supabase client comes from a CDN script, so it is typed loosely here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Sb = any
-type Cloud = { sb: () => Sb | null; ready: (cb: () => void) => void }
+type Cloud = {
+  sb: () => Sb | null
+  ready: (cb: () => void) => void
+  captcha?: () => Promise<string | undefined>
+  captchaReset?: () => void
+  captchaPrepare?: () => Promise<void>
+}
 const cloud = () => (window as unknown as { SadaraCloud?: Cloud }).SadaraCloud
 
 export type CloudUser = { id: string; email: string }
+
+/** A Cloudflare Turnstile token for the next auth request (see cloud.js); undefined when none could be issued. */
+export function captchaToken(): Promise<string | undefined> {
+  const c = cloud()
+  return c && c.captcha ? c.captcha().catch(() => undefined) : Promise.resolve(undefined)
+}
+/** Tokens are single-use: call after every auth request that sent one. */
+export function captchaReset(): void {
+  try { cloud()?.captchaReset?.() } catch { /* never block the caller */ }
+}
+/** Starts the widget early so a token is ready when the form is sent. */
+export function captchaPrepare(): void {
+  try { cloud()?.captchaPrepare?.()?.catch(() => {}) } catch { /* never block the caller */ }
+}
+
+const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
+const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
+let googleOn: Promise<boolean> | null = null
+/** True once Google is switched on in Supabase (public auth settings), so the button never leads to an error page. */
+export function googleEnabled(): Promise<boolean> {
+  googleOn ??= fetch(`${SB_URL}/auth/v1/settings`, { headers: { apikey: SB_KEY } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j: { external?: { google?: boolean } } | null) => !!j?.external?.google)
+    .catch(() => false)
+  return googleOn
+}
 
 let accountCache: { at: number; uid: string; v: { plan: string; credits: number } } | null = null
 

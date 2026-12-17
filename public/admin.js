@@ -134,7 +134,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=6';
+    l.href = '/admin.css?v=7';
     document.head.appendChild(l);
   }
   function mount() {
@@ -164,6 +164,7 @@
           '<form id="a-login" class="a-form" novalidate>' +
             '<label class="a-field"><span>البريد</span><input class="a-input" type="email" name="email" autocomplete="username" dir="ltr" required /></label>' +
             '<label class="a-field"><span>كلمة المرور</span><input class="a-input" type="password" name="password" autocomplete="current-password" dir="ltr" required /></label>' +
+            '<div data-captcha class="a-captcha"></div>' +
             '<button class="a-btn a-btn--primary a-btn--lg" type="submit">' + ico('shield') + 'تسجيل الدخول</button>' +
           '</form>' +
           '<a class="a-auth__back" href="/">' + ico('arrowLeft', 'a-ico flip') + 'العودة للموقع</a>' +
@@ -180,15 +181,22 @@
       btn.innerHTML = '<span class="a-spin"></span>جارٍ الدخول...';
       var c = U.sb();
       if (!c) { renderLogin('تعذر تحميل مكتبة الاتصال. أعد تحميل الصفحة.'); return; }
-      c.auth.signInWithPassword({ email: email, password: f.password.value })
+      var pass = f.password.value;
+      // Cloudflare Turnstile token (cloud.js): Supabase checks it once CAPTCHA is switched on
+      var tok = U.captcha ? U.captcha() : Promise.resolve(undefined);
+      tok.then(function (t) {
+        return c.auth.signInWithPassword({ email: email, password: pass, options: { captchaToken: t } });
+      })
         .then(function (r) {
-          if (r.error) { renderLogin(r.error.message); return; }
+          if (U.captchaReset) U.captchaReset();
+          if (r.error) { renderLogin(/captcha/i.test(r.error.message || '') ? 'تعذّر التحقق الأمني من المتصفح. حدّث الصفحة ثم حاول مرة أخرى.' : r.error.message); return; }
           boot();
         })
-        .catch(function () { renderLogin('تعذر الاتصال.'); });
+        .catch(function () { if (U.captchaReset) U.captchaReset(); renderLogin('تعذر الاتصال.'); });
     });
     var first = f.querySelector('input');
     if (first) first.focus();
+    if (U.captchaPrepare) U.captchaPrepare().catch(function () {});
   }
 
   /* ---------- shell ---------- */

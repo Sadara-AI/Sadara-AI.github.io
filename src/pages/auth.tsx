@@ -1,12 +1,58 @@
 import { useEffect, useState } from 'react'
-import { Link, useNav, useT, L, tNow } from '../i18n'
+import { Link, useNav, useT, L, tNow, localPath } from '../i18n'
 import { Brand } from '../components'
-import { useCloud } from '../cloud'
+import { captchaPrepare, captchaReset, captchaToken, googleEnabled, useCloud, type Sb } from '../cloud'
+
+/** Google's own mark (brand colours are Google's, not ours). */
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+  )
+}
+
+/**
+ * "Continue with Google" through Supabase's own Google sign-in. It only shows once Google is switched on in
+ * Supabase. The return address is fixed to this site's /login (never taken from the URL, so it cannot be used
+ * to send someone elsewhere); cloud.js reads the session from it, clears the token and opens the app.
+ */
+function GoogleButton({ sb }: { sb: Sb | null }) {
+  const t = useT()
+  const [on, setOn] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { let alive = true; googleEnabled().then((v) => { if (alive) setOn(v) }); return () => { alive = false } }, [])
+  if (!on) return null
+  const go = async () => {
+    if (!sb) { setErr(t(ERR.net)); return }
+    setBusy(true); setErr('')
+    const r = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + localPath('/login'), queryParams: { prompt: 'select_account' } },
+    }).catch(() => ({ error: true }))
+    if (r && r.error) { setBusy(false); setErr(t('تعذّر فتح تسجيل الدخول عبر Google. حاول مرة أخرى.', 'Could not open Google sign-in. Please try again.')) }
+  }
+  return (
+    <>
+      <button type="button" className="btn btn--ghost btn--block btn--google" onClick={go} disabled={busy}>
+        <GoogleMark />{busy ? t('جارٍ التحويل إلى Google…', 'Opening Google…') : t('المتابعة عبر Google', 'Continue with Google')}
+      </button>
+      {err && <div className="field__err">{err}</div>}
+      <div className="auth__or"><span>{t('أو بالبريد الإلكتروني', 'or with email')}</span></div>
+    </>
+  )
+}
 
 /** Turns Supabase's English auth errors into the one line the visitor can act on. */
 function authError(msg: string): string {
   const m = (msg || '').toLowerCase()
-  if (m.includes('invalid login')) return tNow('البريد أو كلمة المرور غير صحيحة.', 'Wrong email or password.')
+  if (m.includes('captcha')) return tNow('تعذّر التحقق الأمني من المتصفح. حدّث الصفحة ثم حاول مرة أخرى.', 'The browser security check failed. Refresh the page, then try again.')
+  // never say which part was wrong: that would tell a stranger which emails have accounts
+  if (m.includes('invalid login')) return tNow('البريد الإلكتروني أو كلمة المرور غير صحيحة. إن أنشأت حسابك عبر Google فاستخدم «المتابعة عبر Google».', 'The email or password is incorrect. If you created your account with Google, use "Continue with Google".')
   if (m.includes('not confirmed')) return tNow('لم يُؤكَّد بريدك بعد. افتح رسالة التأكيد ثم سجّل الدخول.', 'Your email is not confirmed yet. Open the confirmation email, then sign in.')
   if (m.includes('already registered') || m.includes('already been registered')) return tNow('هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.', 'This email is already registered. Sign in instead.')
   if (m.includes('rate limit') || m.includes('too many')) return tNow('محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.', 'Too many attempts. Wait a moment, then try again.')
@@ -47,6 +93,7 @@ export function Login() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { if (status === 'in') nav('/app', { replace: true }) }, [status, nav])
+  useEffect(() => { captchaPrepare() }, [])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -56,12 +103,14 @@ export function Login() {
     if (!sb) return setErr(t(ERR.net))
     setBusy(true)
     try {
-      const r = await sb.auth.signInWithPassword({ email: email.trim(), password: pass })
+      const captcha = await captchaToken()
+      const r = await sb.auth.signInWithPassword({ email: email.trim(), password: pass, options: { captchaToken: captcha } })
       if (r && r.error) { setErr(authError(r.error.message)); return }
       nav('/app', { replace: true })
     } catch {
       setErr(t('تعذّر تسجيل الدخول. أعد المحاولة.', 'Could not sign in. Try again.'))
     } finally {
+      captchaReset()
       setBusy(false)
     }
   }
@@ -73,6 +122,7 @@ export function Login() {
         <form className="auth__form" onSubmit={submit}>
           <h1 style={{ fontSize: '1.9rem' }}>{t('أهلاً بعودتك', 'Welcome back')}</h1>
           <p className="small muted">{t('سجّل الدخول لمتابعة جلساتك وصورك.', 'Sign in to pick up your sessions and images.')}</p>
+          <GoogleButton sb={sb} />
           <div className="field">
             <label htmlFor="email">{t('البريد الإلكتروني', 'Email')}</label>
             <input id="email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" autoComplete="email" />
@@ -86,6 +136,7 @@ export function Login() {
             <label className="check"><input type="checkbox" /> {t('تذكّرني', 'Remember me')}</label>
             <Link to="/help" className="small underlined">{t('نسيت كلمة المرور؟', 'Forgot your password?')}</Link>
           </div>
+          <div data-captcha className="captcha" />
           <button className="btn btn--clay btn--block" type="submit" disabled={busy}>{busy ? t('جارٍ الدخول…', 'Signing in…') : t('تسجيل الدخول', 'Sign in')}</button>
           <p className="small muted center">{t('ليس لديك حساب؟', 'No account yet?')} <Link to="/signup" className="underlined">{t('ابدأ مجاناً', 'Start free')}</Link></p>
         </form>
@@ -108,6 +159,7 @@ export function Signup() {
   const { status, sb } = useCloud()
 
   useEffect(() => { if (status === 'in') nav('/app', { replace: true }) }, [status, nav])
+  useEffect(() => { captchaPrepare() }, [])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -120,13 +172,21 @@ export function Signup() {
     if (!sb) return setErr(t(ERR.net))
     setBusy(true)
     try {
-      const r = await sb.auth.signUp({ email: email.trim(), password: pass, options: { data: { full_name: name.trim() } } })
+      const captcha = await captchaToken()
+      const r = await sb.auth.signUp({ email: email.trim(), password: pass, options: { data: { full_name: name.trim() }, captchaToken: captcha } })
       if (r && r.error) { setErr(authError(r.error.message)); return }
+      // with email confirmation on, a sign-up for an existing email "succeeds" with no identities and sends nothing
+      const ids = r?.data?.user?.identities
+      if (Array.isArray(ids) && ids.length === 0) {
+        setErr(t('هذا البريد مسجّل لدينا بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد، وإن أنشأته عبر Google فاستخدم «المتابعة عبر Google».', 'This email already has an account. Sign in instead, and if you created it with Google, use "Continue with Google".'))
+        return
+      }
       if (r && r.data && r.data.session) { nav('/app', { replace: true }); return }
       setNotice(t('أنشأنا حسابك. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.', 'Your account is ready. Open the confirmation email in your inbox, then sign in.'))
     } catch {
       setErr(t('تعذّر إنشاء الحساب. أعد المحاولة.', 'Could not create the account. Try again.'))
     } finally {
+      captchaReset()
       setBusy(false)
     }
   }
@@ -137,7 +197,8 @@ export function Signup() {
         <div style={{ marginBottom: 26 }}><Brand /></div>
         <form className="auth__form" onSubmit={submit}>
           <h1 style={{ fontSize: '1.9rem' }}>{t('أنشئ حسابك', 'Create your account')}</h1>
-          <p className="small muted">{t('صورة واحدة مجاناً عند التسجيل، بدون بطاقة.', 'One free image when you sign up, no card needed.')}</p>
+          <p className="small muted">{t('5 صور مجانية عند التسجيل، بدون بطاقة.', '5 free images when you sign up, no card needed.')}</p>
+          <GoogleButton sb={sb} />
           <div className="field">
             <label htmlFor="s-name">{t('الاسم', 'Name')}</label>
             <input id="s-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('اسمك أو اسم متجرك', 'Your name or your store name')} autoComplete="name" />
@@ -156,6 +217,7 @@ export function Signup() {
           </label>
           {err && <div className="field__err">{err}</div>}
           {notice && <div className="field__ok" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: '#E7F0E6', color: '#2F5B34', fontSize: '.85rem', lineHeight: 1.7, textAlign: 'center' }}>{notice}</div>}
+          <div data-captcha className="captcha" />
           <button className="btn btn--clay btn--block" type="submit" disabled={busy}>{busy ? t('جارٍ الإنشاء…', 'Creating…') : t('ابدأ التجربة المجانية', 'Start your free trial')}</button>
           <p className="small muted center">{t('لديك حساب؟', 'Have an account?')} <Link to="/login" className="underlined">{t('تسجيل الدخول', 'Sign in')}</Link></p>
         </form>

@@ -1220,3 +1220,13 @@ body:has(.lb) { overflow: hidden; }
   .idfoot__btns { width: 100%; }
   .idfoot__btns .btn { flex: 1; justify-content: center; }
 }
+
+/* ---------- sign-in: Google button, divider, Cloudflare check ---------- */
+.btn--google { gap: 10px; background: var(--white); border-color: var(--line-2); color: var(--ink); }
+.btn--google:hover { background: var(--paper-2); border-color: var(--ink-2); }
+.btn--google svg { flex: 0 0 auto; }
+.auth__or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .8rem; }
+.auth__or::before, .auth__or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+/* Turnstile stays invisible for most visitors; the slot only takes room when Cloudflare asks for a click */
+.captcha { display: flex; justify-content: center; }
+.captcha:empty, .captcha > div:empty { display: none; }

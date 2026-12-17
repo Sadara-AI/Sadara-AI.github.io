@@ -270,6 +270,16 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
   - Who is an admin is `profiles.role = 'admin'`, read by the SQL function `is_admin()`. `admin.js` (the `/admin` gate) and the owner link in `cloud.js` ask the server; never add an email list to client JS. Those UI checks only hide screens; anyone can edit client JS.
   - Every privileged action must go through a Supabase RPC that checks admin rights in SQL (`admin_*`) and is protected by RLS.
   - Never "secure" anything with client-side checks alone.
+- **Sign-in protection:**
+  - Cloudflare Turnstile guards every password sign-in, sign-up and password re-check (`cloud.js` forms, `auth.tsx`,
+    the Settings password form and the `/admin` login). Every such call sends `options.captchaToken` from
+    `captchaToken()` (React) or `SadaraCloud.captcha()` (vanilla) and calls the reset right after: tokens are single-use.
+    The site key in `cloud.js` is public; the secret lives only in Supabase (Authentication > Attack Protection).
+    A new password-auth call without a token breaks sign-in as soon as CAPTCHA is on.
+  - Google sign-in goes through Supabase (`signInWithOAuth`). The return address is always this site's own `/login`
+    (or `/en/login`), never a value taken from the URL. The button shows only when Google is enabled in Supabase.
+  - Links from auth emails and OAuth returns are read by `handleAuthLink()` in `cloud.js`, which always clears the token
+    from the address bar. Wrong-password messages never reveal whether an email has an account.
 - **XSS:**
   - Any data that comes from users, from Supabase or from third parties (for example Shopify `products.json`) must go through `esc()` before it reaches `innerHTML`.
   - Better still, use `textContent` or React (which escapes automatically).

@@ -10,7 +10,7 @@ import { plansEn } from '../en'
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, RATIO_OPTS, poses as POSES } from './studio'
-import { fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -826,22 +826,36 @@ function PasswordSection({ sb, email }: { sb: Sb | null; email: string }) {
   const s = strength(pw)
   const t = useT()
   const LABEL = useLang() === 'en' ? ['Very weak', 'Weak', 'Fair', 'Good', 'Strong'] : ['ضعيفة جداً', 'ضعيفة', 'متوسطة', 'جيدة', 'قوية']
+  // arriving from a password-recovery email (cloud.js sets this for this tab only, for one hour): the email link
+  // already proved who this is, and they do not know the old password, so that box is skipped this once
+  const [recovery, setRecovery] = useState(() => {
+    try { const at = Number(sessionStorage.getItem('sadara.recovery') || 0); return at > 0 && Date.now() - at < 3600_000 } catch { return false }
+  })
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!cur) { setM({ tone: 'err', text: t('اكتب كلمة المرور الحالية.', 'Enter your current password.') }); return }
+    if (!recovery && !cur) { setM({ tone: 'err', text: t('اكتب كلمة المرور الحالية.', 'Enter your current password.') }); return }
     if (pw.length < 8) { setM({ tone: 'err', text: t('كلمة المرور الجديدة 8 أحرف على الأقل.', 'The new password needs at least 8 characters.') }); return }
     if (!(/[a-z]/i.test(pw) && /\d/.test(pw))) { setM({ tone: 'err', text: t('استخدم حروفاً وأرقاماً معاً.', 'Use both letters and numbers.') }); return }
     if (pw !== pw2) { setM({ tone: 'err', text: t('التأكيد لا يطابق كلمة المرور الجديدة.', 'The confirmation does not match the new password.') }); return }
-    if (pw === cur) { setM({ tone: 'err', text: t('اختر كلمة مرور مختلفة عن الحالية.', 'Choose a password different from your current one.') }); return }
+    if (!recovery && pw === cur) { setM({ tone: 'err', text: t('اختر كلمة مرور مختلفة عن الحالية.', 'Choose a password different from your current one.') }); return }
     setBusy(true)
-    // confirm the current password first, so an unattended open session cannot change it
-    const re = await sb.auth.signInWithPassword({ email, password: cur })
-    if (re.error) { setBusy(false); setM({ tone: 'err', text: t('كلمة المرور الحالية غير صحيحة.', 'Your current password is not correct.') }); return }
+    if (!recovery) {
+      // confirm the current password first, so an unattended open session cannot change it
+      const captcha = await captchaToken()
+      const re = await sb.auth.signInWithPassword({ email, password: cur, options: { captchaToken: captcha } })
+      captchaReset()
+      if (re.error) {
+        setBusy(false)
+        setM({ tone: 'err', text: /captcha/i.test(re.error.message || '') ? t('تعذّر التحقق الأمني من المتصفح. حدّث الصفحة ثم حاول مرة أخرى.', 'The browser security check failed. Refresh the page, then try again.') : t('كلمة المرور الحالية غير صحيحة.', 'Your current password is not correct.') })
+        return
+      }
+    }
     const r = await sb.auth.updateUser({ password: pw })
     setBusy(false)
     if (r.error) { setM({ tone: 'err', text: t('تعذّر تغيير كلمة المرور. حاول مرة أخرى.', 'Could not change the password. Please try again.') }); return }
     setCur(''); setPw(''); setPw2('')
+    if (recovery) { try { sessionStorage.removeItem('sadara.recovery') } catch { /* ignore */ } setRecovery(false) }
     setM({ tone: 'ok', text: t('تم تغيير كلمة المرور.', 'Password changed.') })
   }
 
@@ -852,10 +866,12 @@ function PasswordSection({ sb, email }: { sb: Sb | null; email: string }) {
       <form className="set__body" onSubmit={submit}>
         {/* hidden username helps password managers attach the new password to the right account */}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
-        <div className="field">
-          <label htmlFor="s-cur">{t('كلمة المرور الحالية', 'Current password')}</label>
-          <input id="s-cur" className="input" type={type} dir="ltr" autoComplete="current-password" value={cur} onChange={(e) => { setCur(e.target.value); setM({ tone: '', text: '' }) }} />
-        </div>
+        {recovery
+          ? <div className="notice">{t('دخلت عبر رابط استعادة كلمة المرور. اختر كلمة مرور جديدة الآن.', 'You signed in with a password-recovery link. Choose a new password now.')}</div>
+          : <div className="field">
+              <label htmlFor="s-cur">{t('كلمة المرور الحالية', 'Current password')}</label>
+              <input id="s-cur" className="input" type={type} dir="ltr" autoComplete="current-password" value={cur} onChange={(e) => { setCur(e.target.value); setM({ tone: '', text: '' }) }} />
+            </div>}
         <div className="grid2">
           <div className="field">
             <label htmlFor="s-new">{t('كلمة المرور الجديدة', 'New password')}</label>
@@ -869,6 +885,7 @@ function PasswordSection({ sb, email }: { sb: Sb | null; email: string }) {
         </div>
         <label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> {t('إظهار كلمات المرور', 'Show passwords')}</label>
         <Status m={m} />
+        <div data-captcha className="captcha" />
         <div className="set__foot"><button className="btn btn--clay btn--sm" disabled={busy || !sb || !email}>{busy ? t('جارٍ التغيير…', 'Changing…') : t('تغيير كلمة المرور', 'Change password')}</button></div>
       </form>
     </section>

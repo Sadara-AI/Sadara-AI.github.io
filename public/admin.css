@@ -391,3 +391,7 @@
 @media (prefers-reduced-motion: reduce) {
   #adm *, #adm *::before, #adm *::after, .a-toast { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* Cloudflare Turnstile slot on the owner login; empty unless Cloudflare asks for a click */
+:where(#adm) .a-captcha { display: flex; justify-content: center; }
+:where(#adm) .a-captcha:empty { display: none; }

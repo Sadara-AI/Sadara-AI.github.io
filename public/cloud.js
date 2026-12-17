@@ -108,7 +108,9 @@
   function authMessage(raw) {
     var m = String(raw || '');
     if (/banned|Database error querying schema/i.test(m)) return L('هذا الحساب موقوف، تواصل مع الدعم.', 'This account is suspended. Please contact support.');
-    if (/Invalid login credentials/i.test(m)) return L('البريد الإلكتروني أو كلمة المرور غير صحيحة.', 'The email or password is incorrect.');
+    if (/captcha/i.test(m)) return L('تعذّر التحقق الأمني من المتصفح. حدّث الصفحة ثم حاول مرة أخرى.', 'The browser security check failed. Refresh the page, then try again.');
+    // never say which part was wrong: that would tell a stranger which emails have accounts
+    if (/Invalid login credentials/i.test(m)) return L('البريد الإلكتروني أو كلمة المرور غير صحيحة. إن أنشأت حسابك عبر Google فاستخدم «المتابعة عبر Google».', 'The email or password is incorrect. If you created your account with Google, use "Continue with Google".');
     if (/Email not confirmed/i.test(m)) return L('لم يتم تأكيد بريدك بعد. افتح رسالة التأكيد ثم سجّل الدخول.', 'Your email is not confirmed yet. Open the confirmation email, then sign in.');
     if (/User already registered/i.test(m)) return L('هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.', 'This email is already registered. Sign in instead.');
     if (/Password should be at least/i.test(m)) return L('كلمة المرور قصيرة. استخدم 6 أحرف على الأقل.', 'The password is too short. Use at least 6 characters.');
@@ -132,6 +134,79 @@
     t.style.opacity = '1';
     clearTimeout(t.__h);
     t.__h = setTimeout(function () { t.style.opacity = '0'; }, ok ? 2600 : 6000);
+  }
+
+  /* ---------- Cloudflare Turnstile (bot check on every password sign-in and sign-up) ----------
+     The site key is public. The secret lives only in Supabase (Authentication > Attack Protection), which
+     verifies each token, so nothing here can be bypassed by editing this file. Tokens are single-use:
+     captchaReset() after every request that sent one. If the script is blocked, requests go without a token
+     and Supabase decides (it refuses them once CAPTCHA is switched on). */
+  var TS_KEY = '0x4AAAAAAFQ3s2MCiIg7mmk9';
+  var TS_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  var ts = { id: null, host: null, token: null, loading: null };
+  function tsLoad() {
+    if (window.turnstile) return Promise.resolve();
+    if (!ts.loading) {
+      ts.loading = new Promise(function (res, rej) {
+        var s = document.createElement('script');
+        s.src = TS_SRC; s.async = true;
+        s.onload = function () { res(); };
+        s.onerror = function () { ts.loading = null; rej(new Error('turnstile')); };
+        document.head.appendChild(s);
+      });
+    }
+    return ts.loading;
+  }
+  function tsHost() {
+    // a form can offer a spot ([data-captcha]); otherwise a small box at the bottom of the screen,
+    // which stays empty unless Cloudflare asks for a click
+    var el = document.querySelector('[data-captcha]');
+    if (el) return el;
+    el = document.getElementById('sd-captcha');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sd-captcha';
+      el.style.cssText = 'position:fixed;inset-inline:0;bottom:16px;z-index:9998;display:flex;justify-content:center;pointer-events:none';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function captchaPrepare() {
+    return tsLoad().then(function () {
+      var h = tsHost();
+      if (ts.id && ts.host === h && document.body.contains(h)) return;
+      if (ts.id) { try { window.turnstile.remove(ts.id); } catch (e) {} }
+      ts.token = null; ts.host = h;
+      var box = document.createElement('div');
+      box.style.pointerEvents = 'auto';
+      h.appendChild(box);
+      ts.id = window.turnstile.render(box, {
+        sitekey: TS_KEY,
+        appearance: 'interaction-only',
+        language: isEn() ? 'en' : 'ar',
+        callback: function (t) { ts.token = t; },
+        'expired-callback': function () { ts.token = null; },
+        'error-callback': function () { ts.token = null; }
+      });
+    });
+  }
+  /** Resolves with a fresh token, waiting up to 10s while Cloudflare issues one; undefined if it never does. */
+  function captchaToken() {
+    return captchaPrepare().then(function () {
+      return new Promise(function (resolve) {
+        var started = Date.now();
+        (function poll() {
+          var t = ts.token;
+          if (!t && ts.id && window.turnstile) { try { t = window.turnstile.getResponse(ts.id) || null; } catch (e) {} }
+          if (t || Date.now() - started > 10000) return resolve(t || undefined);
+          setTimeout(poll, 250);
+        })();
+      });
+    }, function () { return undefined; });
+  }
+  function captchaReset() {
+    ts.token = null;
+    if (ts.id && window.turnstile) { try { window.turnstile.reset(ts.id); } catch (e) {} }
   }
 
   function field(form, sel) { return form.querySelector(sel); }
@@ -171,13 +246,21 @@
           toast(L('اكتب اسمك أو اسم متجرك أولاً.', 'Enter your name or your store name first.'));
           return;
         }
-        var op = signup
-          ? c.auth.signUp({ email: email, password: pass, options: { data: { full_name: fullName } } })
-          : c.auth.signInWithPassword({ email: email, password: pass });
+        var op = captchaToken().then(function (tok) {
+          return signup
+            ? c.auth.signUp({ email: email, password: pass, options: { data: { full_name: fullName }, captchaToken: tok } })
+            : c.auth.signInWithPassword({ email: email, password: pass, options: { captchaToken: tok } });
+        });
         op.then(function (r) {
+          captchaReset();
           btn.disabled = false;
           btn.textContent = label;
           if (r.error) { formError(form, btn, authMessage(r.error.message)); return; }
+          // with email confirmation on, a sign-up for an existing email "succeeds" with no identities and sends nothing
+          if (signup && r.data && r.data.user && Array.isArray(r.data.user.identities) && r.data.user.identities.length === 0) {
+            formError(form, btn, L('هذا البريد مسجّل لدينا بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد، وإن أنشأته عبر Google فاستخدم «المتابعة عبر Google».', 'This email already has an account. Sign in instead, and if you created it with Google, use "Continue with Google".'));
+            return;
+          }
           clearFormError();
           if (r.data && r.data.session) {
             try { localStorage.setItem(GATE_KEY, JSON.stringify({ via: 'auth', at: Date.now() })); } catch (e) {}
@@ -194,6 +277,7 @@
             toast(L('تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.', 'Account created. Open the confirmation email, then sign in.'), true);
           }
         }).catch(function () {
+          captchaReset();
           btn.disabled = false;
           btn.textContent = label;
           formError(form, btn, L('تعذر إكمال الطلب. أعد المحاولة.', 'The request could not be completed. Please try again.'));
@@ -406,7 +490,7 @@
   /* /admin is its own module: shell, users, sessions, settings. */
   function loadAdmin() {
     var s = document.createElement('script');
-    s.src = '/admin.js?v=10';
+    s.src = '/admin.js?v=11';
     s.defer = true;
     document.head.appendChild(s);
   }
@@ -454,6 +538,7 @@
   function authLinkInUrl() {
     var h = location.hash || '', q = location.search || '';
     if (/[#&](access_token|error|error_code|error_description)=/.test(h)) return 'hash';
+    if (/[?&]error_description=/.test(q)) return 'qerr';
     if (/[?&]token_hash=/.test(q)) return 'otp';
     if (/[?&]code=/.test(q)) return 'code';
     return '';
@@ -473,12 +558,15 @@
     var h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
     var q = new URLSearchParams(location.search || '');
     var type = h.get('type') || q.get('type') || '';
+    var code = h.get('error_code') || q.get('error_code') || '';
     var failed = function () {
       goSpa(lp('/login'));
-      toast(L('رابط الدخول منتهي الصلاحية أو استُخدم من قبل. سجّل الدخول بكلمة المرور، أو اطلب رابطاً جديداً.',
-        'This sign-in link has expired or was already used. Sign in with your password, or ask for a new link.'), false);
+      toast(/otp_expired|expired/i.test(code)
+        ? L('رابط الدخول منتهي الصلاحية أو استُخدم من قبل. سجّل الدخول بكلمة المرور، أو اطلب رابطاً جديداً.',
+          'This sign-in link has expired or was already used. Sign in with your password, or ask for a new link.')
+        : L('لم يكتمل تسجيل الدخول. حاول مرة أخرى.', 'Sign-in was not completed. Please try again.'), false);
     };
-    if (kind === 'hash' && (h.get('error') || h.get('error_code'))) { failed(); return true; }
+    if (kind === 'qerr' || (kind === 'hash' && (h.get('error') || h.get('error_code')))) { failed(); return true; }
     ready(function () {
       var c = sb();
       if (!c) { failed(); return; }
@@ -487,6 +575,8 @@
         try { localStorage.setItem(GATE_KEY, JSON.stringify({ via: 'link', at: Date.now() })); } catch (e) {}
         // a recovery link signs the visitor in so they can set a new password; there is no separate reset page
         var to = type === 'recovery' ? lp('/app/settings') + '#password' : lp('/app');
+        // the password form may skip "current password" only for this tab's recovery sign-in
+        if (type === 'recovery') { try { sessionStorage.setItem('sadara.recovery', String(Date.now())); } catch (e) {} }
         cleanUrl(location.pathname);
         location.replace(to);
       };
@@ -504,6 +594,9 @@
 
   function start() {
     handleAuthLink();
+    var warm = function (p) { if (p === '/login' || p === '/signup') setTimeout(function () { captchaPrepare().catch(function () {}); }, 300); };
+    warm(path());
+    window.addEventListener('sd:route', function (e) { warm((e.detail || {}).path); });
     var p = path();
     if (isAdminPath(p)) { loadAdmin(); return; }
     hookDemo();
@@ -525,7 +618,7 @@
     start();
   }
 
-  window.SadaraCloud = { sb: sb, logDemo: logDemo, ready: ready };
+  window.SadaraCloud = { sb: sb, logDemo: logDemo, ready: ready, captcha: captchaToken, captchaReset: captchaReset, captchaPrepare: captchaPrepare };
 })();
 
 /* ---------- user management (admin) + suspension gate ---------- */
