@@ -734,6 +734,11 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .dimgs__item { position: relative; display: block; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); background: var(--paper-2); }
 .dimgs__item img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; }
 .dimgs__item:hover img { transform: scale(1.05); }
+.dimgs__empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 20px 28px; text-align: center; color: var(--ink-2); }
+.dimgs__empty svg { width: 26px; height: 26px; color: var(--ink-3); }
+.dimgs__empty b { font-size: .95rem; color: var(--ink); }
+.dimgs__empty span { font-size: .82rem; }
+.dimgs__empty .btn { margin-top: 6px; }
 @media (max-width: 1200px) { .dash__grid { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) { .dash__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .dash__qa { grid-template-columns: 1fr; } }
