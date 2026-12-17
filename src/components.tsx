@@ -297,6 +297,8 @@ type Note = { id: string; icon: string; to: string; title: string; sub: string; 
 function Notifications() {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<Note[]>([])
+  const [leaving, setLeaving] = useState<string[]>([])
+  const [clearing, setClearing] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const loc = useLocation()
@@ -311,6 +313,7 @@ function Notifications() {
       .select('id,status,error,pose,quality,seen,created_at,stage_at')
       .eq('user_id', cl.user!.id)
       .in('status', ['done', 'failed'])
+      .eq('cleared', false)
       .order('created_at', { ascending: false })
       .limit(20)
     const rows = (r.data || []) as Job[]
@@ -350,6 +353,26 @@ function Notifications() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
+  const clearAll = async () => {
+    if (clearing || items.length === 0) return
+    setClearing(true)
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!reduce) {
+      for (const n of items) {
+        setLeaving((l) => [...l, n.id])
+        await new Promise((x) => window.setTimeout(x, 90))
+      }
+      await new Promise((x) => window.setTimeout(x, 220))
+    }
+    setItems([])
+    setLeaving([])
+    setClearing(false)
+    if (cl.sb) {
+      await cl.sb.rpc('clear_my_notifications')
+      jobBadgeStore.set(0)
+    }
+  }
+
   const onKey = (e: React.KeyboardEvent) => {
     if (!open) return
     const items2 = Array.from(wrap.current?.querySelectorAll<HTMLElement>('.nt__item') || [])
@@ -377,7 +400,9 @@ function Notifications() {
         <div className="um__menu nt__menu" id="nt-list" role="menu">
           <div className="nt__head">
             <b>الإشعارات</b>
-            {unread > 0 ? <span className="nt__all">{unread} جديد</span> : <span className="nt__all">لا جديد</span>}
+            {items.length > 0
+              ? <button type="button" className="nt__mark" disabled={clearing} onClick={clearAll}><Ico name="x" />مسح الكل</button>
+              : <span className="nt__all">لا جديد</span>}
           </div>
           {items.length === 0 && (
             <div className="nt__empty">
@@ -387,7 +412,7 @@ function Notifications() {
             </div>
           )}
           {items.map((n) => (
-            <Link key={n.id} role="menuitem" to={n.to} className={`nt__item${n.isNew ? ' is-new' : ''}`} onClick={() => setOpen(false)}>
+            <Link key={n.id} role="menuitem" to={n.to} className={`nt__item${n.isNew ? ' is-new' : ''}${leaving.includes(n.id) ? ' is-leaving' : ''}`} onClick={() => setOpen(false)}>
               <span className="nt__ico"><Ico name={n.icon} /></span>
               <span className="nt__txt"><b>{n.title}</b><small>{n.sub}</small><i>{n.when}</i></span>
               {n.isNew && <span className="nt__new" aria-label="جديد" />}
@@ -527,7 +552,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
     if (cl.status !== 'in' || !cl.sb) return
     let stop = false
     const tick = async () => {
-      const r = await cl.sb.from('jobs').select('id').eq('user_id', cl.user!.id).in('status', ['done', 'failed']).eq('seen', false)
+      const r = await cl.sb.from('jobs').select('id').eq('user_id', cl.user!.id).in('status', ['done', 'failed']).eq('seen', false).eq('cleared', false)
       if (stop) return
       const n = (r.data || []).length
       if (n > jobBadgeStore.get()) setToast('اكتملت صورة جديدة في صوري.')
