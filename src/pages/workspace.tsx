@@ -330,6 +330,12 @@ function saveBlob(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(u), 60000)
 }
 
+// the stored file's own extension: the label must say what he actually gets
+const extOf = (p: Pic) => {
+  const m = /\.(jpe?g|png|webp)(?:\?|$)/i.exec(p.path || p.full || p.url || '')
+  return m ? m[1].toLowerCase().replace('jpeg', 'jpg') : 'jpg'
+}
+
 const extFor = (blob: Blob, fmt: Fmt) => (fmt !== 'orig' ? fmt : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg')
 const kbSize = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} كيلوبايت`
 const fileFor = (p: Pic, ext: string) => `sadara-${p.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'image'}.${ext}`
@@ -485,7 +491,9 @@ export function MyGallery() {
     }
     setBusy(false)
     if (!done) { setNote('تعذّر تجهيز الملف. حاول مرة أخرى.'); return }
-    if (done === 1) { setSaved({ file: last, size: kbSize(total) }); setNote('') } else setNote(`تم تنزيل ${nImages(done)} بصيغة ${FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
+    const extNow = (last.split('.').pop() || '').toUpperCase()
+    if (done === 1) { setSaved({ file: last, size: kbSize(total) }); setNote('') }
+    else setNote(`تم تنزيل ${nImages(done)} بصيغة ${fmt === 'orig' ? extNow : FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
   }
 
   // lightbox keyboard: Esc closes, arrows move (RTL: left = next)
@@ -501,6 +509,9 @@ export function MyGallery() {
   }, [open, list.length])
 
   const cur = open !== null ? list[open] : null
+  const picked = list.filter((p) => sel.includes(p.id))
+  const pickedExts = [...new Set(picked.map(extOf))]
+  const origLabel = pickedExts.length === 1 ? `الأصلي (${pickedExts[0].toUpperCase()})` : 'الأصلي'
   // closing the viewer clears its confirmation too: the message belongs to the viewer that showed it
   const closeLb = () => { setOpen(null); setNote(''); setSaved(null) }
   // the file name is Latin, so it gets its own LTR isolate inside the Arabic sentence
@@ -522,8 +533,10 @@ export function MyGallery() {
             {sel.length > 0 ? (
               <>
                 <label className="sr-only" htmlFor="g-fmt">صيغة التنزيل</label>
-                <select id="g-fmt" className="select selbar__sort" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
-                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => <option key={f} value={f}>{FMT_LABEL[f]}</option>)}
+                <select id="g-fmt" className="select selbar__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
+                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => (
+                    <option key={f} value={f}>{f === 'orig' ? origLabel : FMT_LABEL[f]}</option>
+                  ))}
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={busy} onClick={() => download(list.filter((p) => sel.includes(p.id)))}>
                   <Ico name="download" />{busy ? 'جارٍ التجهيز…' : `تنزيل (${sel.length})`}
@@ -616,7 +629,9 @@ export function MyGallery() {
                 <button type="button" className="iconbtn" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label="التالية"><Ico name="arrowLeft" /></button>
                 <label className="sr-only" htmlFor="lb-fmt">صيغة التنزيل</label>
                 <select id="lb-fmt" className="select lb__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
-                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => <option key={f} value={f}>{FMT_LABEL[f]}</option>)}
+                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => (
+                    <option key={f} value={f}>{f === 'orig' ? (cur ? `الأصلي (${extOf(cur).toUpperCase()})` : FMT_LABEL.orig) : FMT_LABEL[f]}</option>
+                  ))}
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : 'تنزيل'}</button>
                 <button type="button" className="iconbtn" onClick={closeLb} aria-label="إغلاق" autoFocus><Ico name="x" /></button>
