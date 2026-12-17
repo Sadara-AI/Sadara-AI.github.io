@@ -241,7 +241,7 @@ function ImportDemo() {
       )}
       {state === 'done' && (
         <div style={{ marginTop: 14 }}>
-          <div className="small muted" style={{ marginBottom: 8 }}>{t('عُثر على 24 منتجاً · 78 صورة', 'Found 24 products · 78 photos')}</div>
+          <div className="small muted" style={{ marginBottom: 8 }}>{t('عُثر على 24 منتجاً · 78 صورة (مثال)', 'Found 24 products · 78 photos (example)')}</div>
           <div className="grid g4" style={{ gap: 8 }}>
             {products.slice(0, 4).map((p) => {
               const on = picked.includes(p.id)
