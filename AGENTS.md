@@ -68,7 +68,7 @@ src/styles.css       design tokens and every component class
 src/data.ts          demo models / looks / products / plans / faqs / posts
 src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard),
                      workspace (billing: real plan, credits and credit_ledger history; products + Shopify import, my images + viewer, settings: account, password,
-                     integrations, studio defaults, security), studio (the 4-step wizard)
+                     integrations, language, security; Identity page: store identity saved to the account), studio (the 4-step wizard)
 public/*.js|css      vanilla runtime (above)
 public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
 public/_headers      Cloudflare Pages cache and security headers
@@ -83,7 +83,7 @@ src/src/             STALE duplicate of src. Do not edit it and do not import fr
 
 The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrations`, `/studio`, `/about`, `/faq`,
 `/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/app`, `/app/studio`,
-`/app/products`, `/app/gallery`, `/app/billing`, `/app/settings` and `/admin`.
+`/app/products`, `/app/gallery`, `/app/identity`, `/app/billing`, `/app/settings` and `/admin`.
 Every route also exists under `/en` (English, left to right); `/admin` is Arabic only.
 When you add a public route, also add it to `seo.routes.json` (with its `en` title and description, and to `META`/`META_EN`
 in `App.tsx`) so postbuild writes a static page for both languages, and add both URLs to `public/sitemap.xml`.

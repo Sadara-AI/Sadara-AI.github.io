@@ -9,7 +9,7 @@ import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Hel
 import { useReveal } from './reveal'
 
 // the app, sign-in pages and blog load only when someone opens them, so the landing page ships less code
-const appPage = <K extends 'Dashboard' | 'Studio' | 'Products' | 'MyGallery' | 'Billing' | 'Settings'>(k: K) =>
+const appPage = <K extends 'Dashboard' | 'Studio' | 'Products' | 'MyGallery' | 'Billing' | 'Settings' | 'Identity'>(k: K) =>
   lazy(() => import('./pages/app').then((mod) => ({ default: mod[k] as React.ComponentType<any> })))
 const Dashboard = appPage('Dashboard')
 const Studio = appPage('Studio')
@@ -17,6 +17,7 @@ const Products = appPage('Products')
 const MyGallery = appPage('MyGallery')
 const Billing = appPage('Billing')
 const Settings = appPage('Settings')
+const Identity = appPage('Identity')
 const Login = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Login })))
 const Signup = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Signup })))
 const Blog = lazy(() => import('./pages/content').then((mod) => ({ default: mod.Blog })))
@@ -218,6 +219,7 @@ export default function App() {
           <Route key={pre + 'app/products'} path={pre + '/app/products'} element={g(<Products />)} />,
           <Route key={pre + 'app/gallery'} path={pre + '/app/gallery'} element={g(<MyGallery />)} />,
           <Route key={pre + 'app/billing'} path={pre + '/app/billing'} element={g(<Billing />)} />,
+          <Route key={pre + 'app/identity'} path={pre + '/app/identity'} element={g(<Identity />)} />,
           <Route key={pre + 'app/settings'} path={pre + '/app/settings'} element={g(<Settings />)} />,
         ])}
         {/* /admin is drawn by public/admin.js; cloud.js reloads into it on in-app navigation. It stays Arabic. */}

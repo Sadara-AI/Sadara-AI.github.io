@@ -52,9 +52,11 @@ export function useCloud(): CloudState {
         const c = U.sb()
         if (!c) return out()
         c.auth.getSession()
-          .then((r: { data?: { session?: { user?: { id: string; email?: string } } | null } }) => {
+          .then((r: { data?: { session?: { user?: { id: string; email?: string; user_metadata?: { store_identity?: unknown } } } | null } }) => {
             window.clearTimeout(giveUp)
             const u = r?.data?.session?.user
+            // before any page reads it: RequireAuth only renders the app once this has run
+            if (u) syncIdentity(c, u.user_metadata?.store_identity)
             if (!alive) return
             setSt(u ? { status: 'in', sb: c, user: { id: u.id, email: u.email || '' } } : { status: 'out', sb: c, user: null })
           })
@@ -68,15 +70,51 @@ export function useCloud(): CloudState {
 
 /* ---------- small local UI preferences (never tokens or personal data) ---------- */
 
-export type StudioPrefs = { quality?: string; bg?: string }
+/** Store identity: the look every new session starts from (model id, background id, ratio, pose names, quality). */
+export type StudioPrefs = { quality?: string; bg?: string; model?: string; ratio?: string; poses?: string[] }
 const PREFS = 'sadara.prefs'
 const STORE = 'sadara.store'
 
 export function readPrefs(): StudioPrefs {
   try { return JSON.parse(localStorage.getItem(PREFS) || '{}') as StudioPrefs } catch { return {} }
 }
-export function writePrefs(p: StudioPrefs) {
+function cachePrefs(p: StudioPrefs) {
   try { localStorage.setItem(PREFS, JSON.stringify(p)) } catch { /* storage blocked */ }
+  try { window.dispatchEvent(new Event('sd:prefs')) } catch { /* never block the caller */ }
+}
+/** Keeps only the known keys, as plain values: the account copy is user-editable, so it is never trusted as-is. */
+function cleanPrefs(v: unknown): StudioPrefs {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const str = (x: unknown) => (typeof x === 'string' && x.length <= 60 ? x : undefined)
+  const out: StudioPrefs = {}
+  for (const k of ['quality', 'bg', 'model', 'ratio'] as const) { const s = str(o[k]); if (s) out[k] = s }
+  if (Array.isArray(o.poses)) out.poses = o.poses.map(str).filter((x): x is string => !!x).slice(0, 12)
+  return out
+}
+/**
+ * The store identity belongs to the account (Supabase user metadata, which only that user can write),
+ * with a copy on the device so pages can read it at once. Resolves false if the account copy failed to save.
+ */
+export async function writePrefs(p: StudioPrefs): Promise<boolean> {
+  const clean = cleanPrefs(p)
+  cachePrefs(clean)
+  const c = cloud()?.sb()
+  if (!c) return true
+  try {
+    const s = await c.auth.getSession()
+    if (!s?.data?.session) return true // signed out (the public demo): the device copy is all there is
+    const r = await c.auth.updateUser({ data: { store_identity: clean } })
+    return !r?.error
+  } catch { return false }
+}
+let identityMoved = false
+/** On sign-in the account copy wins; an identity set up on this device before it moved to the account goes up once. */
+function syncIdentity(c: Sb, meta: unknown) {
+  if (meta && typeof meta === 'object') { cachePrefs(cleanPrefs(meta)); return }
+  const local = readPrefs()
+  if (identityMoved || !Object.keys(local).length) return
+  identityMoved = true
+  c.auth.updateUser({ data: { store_identity: cleanPrefs(local) } }).catch(() => { identityMoved = false })
 }
 
 /** The public domain of the last Shopify store the user imported from. */

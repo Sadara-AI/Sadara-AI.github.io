@@ -5,7 +5,7 @@ import { AppShell, Ico } from '../components'
 import { isHttps, useAccount } from '../cloud'
 
 export { Studio } from './studio'
-export { Products, MyGallery, Settings, Billing } from './workspace'
+export { Products, MyGallery, Settings, Billing, Identity } from './workspace'
 
 // status stays the Arabic value (it picks the tag colour); only its display is translated
 const SHOOTS: { name: Bi; model: string; n: number; when: Bi; status: string; img: string }[] = [

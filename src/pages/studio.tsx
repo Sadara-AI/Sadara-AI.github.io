@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, useCloud, writeHdr, jobPct, type Job } from '../cloud'
+import { isHttps, readPrefs, writePrefs, useCloud, writeHdr, jobPct, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -18,9 +18,9 @@ function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
 }
 
 const steps = [L('المنتج', 'Product'), L('العارض والوضعيات', 'Model and poses'), L('الخلفية والجودة', 'Background and quality'), L('المراجعة والإنشاء', 'Review and create')]
-const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
+export const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
 /** A small illustration of each pose for the picker. The pose names are what `generate` reads, never rename them. */
-const POSE_IMG: Record<string, string> = {
+export const POSE_IMG: Record<string, string> = {
   'وقفة مسترخية': '/img/pose-relaxed.jpg',
   'يد على الخصر': '/img/pose-hip.jpg',
   'سير أمامي': '/img/pose-walk.jpg',
@@ -85,7 +85,7 @@ const QUALITY = [
  * Image shapes a store can pick. The generate function answers {action:'config'} with the ones the active image
  * model accepts (from OpenRouter's list), and only those are shown. The ids are sent as aspect_ratio.
  */
-const RATIO_OPTS = [
+export const RATIO_OPTS = [
   { id: '3:4', label: L('كتالوج', 'Catalog'), note: L('صفحة المنتج في أغلب المتاجر', 'The product page in most stores') },
   { id: '4:5', label: L('منشور', 'Post'), note: L('منشورات إنستغرام وفيسبوك', 'Instagram and Facebook posts') },
   { id: '1:1', label: L('مربع', 'Square'), note: L('شبكة المنتجات والإعلانات', 'Product grids and ads') },
@@ -158,8 +158,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [demoMode, setDemoMode] = useState(!!qsProduct)
   const [chosenId, setChosenId] = useState<string | null>(qsProduct ? qsProduct.id : null)
   const [uploadName] = useState(qsSrc ? (qs.get('name') || '').slice(0, 120) : '')
-  const [modelId, setModelId] = useState(() => (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
-  const [picked, setPicked] = useState<string[]>([poses[0], poses[1]])
+  // the store identity (settings) is where every session starts; without one, a model suited to the product
+  const [modelId, setModelId] = useState(() => models.some((m) => m.id === prefs.model) ? prefs.model!
+    : (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
+  const startPoses = () => { const p = (readPrefs().poses || []).filter((x) => poses.includes(x)); return p.length ? p : [poses[0], poses[1]] }
+  const [picked, setPicked] = useState<string[]>(startPoses)
+  const [savedId, setSavedId] = useState<false | 'ok' | 'err'>(false)
   const cl = useCloud()
   const [real, setReal] = useState(false)
   const [resultUrls, setResultUrls] = useState<string[]>([])
@@ -180,7 +184,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   // step 3 filter
   const [bgKind, setBgKind] = useState<string>('الكل')
   const [quality, setQuality] = useState(['HD', '2K', '4K'].includes(prefs.quality || '') ? prefs.quality! : '2K')
-  const [ratio, setRatio] = useState('3:4')
+  const [ratio, setRatio] = useState(RATIO_OPTS.some((r) => r.id === prefs.ratio) ? prefs.ratio! : '3:4')
   // what the active image model accepts; null until known (signed out, or the request failed): then all show
   const [caps, setCaps] = useState<Caps | null>(null)
   const [running, setRunning] = useState(false)
@@ -380,7 +384,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked([poses[0], poses[1]]); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta('') }
+  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked(startPoses()); setSavedId(false); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta('') }
   const results = looks.slice(0, Math.max(2, picked.length))
   const shown = resultUrls.length ? resultUrls.map((u, i) => ({ id: 'gen-' + i, img: u })) : results
   const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
@@ -651,6 +655,15 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <div className="kv review__total"><span>{t('التكلفة', 'Cost')}</span><b>{t(`${cost} رصيداً`, `${cost} credits`)}</b></div>
               </div>
             </div>
+            {!embedded && (
+              <div className="row gap-8 wrapflex" style={{ marginTop: 12 }}>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { setSavedId(false); const ok = await writePrefs({ ...readPrefs(), model: modelId, bg, ratio, quality, poses: picked }); setSavedId(ok ? 'ok' : 'err') }}>
+                  <Ico name="bookmark" />{t('احفظ هذه الاختيارات كهوية المتجر', 'Save these choices as your store identity')}
+                </button>
+                {savedId === 'ok' && <span className="small muted" role="status">{t('تم الحفظ في حسابك. ستبدأ كل جلسة جديدة بها.', 'Saved to your account. Every new session will start with them.')} <Link to="/app/identity" className="underlined">{t('عرض الهوية', 'View identity')}</Link></span>}
+                {savedId === 'err' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('حُفظت على هذا الجهاز فقط، وتعذّر حفظها في حسابك. حاول مرة أخرى.', 'Saved on this device only; it could not be saved to your account. Try again.')}</span>}
+              </div>
+            )}
             {short && (
               <div className="notice notice--warn" style={{ marginTop: 16 }}>
                 {lang === 'en'

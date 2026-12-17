@@ -175,13 +175,13 @@ function BeforeAfter({ before, after }: { before: string; after: string }) {
   const [drag, setDrag] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const t = useT()
+  const rtl = useLang() === 'ar'
   // the divider follows the pointer: on hover with a mouse, and while dragging with a finger or a held mouse button.
   // v is measured from the inline start, so "before" stays on the reading side in Arabic and in English
   const follow = (clientX: number) => {
     const el = box.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    const rtl = getComputedStyle(el).direction === 'rtl'
     const frac = rtl ? (r.right - clientX) / r.width : (clientX - r.left) / r.width
     setV(Math.round(Math.min(95, Math.max(5, frac * 100))))
   }
@@ -196,10 +196,12 @@ function BeforeAfter({ before, after }: { before: string; after: string }) {
       onPointerCancel={() => setDrag(false)}
     >
       <img src={after} alt={t('النتيجة على عارض', 'Result on a model')} loading="lazy" decoding="async" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-      <div className="before-after__clip" style={{ width: `${v}%` }}>
-        <img src={before} alt={t('الصورة الأصلية', 'Original photo')} loading="lazy" decoding="async" draggable={false} style={{ width: `${100 / (v / 100)}%`, maxWidth: 'none', height: '100%', objectFit: 'cover' }} />
+      {/* the before photo stays full size and still; only the part past the divider is cut away */}
+      <div className="before-after__clip" style={{ clipPath: rtl ? `inset(0 0 0 ${100 - v}%)` : `inset(0 ${100 - v}% 0 0)` }}>
+        <img src={before} alt={t('الصورة الأصلية', 'Original photo')} loading="lazy" decoding="async" draggable={false} />
         <span className="before-after__label">{t('قبل', 'Before')}</span>
       </div>
+      <span className="before-after__line" style={{ insetInlineStart: `${v}%` }} aria-hidden="true" />
       <span className="before-after__handle" style={{ insetInlineStart: `${v}%` }} aria-hidden="true"><Ico name="chevronsLR" /></span>
       <span className="before-after__label" style={{ insetInlineStart: 'auto', insetInlineEnd: 10 }}>{t('بعد', 'After')}</span>
       <input

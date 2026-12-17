@@ -16,6 +16,8 @@ const LUCIDE: Record<string, string> = {
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   menu: '<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>',
+  palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+  bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -618,6 +620,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
     { to: '/app/studio', label: t('جلسة جديدة', 'New session'), icon: 'camera' },
     { to: '/app/products', label: t('المنتجات', 'Products'), icon: 'box' },
     { to: '/app/gallery', label: t('صوري', 'My images'), icon: 'image' },
+    { to: '/app/identity', label: t('هوية المتجر', 'Store identity'), short: t('الهوية', 'Identity'), icon: 'palette' },
     { to: '/app/billing', label: t('الاشتراك والرصيد', 'Plan & credits'), short: t('الرصيد', 'Credits'), icon: 'wallet' },
     { to: '/app/settings', label: t('الإعدادات', 'Settings'), icon: 'settings' },
   ]

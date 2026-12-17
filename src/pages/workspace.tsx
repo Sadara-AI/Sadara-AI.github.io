@@ -2,15 +2,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { looks, plans, products as demoProducts, type Plan } from '../data'
+import { looks, models, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
 import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
 import { plansEn } from '../en'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
-import { BGS } from './studio'
-import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { BGS, POSE_IMG, RATIO_OPTS, poses as POSES } from './studio'
+import { fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -748,7 +748,6 @@ const SECTIONS = [
   { id: 'account', label: L('الحساب', 'Account'), icon: 'users' },
   { id: 'password', label: L('كلمة المرور', 'Password'), icon: 'shield' },
   { id: 'integrations', label: L('التكاملات', 'Integrations'), icon: 'plug' },
-  { id: 'studio', label: L('تفضيلات الاستوديو', 'Studio defaults'), icon: 'camera' },
   { id: 'language', label: L('اللغة', 'Language'), icon: 'languages' },
   { id: 'security', label: L('الجلسات والأمان', 'Sessions and security'), icon: 'logout' },
 ]
@@ -918,32 +917,144 @@ function IntegrationsSection() {
   )
 }
 
-function StudioSection() {
-  const [p, setP] = useState(readPrefs())
-  const [m, setM] = useState<Msg>({ tone: '', text: '' })
+/** What the identity form edits: every field filled, so the preview and the dirty check are simple. */
+type IdDraft = { model: string; bg: string; ratio: string; quality: string; poses: string[] }
+function draftOf(p: StudioPrefs): IdDraft {
+  const poses = (p.poses || []).filter((x) => POSES.includes(x))
+  return {
+    model: models.some((x) => x.id === p.model) ? p.model! : '',
+    bg: BGS.some((b) => b.id === p.bg) ? p.bg! : BGS[0].id,
+    ratio: RATIO_OPTS.some((r) => r.id === p.ratio) ? p.ratio! : '3:4',
+    quality: ['HD', '2K', '4K'].includes(p.quality || '') ? p.quality! : '2K',
+    poses: poses.length ? poses : [POSES[0], POSES[1]],
+  }
+}
+const sameDraft = (a: IdDraft, b: IdDraft) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * A page of its own in the sidebar: the look every new photo session starts from.
+ * Changes stay a draft (shown live in the preview) until Save; the account copy is written only then.
+ */
+export function Identity() {
   const t = useT()
-  const set = (k: 'quality' | 'bg', v: string) => { const n = { ...p, [k]: v }; setP(n); writePrefs(n); setM({ tone: 'ok', text: t('تم الحفظ. تُطبَّق في الجلسة القادمة.', 'Saved. It applies from your next session.') }) }
+  const [saved, setSaved] = useState<IdDraft>(() => draftOf(readPrefs()))
+  const [d, setD] = useState<IdDraft>(saved)
+  const [busy, setBusy] = useState(false)
+  const [m, setM] = useState<Msg>({ tone: '', text: '' })
+  const savedRef = useRef(saved)
+  savedRef.current = saved
+  // the account copy can arrive after the page opened (sign-in sync): follow it while nothing is being edited
+  useEffect(() => {
+    const on = () => {
+      const n = draftOf(readPrefs())
+      setD((cur) => (sameDraft(cur, savedRef.current) ? n : cur))
+      setSaved(n)
+    }
+    window.addEventListener('sd:prefs', on)
+    return () => window.removeEventListener('sd:prefs', on)
+  }, [])
+  const dirty = !sameDraft(d, saved)
+  const set = (patch: Partial<IdDraft>) => { setD({ ...d, ...patch }); setM({ tone: '', text: '' }) }
+  const togglePose = (x: string) => {
+    const on = d.poses.includes(x)
+    if (on && d.poses.length === 1) { setM({ tone: 'err', text: t('اترك وضعية واحدة على الأقل.', 'Keep at least one pose.') }); return }
+    set({ poses: on ? d.poses.filter((y) => y !== x) : POSES.filter((y) => y === x || d.poses.includes(y)) })
+  }
+  const save = async () => {
+    setBusy(true)
+    const draft = d
+    const ok = await writePrefs({ ...readPrefs(), model: draft.model || undefined, bg: draft.bg, ratio: draft.ratio, quality: draft.quality, poses: draft.poses })
+    setBusy(false)
+    if (ok) setSaved(draft)
+    setM(ok ? { tone: 'ok', text: t('تم الحفظ في حسابك. تبدأ بها كل جلسة تصوير جديدة، على أي جهاز.', 'Saved to your account. Every new photo session starts with it, on any device.') }
+      : { tone: 'err', text: t('تعذّر الحفظ في حسابك. تحقّق من الاتصال وحاول مرة أخرى.', 'Could not save to your account. Check your connection and try again.') })
+  }
+  const mo = models.find((x) => x.id === d.model)
+  const bg = BGS.find((b) => b.id === d.bg) ?? BGS[0]
+  const ratioLabel = RATIO_OPTS.find((r) => r.id === d.ratio)
   return (
-    <section className="set" id="studio" aria-labelledby="studio-h">
-      <header className="set__head"><h2 id="studio-h">{t('تفضيلات الاستوديو', 'Studio defaults')}</h2><p>{t('الاختيارات الافتراضية عند بدء جلسة جديدة. تُحفظ على هذا الجهاز.', 'Your default choices when you start a new session. Saved on this device.')}</p></header>
-      <div className="set__body grid2">
-        <div className="field">
-          <label htmlFor="s-q">{t('الجودة الافتراضية', 'Default quality')}</label>
-          <select id="s-q" className="select" value={p.quality || '2K'} onChange={(e) => set('quality', e.target.value)}>
-            <option value="HD">{t('HD · 30 رصيداً للصورة', 'HD · 30 credits per image')}</option>
-            <option value="2K">{t('2K · 30 رصيداً للصورة', '2K · 30 credits per image')}</option>
-            <option value="4K">{t('4K · 60 رصيداً للصورة', '4K · 60 credits per image')}</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="s-bg">{t('الخلفية الافتراضية', 'Default background')}</label>
-          <select id="s-bg" className="select" value={p.bg || BGS[0].id} onChange={(e) => set('bg', e.target.value)}>
-            {BGS.map((b) => <option key={b.id} value={b.id}>{t(b.id)} · {t(b.kind)}</option>)}
-          </select>
-        </div>
+    <AppShell title={t('هوية المتجر', 'Store identity')}>
+      <div className="setmain idpage">
+        <section className="set idprev" aria-label={t('معاينة الهوية', 'Identity preview')}>
+          <div className="idprev__top">
+            <div className="idprev__img">{mo ? <img src={mo.img} alt="" /> : <span className="gal__ph"><Ico name="users" /></span>}<small>{mo ? `${t(mo.name)} · ${t(mo.country)}` : t('عارض حسب المنتج', 'Model to suit the product')}</small></div>
+            <div className="idprev__img">{bg.img ? <img src={bg.img} alt="" /> : <span className="gal__ph"><Ico name="image" /></span>}<small>{t(bg.id)}</small></div>
+            <div className="idprev__txt">
+              <b>{t('كل جلسة جديدة تبدأ من هنا', 'Every new session starts here')}</b>
+              <p className="small muted">{t('الكادر', 'Framing')} {ratioLabel ? t(ratioLabel.label) : ''} <span dir="ltr">{d.ratio}</span> · {t('الجودة', 'Quality')} {d.quality}</p>
+              {dirty
+                ? <p className="small" style={{ color: 'var(--clay)' }}>{t('معاينة لتغييرات لم تُحفظ بعد.', 'Previewing changes that are not saved yet.')}</p>
+                : <Link to="/app/studio" className="btn btn--ghost btn--sm" style={{ marginTop: 10 }}><Ico name="camera" />{t('ابدأ جلسة بهذه الهوية', 'Start a session with this identity')}</Link>}
+            </div>
+          </div>
+          <div className="idprev__poses">
+            <small className="muted">{t(`الوضعيات: ${d.poses.length} لكل منتج`, `Poses: ${d.poses.length} per product`)}</small>
+            <div className="idprev__strip">
+              {d.poses.map((x) => (
+                <figure key={x}><img src={POSE_IMG[x]} alt="" loading="lazy" /><figcaption>{t(x)}</figcaption></figure>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="set" id="studio" aria-labelledby="studio-h">
+          <header className="set__head"><h2 id="studio-h">{t('العارض والخلفية والكادر', 'Model, background and framing')}</h2><p>{t('ثبّت العارض والخلفية والكادر والوضعيات، لتبدأ بها كل جلسة تصوير جديدة فتبدو صور متجرك كعلامة واحدة. تُحفظ في حسابك وتظهر على كل أجهزتك، ويمكنك تغييرها داخل أي جلسة.', 'Lock the model, background, framing and poses so every new photo session starts with them and your store looks like one brand. Saved to your account on all your devices, and you can still change them inside any session.')}</p></header>
+          <div className="set__body grid2">
+            <div className="field">
+              <label htmlFor="s-m">{t('العارض', 'Model')}</label>
+              <select id="s-m" className="select" value={d.model} onChange={(e) => set({ model: e.target.value })}>
+                <option value="">{t('يُختار حسب المنتج', 'Chosen to suit the product')}</option>
+                {models.map((x) => <option key={x.id} value={x.id}>{t(x.name)} · {t(x.country)}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="s-bg">{t('الخلفية', 'Background')}</label>
+              <select id="s-bg" className="select" value={d.bg} onChange={(e) => set({ bg: e.target.value })}>
+                {BGS.map((b) => <option key={b.id} value={b.id}>{t(b.id)} · {t(b.kind)}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="s-r">{t('الكادر', 'Framing')}</label>
+              <select id="s-r" className="select" value={d.ratio} onChange={(e) => set({ ratio: e.target.value })}>
+                {RATIO_OPTS.map((r) => <option key={r.id} value={r.id}>{t(r.label)} · {r.id}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="s-q">{t('الجودة', 'Quality')}</label>
+              <select id="s-q" className="select" value={d.quality} onChange={(e) => set({ quality: e.target.value })}>
+                <option value="HD">{t('HD · 30 رصيداً للصورة', 'HD · 30 credits per image')}</option>
+                <option value="2K">{t('2K · 30 رصيداً للصورة', '2K · 30 credits per image')}</option>
+                <option value="4K">{t('4K · 60 رصيداً للصورة', '4K · 60 credits per image')}</option>
+              </select>
+            </div>
+          </div>
+          <div className="set__body">
+            <div className="field">
+              <span className="label" id="s-p">{t(`الوضعيات (${d.poses.length} مختارة · كل وضعية صورة)`, `Poses (${d.poses.length} selected · one image per pose)`)}</span>
+              <div className="posepicks" role="group" aria-labelledby="s-p">
+                {POSES.map((x) => {
+                  const on = d.poses.includes(x)
+                  return (
+                    <button key={x} type="button" className={`pick posepick${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => togglePose(x)}>
+                      <span className="pick__img"><img src={POSE_IMG[x]} alt="" loading="lazy" /></span>
+                      <span className="pick__meta"><b>{t(x)}</b></span>
+                      {on && <span className="pick__check"><Ico name="check" /></span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="set__foot idfoot">
+            <Status m={m} />
+            <span className="idfoot__btns">
+              {dirty && <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setD(saved); setM({ tone: '', text: '' }) }} disabled={busy}>{t('تراجع', 'Discard')}</button>}
+              <button type="button" className="btn btn--clay btn--sm" onClick={save} disabled={!dirty || busy}>{busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ الهوية', 'Save identity')}</button>
+            </span>
+          </div>
+        </section>
       </div>
-      <div className="set__body" style={{ paddingTop: 0 }}><Status m={m} /></div>
-    </section>
+    </AppShell>
   )
 }
 
@@ -1108,7 +1219,6 @@ export function Settings() {
           <AccountSection sb={sb} uid={cl.user?.id || null} email={email} />
           <PasswordSection sb={sb} email={email} />
           <IntegrationsSection />
-          <StudioSection />
           <LanguageSection />
           <SecuritySection sb={sb} />
         </div>
