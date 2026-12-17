@@ -1244,3 +1244,17 @@ body:has(.lb) { overflow: hidden; }
 .footer__mail, .link-mail { display: inline-flex; align-items: center; gap: 6px; unicode-bidi: isolate; }
 .footer__mail .sd-ico, .link-mail .sd-ico { width: 14px; height: 14px; flex: 0 0 auto; }
 .link-mail { color: var(--clay); text-decoration: underline; text-underline-offset: 3px; }
+
+/* lightbox: the prev/next arrows sit on the image's sides, so the bottom bar is free for the buttons */
+.lb__nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); background: rgba(20,18,16,.44); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 2px 10px rgba(20,18,16,.3); cursor: pointer; transition: background .15s, opacity .15s; }
+.lb__nav:hover:not(:disabled) { background: rgba(20,18,16,.64); }
+.lb__nav:disabled { opacity: .35; cursor: default; }
+.lb__nav .sd-ico { width: 18px; height: 18px; }
+/* logical sides: right/left follow the reading direction, so prev/next keep their meaning in both languages */
+.lb__nav--prev { inset-inline-start: 10px; }
+.lb__nav--next { inset-inline-end: 10px; }
+@media (max-width: 480px) {
+  .lb__nav { width: 36px; height: 36px; }
+  .lb__nav--prev { inset-inline-start: 6px; }
+  .lb__nav--next { inset-inline-end: 6px; }
+}
