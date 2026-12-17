@@ -163,23 +163,18 @@ export type Job = {
   session_id?: string | null; ref_path?: string | null; seen?: boolean
 }
 
-const STAGE_LABEL: Record<string, string> = {
-  queued: 'في قائمة الانتظار',
-  sent: 'أُرسلت إلى الموديل',
-  downloading: 'تنزيل الصورة',
-  thumbnail: 'تحضير المعاينة',
-  saved: 'حُفظت في صوري',
-  failed: 'تعذّر التوليد'
-}
 // each stage owns a band of the bar; the fill inside a band comes from the real elapsed time in it
 const STAGE_BAND: Record<string, [number, number]> = {
   queued: [4, 30], sent: [30, 70], downloading: [70, 86], thumbnail: [86, 96], saved: [100, 100], failed: [0, 0]
 }
 // measured seconds a stage normally takes on this model
-const STAGE_SPAN: Record<string, number> = { queued: 4, sent: 40, downloading: 6, thumbnail: 5 }
+const STAGE_SPAN: Record<string, number> = { queued: 3, sent: 18, downloading: 3, thumbnail: 2 }
 
-export function jobStageLabel(job: { stage?: string } | null | undefined): string {
-  return STAGE_LABEL[String(job?.stage || 'queued')] || STAGE_LABEL.queued
+/** What the user reads. The internal stages (sent, downloading, thumbnail) only drive the bar, never the words. */
+export function jobStageLabel(job: { stage?: string; status?: string } | null | undefined): string {
+  if (job?.status === 'failed' || job?.stage === 'failed') return 'تعذّر التوليد'
+  if (job?.status === 'done' || job?.stage === 'saved') return 'جاهزة'
+  return 'جارٍ إنشاء الإطلالة…'
 }
 
 /** Percentage from the job's real stage plus elapsed time inside that stage. Never 100 before the image exists. */

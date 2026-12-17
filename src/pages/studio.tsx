@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, useCloud, writeHdr, jobPct, jobStageLabel } from '../cloud'
+import { isHttps, readPrefs, useCloud, writeHdr, jobPct, type Job } from '../cloud'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
@@ -106,7 +106,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(false)
   const [note, setNote] = useState('')
-  const [stageText, setStageText] = useState('')
+  // the job being polled and its place in the run: the bar is computed from these, never from a guess
+  const live = useRef<{ job: Job | null; i: number; n: number }>({ job: null, i: 0, n: 1 })
+  const [runAt, setRunAt] = useState({ i: 0, n: 1 })
   const fileRef = useRef<HTMLInputElement>(null)
   const balance = useBalance()
 
@@ -155,11 +157,19 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (!running) return
     setProgress(0)
+    if (real) {
+      // real run: images already finished plus the current job's real stage; the bar never moves backwards
+      const t = setInterval(() => {
+        const { job, i, n } = live.current
+        const overall = Math.round(((i + jobPct(job) / 100) / n) * 100)
+        setProgress((p) => Math.max(p, Math.min(99, overall)))
+      }, 400)
+      return () => clearInterval(t)
+    }
+    // sample run without an account: a short animation, no server work
     const t = setInterval(() => {
       setProgress((p) => {
-        // a real run is finished by the function's response, never by the timer
-        const cap = real ? 92 : 100
-        if (p >= cap) { clearInterval(t); if (!real) { setRunning(false); setDone(true) } return cap }
+        if (p >= 100) { clearInterval(t); setRunning(false); setDone(true); return 100 }
         return p + 7
       })
     }, 130)
@@ -186,7 +196,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       if (!token) throw new Error('auth')
       // one image per chosen pose: the estimate shown in the rail is poses x unit
       const urls: string[] = []
-      for (const pose of picked) {
+      live.current = { job: null, i: 0, n: picked.length }
+      setRunAt({ i: 0, n: picked.length })
+      for (const [idx, pose] of picked.entries()) {
+        live.current = { job: null, i: idx, n: picked.length }
+        setRunAt({ i: idx, n: picked.length })
         const ins = await cl.sb.from('sessions').insert({
           user_id: cl.user.id,
           gender: model.gender,
@@ -210,8 +224,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         for (let i = 0; i < 240 && !img; i++) {
           const { data: job } = await cl.sb.from('jobs').select('*').eq('id', j.job_id).single()
           if (job) {
-            setStageText(jobStageLabel(job))
-            setProgress(jobPct(job))
+            live.current.job = job as Job
             if (job.status === 'failed') throw new Error(String(job.error || 'failed'))
             if (job.status === 'done' && job.image_id) {
               const im = await cl.sb.from('images').select('url,resolution').eq('id', job.image_id).single()
@@ -226,7 +239,6 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         urls.push(img.url)
         if (!resultMeta && img.res) setResultMeta(img.res)
         setResultUrls([...urls])
-        setProgress(Math.round((urls.length / picked.length) * 100))
       }
       // the header pill is rendered from a profile read that happened on mount: refresh it from the row
       const fresh = await cl.sb.from('profiles').select('credits').eq('id', cl.user.id).maybeSingle()
@@ -236,15 +248,14 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         document.querySelectorAll('.credit-pill b, .side__credits b').forEach((el) => { el.textContent = String(left) })
       }
       setProgress(100)
-      setStageText('حُفظت في صوري')
       setRunning(false)
       setDone(true)
     } catch (e) {
       const why = String((e as Error)?.message || '')
-      setGenErr(why && why !== 'failed'
-        ? `تعذّر إنشاء الصورة: ${why}. لم يُخصم رصيد.`
+      // technical reasons stay in the jobs table for the admin; the user gets plain words
+      setGenErr(why === 'credits'
+        ? 'رصيدك لا يكفي لإنشاء هذه الإطلالة. لم يُخصم رصيد.'
         : 'تعذّر إنشاء الصورة. لم يُخصم رصيد. حاول مرة أخرى.')
-      setStageText('')
       setRunning(false)
       setReal(false)
     }
@@ -496,7 +507,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             {running && (
               <div style={{ marginTop: 18 }}>
                 <div className="progress"><i style={{ width: `${progress}%` }} /></div>
-                <div className="small muted" style={{ marginTop: 8 }} role="status">{stageText ? `${stageText} · ` : 'جارٍ التوليد… '}{progress}%</div>
+                <div className="small muted" style={{ marginTop: 8 }} role="status">
+                  {runAt.n > 1 ? `جارٍ إنشاء الإطلالة ${runAt.i + 1} من ${runAt.n}…` : 'جارٍ إنشاء الإطلالة…'} {progress}%
+                </div>
               </div>
             )}
             {/* a failed start has to be visible where the button is, not only on the results screen */}
