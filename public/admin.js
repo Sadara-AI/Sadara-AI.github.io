@@ -132,7 +132,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=4';
+    l.href = '/admin.css?v=5';
     document.head.appendChild(l);
   }
   function mount() {
@@ -628,19 +628,45 @@
   function field(s, key, label, type, ph, hint) {
     return '<label class="a-field"><span>' + label + ' ' + state(s, key) + '</span>' +
       '<input class="a-input" type="' + type + '" name="' + key + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') +
-      (type === 'password' ? ' autocomplete="off"' : '') + (type === 'number' ? ' min="0" step="10"' : '') + ' dir="ltr" />' +
-      (hint ? '<small>' + hint + '</small>' : '') + '</label>';
+      // Chrome ignores autocomplete="off" on password fields and filled the site login password into the API key
+      // (and the email into the field before it); "new-password" stops the fill, and the rest opt out as well
+      (type === 'password' ? ' autocomplete="new-password"' : ' autocomplete="off"') +
+      ' data-lpignore="true" data-1p-ignore' + (type === 'number' ? ' min="0" step="10"' : '') + ' dir="ltr" />' +
+      (hint ? '<small>' + hint + '</small>' : '') +
+      (type === 'password' && s[key] === 'set'
+        ? '<span class="a-check"><input type="checkbox" name="' + key + '__clear" />امسح المفتاح الحالي عند الحفظ</span>'
+        : '') +
+      '</label>';
+  }
+
+  // image models the generate function supports; the value is the OpenRouter id
+  var GEN_MODELS = [
+    { id: 'google/gemini-nano-banana-3', label: 'Nano Banana 3 (Google)' },
+    { id: 'bytedance-seed/seedream-5-5', label: 'Seedream 5.5 (ByteDance)' },
+    { id: 'openai/gpt-image-2.6-sunburst', label: 'GPT Image 2.6 (OpenAI)' }
+  ];
+  function modelSelect(s) {
+    var cur = s.generation_model || GEN_MODELS[0].id;
+    var known = GEN_MODELS.some(function (m) { return m.id === cur; });
+    var opts = GEN_MODELS.map(function (m) {
+      return '<option value="' + esc(m.id) + '"' + (m.id === cur ? ' selected' : '') + '>' + esc(m.label) + '</option>';
+    });
+    // a value set earlier that is not in the list stays selectable, so saving never changes it by accident
+    if (!known) opts.unshift('<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>');
+    return '<label class="a-field"><span>موديل التوليد</span>' +
+      '<select class="a-select a-select--wide" name="generation_model" aria-label="موديل التوليد">' + opts.join('') + '</select>' +
+      '<small>يُطبّق على كل جلسات التصوير الجديدة فور الحفظ.</small></label>';
   }
   function viewSettings() {
     var s = (S.stats && S.stats.settings) || {};
     return pageHead('الإعدادات', 'المفاتيح تُحفظ في قاعدة البيانات ولا تُعاد إلى المتصفح. الحقول الفارغة لا تغيّر القيمة الحالية.') +
-      '<form id="a-settings" class="a-settings">' +
+      '<form id="a-settings" class="a-settings" autocomplete="off">' +
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('sparkles') + 'التوليد</h2></div>' +
           '<div class="a-fields">' +
-            field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً لمسحه.') +
-            field(s, 'generation_model', 'موديل التوليد الافتراضي', 'text', 'google/gemini-2.5-flash-image') +
+            modelSelect(s) +
+            field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً للإبقاء على المفتاح الحالي.') +
             field(s, 'secondary_api_name', 'اسم المزوّد الثاني', 'text', 'fal.ai أو Replicate') +
-            field(s, 'secondary_api_key', 'مفتاح المزوّد الثاني', 'password', '', 'اتركه فارغاً لمسحه.') +
+            field(s, 'secondary_api_key', 'مفتاح المزوّد الثاني', 'password', '', 'اتركه فارغاً للإبقاء على المفتاح الحالي.') +
           '</div></section>' +
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('mail') + 'البريد</h2></div>' +
           '<div class="a-fields">' +
@@ -664,10 +690,15 @@
     var fields = ['openrouter_api_key', 'secondary_api_name', 'secondary_api_key', 'generation_model', 'trial_credits', 'resend_api_key', 'email_from', 'email_enabled'];
     var calls = [];
     fields.forEach(function (k) {
-      var v = (sf.elements[k] || {}).value;
-      if (v === undefined || v === null) return;
-      if (v === '' && k !== 'openrouter_api_key' && k !== 'secondary_api_key') return;
-      calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: String(v) }));
+      var el = sf.elements[k];
+      if (!el) return;
+      // key fields are never filled from the server, so an empty one means "leave as is";
+      // a key is cleared only through its own "clear" checkbox
+      var clear = sf.elements[k + '__clear'];
+      if (clear && clear.checked) { calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: '' })); return; }
+      var v = String(el.value == null ? '' : el.value).trim();
+      if (v === '') return;
+      calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: v }));
     });
     var btn = sf.querySelector('button[type=submit]');
     btn.disabled = true;

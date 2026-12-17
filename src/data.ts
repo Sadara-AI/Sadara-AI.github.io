@@ -53,7 +53,7 @@ export const looks: Look[] = [
 ]
 
 export const products: Product[] = [
-  { id: 'p1', name: 'عباية سوداء مطرزة', sku: 'ABY-1042', price: 480, category: 'عبايات', img: '/img/product-01.jpg', status: 'جاهز', looks: 6 },
+  { id: 'p1', name: 'عباية سوداء مطرزة', sku: 'ABY-1042', price: 480, category: 'عبايات', img: '/img/product-abaya.jpg', status: 'جاهز', looks: 6 },
   { id: 'p2', name: 'فستان ساتان بحمالات', sku: 'DRS-2210', price: 350, category: 'فساتين', img: '/img/product-02.jpg', status: 'جاهز', looks: 4 },
   { id: 'p3', name: 'بولو بيكيه زيتي', sku: 'PLO-1207', price: 145, category: 'بولو', img: '/img/product-03.jpg', status: 'قيد الإنشاء', looks: 2 },
   { id: 'p4', name: 'طقم كتان بيج', sku: 'SET-4410', price: 410, category: 'أطقم', img: '/img/product-04.jpg', status: 'جاهز', looks: 3 },

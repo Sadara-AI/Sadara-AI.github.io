@@ -56,8 +56,28 @@ const CAST: Record<string, Cast> = {
   m8: { gender: 'f', age: 7, look: 'a cheerful girl about seven years old, 115 cm, medium skin, long curly dark hair' }
 };
 
+// The garment type, from the product's category. A folded or cropped product photo hides the length and shape,
+// so the model is told what the garment is instead of guessing (a folded abaya came out as a short jacket).
+const GARMENT: Record<string, string> = {
+  'عبايات': 'an abaya: a loose, floor-length robe worn over clothing, reaching the ankles',
+  'فساتين': 'a dress',
+  'بولو': 'a polo shirt',
+  'تيشيرتات': 'a t-shirt',
+  'قمصان': 'a shirt',
+  'أطقم': 'a matching two-piece set: wear both pieces together',
+  'بناطيل': 'a pair of trousers',
+  'جاكيتات': 'a jacket',
+  'تنانير': 'a skirt'
+};
+
+/** Store text that reaches the prompt: one short line, no control characters. */
+function cleanText(v: unknown, max = 80) {
+  return String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
 /** Everything the image model is told. One template for every model and session. */
-function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, poseKey: string) {
+function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, poseKey: string,
+  garment: { name?: string; category?: string } = {}) {
   const kid = !!cast && cast.age < 13;
   const who = cast
     ? cast.look
@@ -77,9 +97,17 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
       'child fully dressed, no make-up, no adult styling.');
   }
 
+  const kind = GARMENT[cleanText(garment.category, 30)];
+  const name = cleanText(garment.name);
+  const what = [
+    kind ? `The garment is ${kind}.` : '',
+    name ? `Product name (Arabic): "${name}".` : '',
+    kind || name ? 'If the reference photo is folded or cropped, show the complete garment at its true length and shape.' : ''
+  ].filter(Boolean).join(' ');
+
   return [
     `Professional e-commerce fashion catalogue photo. The model is ${who}.`,
-    `The model wears the garment shown in the reference image. Pose: ${pose}. ${framing}.`,
+    `The model wears the garment shown in the reference image. ${what} Pose: ${pose}. ${framing}.`,
     `Setting: ${background}. Soft, even, flattering light; true-to-life colour; sharp fabric texture; realistic skin.`,
     ...rules,
     'Keep the garment exactly as in the reference: the same design, cut, neckline, sleeves, length, placket, buttons, ' +
@@ -128,8 +156,14 @@ async function runJob(admin: any, job: any) {
 
     const cast = CAST[String(session.model_key ?? '')] ?? null;
     const quality = String(job.quality ?? 'HD');
-    const size = quality === '4K' ? '4K' : quality === '2K' ? '2K' : '1K';
-    const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(session.pose_key ?? ''));
+    // OpenAI image models take an exact WIDTHxHEIGHT (they reject "2K"); the others take a size class plus aspect_ratio.
+    // Both forms are 3:4 portrait.
+    const pixelSize = model.startsWith('openai/');
+    const size = pixelSize
+      ? (quality === '4K' ? '2880x3840' : quality === '2K' ? '1536x2048' : '1152x1536')
+      : (quality === '4K' ? '4K' : quality === '2K' ? '2K' : '1K');
+    const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(session.pose_key ?? ''),
+      job.garment ?? {});
     // the reference image is stored once at session creation, so a retry never has to re-send it
     let refUrl: string | null = job.image_b64 || null;
     if (!refUrl && job.ref_path) {
@@ -155,7 +189,9 @@ async function runJob(admin: any, job: any) {
         'HTTP-Referer': 'https://studio.sadara-ai.com',
         'X-Title': 'Sadara Studio'
       },
-      body: JSON.stringify({ model, prompt, input_references: refs, response_format: 'url', size, aspect_ratio: '3:4' })
+      body: JSON.stringify(pixelSize
+        ? { model, prompt, input_references: refs, response_format: 'url', size }
+        : { model, prompt, input_references: refs, response_format: 'url', size, aspect_ratio: '3:4' })
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data?.error?.message ?? `openrouter_${r.status}`);
@@ -320,7 +356,9 @@ Deno.serve(async (req) => {
 
   const work = runJob(admin, {
     id: job.id, user_id: userId, session_id: sessionId, quality, credits: cost,
-    image_b64: imageB64, ref_path: refPath ?? null
+    image_b64: imageB64, ref_path: refPath ?? null,
+    // product name and category from the wizard, only used to describe the garment in the prompt
+    garment: { name: cleanText(body.garment?.name), category: cleanText(body.garment?.category, 30) }
   });
   // the response goes back now; the function keeps working after it
   const rt = (globalThis as any).EdgeRuntime;

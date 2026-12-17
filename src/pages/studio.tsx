@@ -214,7 +214,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         const r = await fetch(SB_URL + '/functions/v1/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ session_id: String(ins.data.id), ref_path: refPath, quality })
+          // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
+          body: JSON.stringify({
+            session_id: String(ins.data.id), ref_path: refPath, quality,
+            garment: upload ? {} : { name: product.name, category: product.category }
+          })
         })
         const j = await r.json()
         if (!j.ok || !j.job_id) throw new Error(j.reason || 'failed')
