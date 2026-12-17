@@ -151,7 +151,7 @@ function Uploader() {
       )}
 
       <div className="tiny muted center" style={{ marginTop: 10 }}>
-        {t('تبقى صورتك على جهازك، ولا تُرفع إلى أي خادم في هذه التجربة.', 'Your photo stays on your device; nothing is uploaded in this try.')}
+        {t('تُستخدم صورتك لإنشاء هذه الصورة فقط. لا حساب، ولا تُحفظ في مكتبة.', 'Your photo is used only to make this one image. No account, and it is not saved to a library.')}
       </div>
 
       <div style={{
