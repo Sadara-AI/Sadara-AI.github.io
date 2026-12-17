@@ -677,8 +677,6 @@
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('mail') + 'البريد</h2></div>' +
           '<div class="a-fields">' +
             field(s, 'resend_api_key', 'مفتاح Resend', 'password', 're_...') +
-            field(s, 'email_from', 'مرسل البريد', 'text', 'استوديو صدارة <hello@sadara-ai.com>') +
-            field(s, 'email_enabled', 'تفعيل بريد الحساب', 'text', 'false', 'اكتب true للتفعيل.') +
           '</div></section>' +
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة</h2></div>' +
           '<div class="a-fields">' +
@@ -693,7 +691,7 @@
     var c = U.sb();
     if (!c) return;
     var msg = document.getElementById('a-settings-msg');
-    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits', 'resend_api_key', 'email_from', 'email_enabled'];
+    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits', 'resend_api_key'];
     var calls = [];
     fields.forEach(function (k) {
       var el = sf.elements[k];
