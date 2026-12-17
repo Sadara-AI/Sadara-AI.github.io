@@ -25,9 +25,9 @@ function Aside() {
         <div className="small" style={{ marginTop: 14, color: 'rgba(247,244,239,.6)' }}>نورة · متجر عبايات · الرياض</div>
       </div>
       <ul className="checklist checklist--pine small" style={{ color: 'rgba(247,244,239,.85)' }}>
-        <li>1200 رصيد في الباقة الاحترافية</li>
-        <li>جودة حتى 4K في باقة الأعمال</li>
-        <li>بدون بطاقة عند التجربة</li>
+        <li>صورة واحدة مجانية عند التسجيل، بدون بطاقة</li>
+        <li>صور بدقة 1752×2336 بكسل، جاهزة للكتالوج</li>
+        <li>واجهة عربية من الرفع حتى التنزيل</li>
       </ul>
     </aside>
   )
