@@ -8,7 +8,7 @@ import { AppShell, Ico } from '../components'
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS } from './studio'
-import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, type Job } from '../cloud'
+import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -421,6 +421,7 @@ export function MyGallery() {
       setJobs(now)
       if (finished.length) {
         setReload((x) => x + 1)
+        invalidateAccount()
         void cl.sb.rpc('mark_jobs_seen')
         jobBadgeStore.set(0)
       }
@@ -444,6 +445,7 @@ export function MyGallery() {
       if (!out.ok) { setNote(out.reason === 'credits' ? 'الرصيد لا يكفي لإعادة المحاولة.' : 'تعذّرت إعادة المحاولة.'); return }
       // the old failure must stop rendering the moment the retry is accepted: it becomes the running tile
       await cl.sb.rpc('dismiss_job', { p_id: j.id })
+      invalidateAccount()
       setJobs((prev) => [
         ...prev.filter((x) => x.id !== j.id),
         { ...j, id: String(out.job_id), status: 'queued', stage: 'queued', stage_at: new Date().toISOString(), error: null, cleared: false }
