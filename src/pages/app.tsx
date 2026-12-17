@@ -133,7 +133,7 @@ function RecentSessions() {
                 <span className="dshoot__thumb"><Ico name="camera" /></span>
                 <span className="dshoot__txt">
                   <b>{t(sessionTitle(s.source))}</b>
-                  <small><bdi>{date(s.created_at)}</bdi> · {nImages(s.images, lang)}</small>
+                  <small style={{ whiteSpace: 'nowrap' }}><bdi>{date(s.created_at)}</bdi> · {nImages(s.images, lang)}</small>
                 </span>
               </div>
             </td>
