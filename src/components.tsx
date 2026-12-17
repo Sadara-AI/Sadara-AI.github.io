@@ -62,7 +62,10 @@ const resourceLinks = [
 export function Brand({ dark = false }: { dark?: boolean }) {
   return (
     <Link to="/" className="brand" style={dark ? { color: 'var(--paper)' } : undefined} aria-label="استوديو صدارة، الصفحة الرئيسية">
-      <span className="brand__mark">ص<span>·</span></span>
+      <span className="brand__mark" aria-hidden="true">
+        {/* the logo: a model framed in a camera viewfinder */}
+        <svg viewBox="0 0 32 32"><path className="brand__frame" d="M8 12V9.2C8 8.5 8.5 8 9.2 8H12M20 8h2.8c.7 0 1.2.5 1.2 1.2V12M24 20v2.8c0 .7-.5 1.2-1.2 1.2H20M12 24H9.2C8.5 24 8 23.5 8 22.8V20" /><circle className="brand__fig" cx="16" cy="12.3" r="2.2" /><path className="brand__fig" d="M13.7 15.4h4.6l2.5 6.2h-9.6z" /></svg>
+      </span>
       <span>
         صدارة
         <small>STUDIO</small>

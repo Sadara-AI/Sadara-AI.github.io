@@ -107,6 +107,9 @@
       (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>';
   }
 
+  // the logo: a model framed in a camera viewfinder (same drawing as Brand() in src/components.tsx)
+  var MARK = '<svg viewBox="0 0 32 32"><path class="a-mark__frame" d="M8 12V9.2C8 8.5 8.5 8 9.2 8H12M20 8h2.8c.7 0 1.2.5 1.2 1.2V12M24 20v2.8c0 .7-.5 1.2-1.2 1.2H20M12 24H9.2C8.5 24 8 23.5 8 22.8V20"/><circle class="a-mark__fig" cx="16" cy="12.3" r="2.2"/><path class="a-mark__fig" d="M13.7 15.4h4.6l2.5 6.2h-9.6z"/></svg>';
+
   function toast(msg, tone) {
     var wrap = document.getElementById('a-toasts');
     if (!wrap) {
@@ -131,7 +134,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=5';
+    l.href = '/admin.css?v=6';
     document.head.appendChild(l);
   }
   function mount() {
@@ -154,7 +157,7 @@
     host.innerHTML =
       '<div class="a-auth">' +
         '<section class="a-auth__card">' +
-          '<div class="a-auth__brand"><span class="a-mark">S</span><span><small>SADARA</small><b>لوحة المالك</b></span></div>' +
+          '<div class="a-auth__brand"><span class="a-mark" aria-hidden="true">' + MARK + '</span><span><small>SADARA</small><b>لوحة المالك</b></span></div>' +
           '<h1 class="a-h1">دخول الإدارة</h1>' +
           '<p class="a-muted">هذه اللوحة تقرأ بيانات حقيقية من قاعدة المشروع. الدخول بحساب المالك فقط.</p>' +
           (msg ? '<p class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(msg) + '</span></p>' : '') +
@@ -199,7 +202,7 @@
     }).join('');
     return '' +
       '<div class="a-side__brand">' +
-        '<a href="#overview" class="a-brand"><span class="a-mark">S</span><span><small>SADARA</small><b>لوحة المالك</b></span></a>' +
+        '<a href="#overview" class="a-brand"><span class="a-mark" aria-hidden="true">' + MARK + '</span><span><small>SADARA</small><b>لوحة المالك</b></span></a>' +
         '<button class="a-iconbtn a-side__close" data-act="drawer-close" aria-label="إغلاق القائمة">' + ico('x') + '</button>' +
       '</div>' +
       '<div class="a-side__scroll">' +
