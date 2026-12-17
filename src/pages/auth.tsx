@@ -29,9 +29,9 @@ function Aside() {
         <p className="quote">{t('صورة منتج واحدة تكفي لتبدأ تشكيلتك على عارضين، بخلفيات وكادرات جاهزة للنشر.', 'One product photo is all you need to start your collection on models, with backgrounds and framing ready to publish.')}</p>
       </div>
       <ul className="checklist checklist--pine small" style={{ color: 'rgba(247,244,239,.85)' }}>
-        <li>{t('صورة واحدة مجانية عند التسجيل، بدون بطاقة', 'One free image when you sign up, no card needed')}</li>
-        <li>{t('صور بدقة 1752×2336 بكسل، جاهزة للكتالوج', 'Images at 1752×2336 pixels, ready for your catalog')}</li>
-        <li>{t('واجهة عربية من الرفع حتى التنزيل', 'An Arabic interface from upload to download')}</li>
+        <li>{t('5 صور مجانية عند التسجيل، بدون بطاقة', '5 free images when you sign up, no card needed')}</li>
+        <li>{t('جودة HD و2K و4K، بمقاس كل منصة', 'HD, 2K or 4K, sized for every platform')}</li>
+        <li>{t('بالعربية والإنجليزية، من الرفع حتى التنزيل', 'In Arabic or English, from upload to download')}</li>
       </ul>
     </aside>
   )

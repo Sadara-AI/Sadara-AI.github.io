@@ -447,7 +447,63 @@
     }
   }
 
+  /* ---------- links from auth emails (sign-in link, confirm sign-up, recovery, invite) ----------
+     Supabase sends the visitor back with #access_token=... (or #error=...), ?code=... or ?token_hash=...&type=...
+     Nothing else loads the library on the public pages, so without this the token was never read: the visitor
+     stayed signed out and the token stayed in the address bar. */
+  function authLinkInUrl() {
+    var h = location.hash || '', q = location.search || '';
+    if (/[#&](access_token|error|error_code|error_description)=/.test(h)) return 'hash';
+    if (/[?&]token_hash=/.test(q)) return 'otp';
+    if (/[?&]code=/.test(q)) return 'code';
+    return '';
+  }
+  function cleanUrl(to) {
+    // the token must never linger in the address bar, history or a shared link
+    try { history.replaceState(null, '', to || location.pathname); } catch (e) {}
+  }
+  function goSpa(to) {
+    cleanUrl(to);
+    // React Router follows popstate, so this changes page without a reload (and keeps the toast on screen)
+    try { window.dispatchEvent(new PopStateEvent('popstate')); } catch (e) {}
+  }
+  function handleAuthLink() {
+    var kind = authLinkInUrl();
+    if (!kind) return false;
+    var h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+    var q = new URLSearchParams(location.search || '');
+    var type = h.get('type') || q.get('type') || '';
+    var failed = function () {
+      goSpa(lp('/login'));
+      toast(L('رابط الدخول منتهي الصلاحية أو استُخدم من قبل. سجّل الدخول بكلمة المرور، أو اطلب رابطاً جديداً.',
+        'This sign-in link has expired or was already used. Sign in with your password, or ask for a new link.'), false);
+    };
+    if (kind === 'hash' && (h.get('error') || h.get('error_code'))) { failed(); return true; }
+    ready(function () {
+      var c = sb();
+      if (!c) { failed(); return; }
+      var done = function (session) {
+        if (!session) { failed(); return; }
+        try { localStorage.setItem(GATE_KEY, JSON.stringify({ via: 'link', at: Date.now() })); } catch (e) {}
+        // a recovery link signs the visitor in so they can set a new password; there is no separate reset page
+        var to = type === 'recovery' ? lp('/app/settings') + '#password' : lp('/app');
+        cleanUrl(location.pathname);
+        location.replace(to);
+      };
+      if (kind === 'otp') {
+        c.auth.verifyOtp({ token_hash: q.get('token_hash'), type: type || 'magiclink' })
+          .then(function (r) { done(r && r.data ? r.data.session : null); }, failed);
+        return;
+      }
+      // #access_token and ?code are read by the client itself when it is created (detectSessionInUrl);
+      // getSession waits for that to finish
+      c.auth.getSession().then(function (r) { done(r && r.data ? r.data.session : null); }, failed);
+    });
+    return true;
+  }
+
   function start() {
+    handleAuthLink();
     var p = path();
     if (isAdminPath(p)) { loadAdmin(); return; }
     hookDemo();
