@@ -19,10 +19,7 @@ function Aside() {
     <aside className="auth__aside">
       <Brand dark />
       <div>
-        <p className="quote">
-          «من صورة منتج واحدة إلى تشكيلة كاملة على عارضين. هذا ما كان يستغرق أسبوعين.»
-        </p>
-        <div className="small" style={{ marginTop: 14, color: 'rgba(247,244,239,.6)' }}>نورة · متجر عبايات · الرياض</div>
+        <p className="quote">صورة منتج واحدة تكفي لتبدأ تشكيلتك على عارضين، بخلفيات وكادرات جاهزة للنشر.</p>
       </div>
       <ul className="checklist checklist--pine small" style={{ color: 'rgba(247,244,239,.85)' }}>
         <li>صورة واحدة مجانية عند التسجيل، بدون بطاقة</li>
