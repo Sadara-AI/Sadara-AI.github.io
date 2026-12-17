@@ -1279,3 +1279,6 @@ body:has(.lb) { overflow: hidden; }
 @media (max-width: 420px) {
   .galfilters__day { width: 132px; }
 }
+
+/* the custom range, spelled out in the app's own date format beside the native pickers */
+.galfilters__said { white-space: nowrap; }
