@@ -141,7 +141,7 @@
      verifies each token, so nothing here can be bypassed by editing this file. Tokens are single-use:
      captchaReset() after every request that sent one. If the script is blocked, requests go without a token
      and Supabase decides (it refuses them once CAPTCHA is switched on). */
-  var TS_KEY = '0x4AAAAAAFQ3s2MCiIg7mmk9';
+  var TS_KEY = '0x4AAAAAAGzWM_SlGStEqePQ'; // Cloudflare widget "Sadara Studio auth" (studio.sadara-ai.com, localhost)
   var TS_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
   var ts = { id: null, host: null, token: null, loading: null };
   function tsLoad() {
