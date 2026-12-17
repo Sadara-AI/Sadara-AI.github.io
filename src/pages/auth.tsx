@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Link, useNav, useT, L, tNow, localPath, currentLang } from '../i18n'
 import { Brand } from '../components'
-import { captchaPrepare, captchaReset, captchaToken, googleEnabled, useCloud, type Sb } from '../cloud'
+import { captchaPrepare, captchaReset, captchaToken, googleEnabled, takeSessionEnded, useCloud, type Sb } from '../cloud'
 
 /** Google's own mark (brand colours are Google's, not ours). */
 function GoogleMark() {
@@ -106,6 +106,8 @@ export function Login() {
   const [pass, setPass] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  // a session that ended on its own says so here, instead of the user finding an empty login form
+  const [ended] = useState(() => takeSessionEnded())
 
   useEffect(() => { if (status === 'in') nav('/app', { replace: true }) }, [status, nav])
   useEffect(() => { captchaPrepare() }, [])
@@ -137,6 +139,7 @@ export function Login() {
         <form className="auth__form" onSubmit={submit}>
           <h1 style={{ fontSize: '1.9rem' }}>{t('أهلاً بعودتك', 'Welcome back')}</h1>
           <p className="small muted">{t('سجّل الدخول لمتابعة جلساتك وصورك.', 'Sign in to pick up your sessions and images.')}</p>
+          {ended && <div className="notice notice--warn" role="status" style={{ marginBottom: 14 }}>{t('انتهت جلستك. سجّل الدخول من جديد لتكمل من حيث توقفت.', 'Your session ended. Sign in again to pick up where you left off.')}</div>}
           <GoogleButton sb={sb} />
           <div className="field">
             <label htmlFor="email">{t('البريد الإلكتروني', 'Email')}</label>
