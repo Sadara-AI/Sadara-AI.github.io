@@ -294,9 +294,9 @@ export function Products() {
 
 type Pic = { id: string; url: string; full?: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean }
 
-type Fmt = 'orig' | 'png' | 'webp'
-const FMT_LABEL: Record<Fmt, string> = { orig: 'الأصلي', png: 'PNG', webp: 'WebP' }
-const FMT_MIME: Record<Fmt, string> = { orig: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+type Fmt = 'orig' | 'jpg' | 'png' | 'webp'
+const FMT_LABEL: Record<Fmt, string> = { orig: 'الأصلي', jpg: 'JPG', png: 'PNG', webp: 'WebP' }
+const FMT_MIME: Record<Fmt, string> = { orig: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
 
 // a signed URL dropped into an anchor navigates instead of saving, so every download is
 // fetched into a blob first: the browser then honours the file name and saves it to Downloads
@@ -312,7 +312,7 @@ async function toFormat(src: string, fmt: Fmt): Promise<Blob> {
   const ctx = c.getContext('2d')
   if (!ctx) throw new Error('canvas')
   ctx.drawImage(bmp, 0, 0)
-  const out = await new Promise<Blob | null>((res) => c.toBlob(res, FMT_MIME[fmt], fmt === 'webp' ? 0.9 : undefined))
+  const out = await new Promise<Blob | null>((res) => c.toBlob(res, FMT_MIME[fmt], fmt === 'webp' ? 0.9 : fmt === 'jpg' ? 0.92 : undefined))
   bmp.close()
   if (!out) throw new Error('encode')
   return out
@@ -533,6 +533,11 @@ export function MyGallery() {
   const picked = list.filter((p) => sel.includes(p.id))
   const pickedExts = [...new Set(picked.map(extOf))]
   const origLabel = pickedExts.length === 1 ? `الأصلي (${pickedExts[0].toUpperCase()})` : 'الأصلي'
+  // a format the original already is would only repeat «الأصلي», so it is left out (the viewer, or a selection of one format)
+  const ctxExts = cur ? [extOf(cur)] : pickedExts
+  const fmtOpts = (Object.keys(FMT_LABEL) as Fmt[]).filter((f) => f === 'orig' || !(ctxExts.length === 1 && ctxExts[0] === f))
+  const fmtKey = fmtOpts.join()
+  useEffect(() => { if (!fmtKey.split(',').includes(fmt)) setFmt('orig') }, [fmtKey, fmt])
   // closing the viewer clears its confirmation too: the message belongs to the viewer that showed it
   const closeLb = () => { setOpen(null); setNote(''); setSaved(null) }
   // the file name is Latin, so it gets its own LTR isolate inside the Arabic sentence
@@ -555,7 +560,7 @@ export function MyGallery() {
               <>
                 <label className="sr-only" htmlFor="g-fmt">صيغة التنزيل</label>
                 <select id="g-fmt" className="select selbar__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
-                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => (
+                  {fmtOpts.map((f) => (
                     <option key={f} value={f}>{f === 'orig' ? origLabel : FMT_LABEL[f]}</option>
                   ))}
                 </select>
@@ -650,8 +655,8 @@ export function MyGallery() {
                 <button type="button" className="iconbtn" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label="التالية"><Ico name="arrowLeft" /></button>
                 <label className="sr-only" htmlFor="lb-fmt">صيغة التنزيل</label>
                 <select id="lb-fmt" className="select lb__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
-                  {(Object.keys(FMT_LABEL) as Fmt[]).map((f) => (
-                    <option key={f} value={f}>{f === 'orig' ? (cur ? `الأصلي (${extOf(cur).toUpperCase()})` : FMT_LABEL.orig) : FMT_LABEL[f]}</option>
+                  {fmtOpts.map((f) => (
+                    <option key={f} value={f}>{f === 'orig' ? `الأصلي (${extOf(cur).toUpperCase()})` : FMT_LABEL[f]}</option>
                   ))}
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : 'تنزيل'}</button>
