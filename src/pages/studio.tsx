@@ -302,6 +302,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     if (cl.status !== 'in' || !cl.sb || !cl.user) { setReal(false); setRunning(true); return }
     setReal(true)
     setRunning(true)
+    // every session this run opens: a failure has to close them, or they sit as «pending» in the admin forever
+    const opened: string[] = []
     try {
       const src = upload || product.img
       const blob = await refImage(await (await fetch(src)).blob())
@@ -310,8 +312,21 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       const refPath = `${cl.user.id}/refs/${crypto.randomUUID()}.${ext}`
       const up = await cl.sb.storage.from('generated').upload(refPath, blob, { contentType: blob.type || 'image/jpeg', upsert: true })
       if (up.error) throw new Error('upload')
-      const { data: sess } = await cl.sb.auth.getSession()
-      const token = sess?.session?.access_token
+      // The token is read here and refreshed on demand. A session revoked while the tab sat open used to be sent
+      // as-is: the function answered 401 and the wizard showed the generic "could not create the image" line.
+      const authToken = async (force = false) => {
+        if (force) { const r = await cl.sb.auth.refreshSession(); return r?.data?.session?.access_token ?? null }
+        const { data } = await cl.sb.auth.getSession()
+        const sess = data?.session
+        if (!sess) return null
+        // refresh one that is about to expire rather than send a token the server may already have dropped
+        if (sess.expires_at && sess.expires_at * 1000 - Date.now() < 30000) {
+          const r = await cl.sb.auth.refreshSession()
+          return r?.data?.session?.access_token ?? sess.access_token
+        }
+        return sess.access_token
+      }
+      let token = await authToken()
       if (!token) throw new Error('auth')
       // one image per chosen pose: the estimate shown in the rail is poses x unit
       const urls: string[] = []
@@ -330,17 +345,29 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           source: demoMode ? 'demo' : 'upload'
         }).select('id').single()
         if (ins.error || !ins.data) throw new Error('session')
-        const r = await fetch(SB_URL + '/functions/v1/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-          // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
-          body: JSON.stringify({
-            session_id: String(ins.data.id), ref_path: refPath, quality, aspect_ratio: ratio,
-            garment: upload ? {} : { name: product.name, category: product.category }
+        opened.push(String(ins.data.id))
+        const post = async (t: string) => {
+          const res = await fetch(SB_URL + '/functions/v1/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + t },
+            // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
+            body: JSON.stringify({
+              session_id: String(ins.data.id), ref_path: refPath, quality, aspect_ratio: ratio,
+              garment: upload ? {} : { name: product.name, category: product.category }
+            })
           })
-        })
-        const j = await r.json()
-        if (!j.ok || !j.job_id) throw new Error(j.reason || 'failed')
+          let out: { ok?: boolean; job_id?: string; reason?: string; credits_left?: number } | null = null
+          try { out = await res.json() } catch { out = null }
+          return { res, out }
+        }
+        let { res, out: j } = await post(token)
+        if (res.status === 401) {
+          // the session was revoked server-side: refresh once, then stop instead of reporting a generic failure
+          const fresh = await authToken(true)
+          if (fresh && fresh !== token) { token = fresh; ({ res, out: j } = await post(fresh)) }
+        }
+        if (res.status === 401) throw new Error('auth')
+        if (!j || !j.ok || !j.job_id) throw new Error(j?.reason || 'failed')
         if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
         // the job runs on the server: poll its real stage instead of guessing with a timer
         let img: { url: string; res: string } | null = null
@@ -376,7 +403,21 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     } catch (e) {
       const why = String((e as Error)?.message || '')
       // technical reasons stay in the jobs table for the admin; the user gets plain words
-      setGenErr(why === 'credits'
+      const lostSession = why === 'auth'
+      // close the sessions this run opened: no job was created, so the server never touched them
+      if (opened.length) {
+        try {
+          await cl.sb.from('sessions').update({ status: 'failed', error: why || 'failed' }).in('id', opened)
+        } catch { /* the row stays pending if even this fails; the message below still tells the user */ }
+      }
+      if (lostSession) {
+        // a dead session cannot be repaired from here, and every later action would fail the same way:
+        // clear it so the app goes back to the sign-in form instead of looking alive
+        try { await cl.sb.auth.signOut() } catch { /* the session is already gone */ }
+      }
+      setGenErr(lostSession
+        ? t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')
+        : why === 'credits'
         ? t('رصيدك لا يكفي لإنشاء هذه الإطلالة. لم يُخصم رصيد.', 'You do not have enough credits for this look. No credits were used.')
         : t('تعذّر إنشاء الصورة. لم يُخصم رصيد. حاول مرة أخرى.', 'We could not create the image. No credits were used. Please try again.'))
       setRunning(false)
