@@ -373,61 +373,10 @@
       if (leaves.length) setLeaf(leaves[0], n.images);
     });
 
-    // app home: stat cards and the recent-shoots table carry data-sync hooks
+    // app home: the stat cards carry data-sync hooks (the sessions table is rendered in React)
     [['products', n.products], ['sessions', n.sessionCount], ['images', n.images], ['credits', n.credits]].forEach(function (kv) {
       [].slice.call(document.querySelectorAll('[data-sync="' + kv[0] + '"]')).forEach(function (el) { setLeaf(el, kv[1]); });
     });
-    var shootBody = document.querySelector('tbody[data-sync="shoots"]');
-    if (shootBody && !shootBody.getAttribute('data-sb-synced')) {
-      shootBody.setAttribute('data-sb-synced', '1');
-      var STATUS = { completed: [L('مكتملة', 'Completed'), 'tag--pine'], done: [L('مكتملة', 'Completed'), 'tag--pine'], sample: [L('عيّنة', 'Sample'), ''], processing: [L('قيد المعالجة', 'Processing'), 'tag--clay'], pending: [L('قيد المعالجة', 'Processing'), 'tag--clay'], failed: [L('فشلت', 'Failed'), 'tag--clay'] };
-      shootBody.innerHTML = n.sessions.length ? n.sessions.map(function (s) {
-        var d = new Date(s.created_at);
-        var date = isNaN(d) ? '' : d.toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'short' });
-        var who = s.gender === 'f' ? L('أنثى', 'Female') : s.gender === 'm' ? L('ذكر', 'Male') : '—';
-        var st = STATUS[s.status] || [s.status || '—', ''];
-        return '<tr>' +
-          '<td><div class="dshoot"><span class="dshoot__thumb">' + ico('camera') + '</span>' +
-            '<span class="dshoot__txt"><b>' + L('جلسة ', 'Session ') + esc(s.source || 'demo') + '</b><small>' + date + L(' · 1 صورة', ' · 1 image') + '</small></span></div></td>' +
-          '<td class="hide-sm muted small">' + who + '</td>' +
-          '<td><span class="tag dot-status ' + st[1] + '">' + esc(st[0]) + '</span></td>' +
-          '<td class="hide-sm" style="text-align:end"><a href="' + lp('/app/gallery') + '" class="btn btn--ghost btn--sm">' + L('عرض التفاصيل', 'View details') + '</a></td>' +
-        '</tr>';
-      }).join('') : '<tr class="table__empty-row"><td colspan="4"><div class="table__empty">' + ico('camera', 'sd-empty-ico') +
-        '<b>' + L('لا جلسات بعد', 'No sessions yet') + '</b><span>' + L('ابدأ أول جلسة لترى صور منتجك على عارض.', 'Start your first session to see your product on a model.') + '</span></div></td></tr>';
-    }
-
-    // sessions table
-    var rows = [].slice.call(document.querySelectorAll('tr'));
-    var sessionRows = rows.filter(function (tr) {
-      var t = tr.textContent || '';
-      return t.indexOf('مكتملة') > -1 || t.indexOf('قيد المعالجة') > -1 || t.indexOf('فاشلة') > -1 ||
-        t.indexOf('Completed') > -1 || t.indexOf('Processing') > -1 || t.indexOf('Failed') > -1;
-    });
-    if (sessionRows.length) {
-      var tbody = sessionRows[0].parentElement;
-      var cols = sessionRows[0].children.length;
-      if (tbody && !tbody.getAttribute('data-sb-synced')) {
-        tbody.setAttribute('data-sb-synced', '1');
-        if (!n.sessions.length) {
-          tbody.innerHTML = '<tr><td colspan="' + cols + '" style="padding:16px;color:#6B6357;font-size:.85rem">' +
-            L('لا جلسات حقيقية بعد. أول تجربة من الصفحة الرئيسية أو أول استيراد يظهر هنا.', 'No real sessions yet. Your first try from the home page or your first import shows up here.') + '</td></tr>';
-        } else {
-          tbody.innerHTML = n.sessions.map(function (s) {
-            var d = new Date(s.created_at);
-            var date = isNaN(d) ? '' : d.toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'short' });
-            var who = s.gender === 'f' ? L('أنثى', 'Female') : s.gender === 'm' ? L('ذكر', 'Male') : '—';
-            return '<tr>' +
-              '<td>' + L('جلسة ', 'Session ') + esc(s.source || 'demo') + '</td>' +
-              '<td>' + who + '</td>' +
-              '<td class="mono">1</td>' +
-              '<td>' + date + '</td>' +
-              '<td><span class="pill">' + esc(s.status) + '</span></td>' +
-              '</tr>';
-          }).join('');
-        }
-      }
-    }
 
   }
 
