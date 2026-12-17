@@ -404,7 +404,8 @@
             '<li><span>قاعدة البيانات</span>' + badge('متصلة · ' + num(S.latency) + 'ms', 'ok') + '</li>' +
             '<li><span>المصادقة</span>' + badge('تعمل', 'ok') + '</li>' +
             '<li><span>الموديل</span><b class="a-code" dir="ltr">' + esc(settings.generation_model || 'غير محدد') + '</b></li>' +
-            '<li><span>رصيد التجربة</span><b dir="ltr">' + esc(settings.trial_credits || '150') + '</b></li>' +
+            '<li><span>رصيد الترحيب</span><b dir="ltr">' + esc(settings.trial_credits || '150') + '</b></li>' +
+            '<li><span>تجربة اليوم</span><b dir="ltr">' + num(Number(st.trial_used_today || 0)) + ' / ' + esc(String(settings.trial_daily_cap == null || settings.trial_daily_cap === '' ? '30' : settings.trial_daily_cap)) + '</b></li>' +
           '</ul>' +
           '<ul class="a-kv" id="a-or" aria-live="polite">' + orRows() + '</ul>' +
         '</div>' +
@@ -695,6 +696,14 @@
       '<select class="a-select a-select--wide" name="' + key + '" aria-label="' + label + '">' + opts.join('') + '</select>' +
       (hint ? '<small>' + hint + '</small>' : '') + '</label>';
   }
+  // the cap only means something next to what it has already let through today
+  function trialToday(s) {
+    var cap = Number(String(s.trial_daily_cap == null ? '' : s.trial_daily_cap).replace(/[^0-9.-]/g, ''));
+    if (!isFinite(cap)) cap = 30;
+    var used = Number((S.stats && S.stats.trial_used_today) || 0);
+    if (cap === 0) return 'التجربة متوقفة الآن · مستخدم اليوم ' + num(used) + ' صورة';
+    return 'مستخدم اليوم ' + num(used) + ' من ' + num(cap) + ' صورة · يتجدد مع بداية اليوم بتوقيت القاهرة';
+  }
   function viewSettings() {
     var s = (S.stats && S.stats.settings) || {};
     return pageHead('الإعدادات', 'المفاتيح تُحفظ في قاعدة البيانات ولا تُعاد إلى المتصفح. الحقول الفارغة لا تغيّر القيمة الحالية.') +
@@ -704,6 +713,7 @@
             modelSelect(s) +
             modelSelect(s, 'trial_model', 'موديل التجربة من برة', 'لتجربة الصفحة الرئيسية وحدها، منفصل عن موديل التطبيق. إن كان «بدون اختيار» تبقى التجربة مغلقة.') +
             field(s, 'trial_daily_cap', 'سقف التجربة اليومي (صورة في اليوم)', 'number', '30', 'أقصى عدد صور تجربة في اليوم لكل الموقع. 0 يعني إيقاف التجربة، والحد الأقصى 500.') +
+            '<p class="a-muted a-trialcount">' + trialToday(s) + '</p>' +
             field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً للإبقاء على المفتاح الحالي.') +
           '</div></section>' +
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة</h2></div>' +
