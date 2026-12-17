@@ -76,6 +76,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [step, setStep] = useState(0)
   const [productId, setProductId] = useState<string>((qsProduct ?? products[0]).id)
   const [upload, setUpload] = useState<string | null>(qsSrc)
+  // the sample garments are an offer, never the default: nothing is preselected unless he asks for a trial
+  const [demoMode, setDemoMode] = useState(!!qsProduct)
+  const [chosenId, setChosenId] = useState<string | null>(qsProduct ? qsProduct.id : null)
   const [uploadName] = useState(qsSrc ? (qs.get('name') || '').slice(0, 120) : '')
   const [modelId, setModelId] = useState(() => (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
   const [picked, setPicked] = useState<string[]>([poses[0], poses[1]])
@@ -142,7 +145,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const clearModelFilters = () => { setMq(''); setGroup('الكل'); setCountry('all'); setOnlySuited(false) }
   /** Picking a product also picks a model suited to it, unless the current one already suits. */
   const pickProduct = (id: string) => {
-    setProductId(id); setUpload(null)
+    setProductId(id); setUpload(null); setChosenId(id)
     const keys = SUITS[products.find((p) => p.id === id)!.category] || []
     const fits = (m: (typeof models)[number]) => keys.some((k) => m.note.includes(k))
     if (!fits(model)) { const m = models.find(fits); if (m) setModelId(m.id) }
@@ -190,7 +193,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           model_key: modelId,
           background_key: bg,
           pose_key: pose,
-          status: 'pending'
+          status: 'pending',
+          source: demoMode ? 'demo' : 'upload'
         }).select('id').single()
         if (ins.error || !ins.data) throw new Error('session')
         const r = await fetch(SB_URL + '/functions/v1/generate', {
@@ -302,38 +306,49 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 {upload && <span className="pick__check"><Ico name="check" /></span>}
               </button>
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => {
-                const f = e.target.files?.[0]; if (f) setUpload(URL.createObjectURL(f))
+                const f = e.target.files?.[0]; if (f) { setUpload(URL.createObjectURL(f)); setChosenId(null) }
               }} />
-              {filteredProducts.slice(0, limit).map((p) => {
+              {demoMode && filteredProducts.slice(0, limit).map((p) => {
                 const on = productId === p.id && !upload
                 return (
                   <button key={p.id} onClick={() => pickProduct(p.id)} className={`pick${on ? ' is-on' : ''}`} aria-pressed={on}>
                     <span className="pick__img"><Photo src={p.img} /></span>
                     <span className="pick__meta"><b>{p.name}</b><small><span>{p.category}</span><span dir="ltr">{p.sku}</span></small></span>
+                    {demoMode && <span className="pick__badge pick__badge--demo">تجريبي</span>}
                     {p.status !== 'جاهز' && <span className="pick__badge">{p.status}</span>}
                     {on && <span className="pick__check"><Ico name="check" /></span>}
                   </button>
                 )
               })}
             </div>
-            {!filteredProducts.length && (
+            {!demoMode && !upload && (
+              <div className="empty-mini">
+                <Ico name="shirt" />
+                <b>لا منتجات في حسابك بعد</b>
+                <span>ارفع صورة منتج لتبدأ، أو جرّب الخطوات بمنتج تجريبي.</span>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setDemoMode(true); pickProduct(products[0].id) }}>جرّب بمنتج تجريبي</button>
+              </div>
+            )}
+            {demoMode && !filteredProducts.length && (
               <div className="empty-mini">
                 <Ico name="search" />
                 <b>لا منتجات تطابق البحث</b>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={clearProductFilters}>مسح الفلاتر</button>
               </div>
             )}
-            {filteredProducts.length > limit && (
+            {demoMode && filteredProducts.length > limit && (
               <div style={{ textAlign: 'center', marginTop: 16 }}>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => setLimit(limit + PAGE)}>عرض المزيد ({filteredProducts.length - limit})</button>
               </div>
             )}
             <div className="wizard__actions">
-              <span className="wizard__sel">
-                <img src={sourceImg} alt="" />
-                <span><small>المنتج المختار</small><b>{upload ? (uploadName || 'صورة من جهازك') : product.name}</b></span>
-              </span>
-              <button className="btn btn--clay" onClick={() => setStep(1)}>التالي: العارض<Ico name="arrowLeft" /></button>
+              {(upload || chosenId) && (
+                <span className="wizard__sel">
+                  <img src={sourceImg} alt="" />
+                  <span><small>المنتج المختار</small><b>{upload ? (uploadName || 'صورة من جهازك') : product.name}</b>{demoMode && <em className="pick__badge pick__badge--demo">تجريبي</em>}</span>
+                </span>
+              )}
+              <button className="btn btn--clay" onClick={() => setStep(1)} disabled={!upload && !chosenId}>التالي: العارض<Ico name="arrowLeft" /></button>
             </div>
           </div>
         )}
