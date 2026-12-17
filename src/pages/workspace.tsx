@@ -10,7 +10,7 @@ import { plansEn } from '../en'
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, RATIO_OPTS, poses as POSES } from './studio'
-import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -489,17 +489,15 @@ export function MyGallery() {
 
   const retryJob = async (j: Job) => {
     try {
-      const { data: sess } = await cl.sb.auth.getSession()
-      const token = sess?.session?.access_token
-      if (!token) { setNote(t('سجّل الدخول لإعادة المحاولة.', 'Sign in to try again.')); return }
-      const r = await fetch(SB_URL + '/functions/v1/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-        // the server reuses the failed job's photo, shape, quality and garment
-        body: JSON.stringify({ retry_job: j.id })
-      })
-      const out = await r.json()
-      if (!out.ok) { setNote(out.reason === 'credits' ? t('الرصيد لا يكفي لإعادة المحاولة.', 'Not enough credits to try again.') : t('تعذّرت إعادة المحاولة.', 'Could not try again.')); return }
+      // shared call: the token is refreshed when needed and a 401 is retried once before anything is reported
+      const r = await callFn<{ ok?: boolean; job_id?: string; reason?: string }>('generate', { retry_job: j.id })
+      if (r.auth) {
+        setNote(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.'))
+        try { await cl.sb.auth.signOut() } catch { /* the session is already gone */ }
+        return
+      }
+      const out = r.data
+      if (!out || !out.ok || !out.job_id) { setNote(out?.reason === 'credits' ? t('الرصيد لا يكفي لإعادة المحاولة.', 'Not enough credits to try again.') : t('تعذّرت إعادة المحاولة.', 'Could not try again.')); return }
       // the old failure must stop rendering the moment the retry is accepted: it becomes the running tile
       await cl.sb.rpc('dismiss_job', { p_id: j.id })
       invalidateAccount()
@@ -981,10 +979,11 @@ export function Identity() {
   const save = async () => {
     setBusy(true)
     const draft = d
-    const ok = await writePrefs({ ...readPrefs(), model: draft.model || undefined, bg: draft.bg, ratio: draft.ratio, quality: draft.quality, poses: draft.poses })
+    const r = await writePrefs({ ...readPrefs(), model: draft.model || undefined, bg: draft.bg, ratio: draft.ratio, quality: draft.quality, poses: draft.poses })
     setBusy(false)
-    if (ok) setSaved(draft)
-    setM(ok ? { tone: 'ok', text: t('تم الحفظ في حسابك. تبدأ بها كل جلسة تصوير جديدة، على أي جهاز.', 'Saved to your account. Every new photo session starts with it, on any device.') }
+    if (r === 'ok') setSaved(draft)
+    setM(r === 'ok' ? { tone: 'ok', text: t('تم الحفظ في حسابك. تبدأ بها كل جلسة تصوير جديدة، على أي جهاز.', 'Saved to your account. Every new photo session starts with it, on any device.') }
+      : r === 'auth' ? { tone: 'err', text: t('انتهت جلستك. سجّل الدخول من جديد ثم احفظ مرة أخرى.', 'Your session ended. Sign in again, then save once more.') }
       : { tone: 'err', text: t('تعذّر الحفظ في حسابك. تحقّق من الاتصال وحاول مرة أخرى.', 'Could not save to your account. Check your connection and try again.') })
   }
   const mo = models.find((x) => x.id === d.model)
