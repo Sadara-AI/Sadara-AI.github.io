@@ -4,6 +4,7 @@
 # visitor back to the home page instead of rendering the route.
 /login          /  200
 /signup         /  200
+/forgot         /  200
 /app            /  200
 /app/studio     /  200
 /app/products   /  200
@@ -15,6 +16,7 @@
 # English (src/i18n.tsx): the same app routes under /en
 /en/login          /  200
 /en/signup         /  200
+/en/forgot         /  200
 /en/app            /  200
 /en/app/studio     /  200
 /en/app/products   /  200

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Link, useNav, useT, L, tNow, localPath, currentLang } from '../i18n'
 import { Brand } from '../components'
 import { captchaPrepare, captchaReset, captchaToken, googleEnabled, useCloud, type Sb } from '../cloud'
@@ -148,11 +149,91 @@ export function Login() {
           {err && <div className="field__err">{err}</div>}
           <div className="row between">
             <label className="check"><input type="checkbox" /> {t('تذكّرني', 'Remember me')}</label>
-            <Link to="/help" className="small underlined">{t('نسيت كلمة المرور؟', 'Forgot your password?')}</Link>
+            <Link to="/forgot" state={{ email: email.trim() }} className="small underlined">{t('نسيت كلمة المرور؟', 'Forgot your password?')}</Link>
           </div>
           <div data-captcha className="captcha" />
           <button className="btn btn--clay btn--block" type="submit" disabled={busy}>{busy ? t('جارٍ الدخول…', 'Signing in…') : t('تسجيل الدخول', 'Sign in')}</button>
           <p className="small muted center">{t('ليس لديك حساب؟', 'No account yet?')} <Link to="/signup" className="underlined">{t('ابدأ مجاناً', 'Start free')}</Link></p>
+        </form>
+      </div>
+      <Aside />
+    </div>
+  )
+}
+
+/**
+ * Forgot password: Supabase emails a recovery link (Studio's "reset password" template). The link signs the
+ * person in on /login; cloud.js then opens Settings → Password, which skips "current password" for that tab.
+ * The answer is the same whether or not the email has an account, so the page cannot be used to probe emails.
+ */
+export function Forgot() {
+  const nav = useNav()
+  const t = useT()
+  const { status, sb } = useCloud()
+  const loc = useLocation()
+  const [email, setEmail] = useState(() => {
+    const s = loc.state as { email?: unknown } | null
+    return s && typeof s.email === 'string' ? s.email : ''
+  })
+  const [err, setErr] = useState('')
+  const [sent, setSent] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { if (status === 'in') nav('/app/settings', { replace: true }) }, [status, nav])
+  useEffect(() => { captchaPrepare() }, [])
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErr('')
+    if (!email.includes('@')) return setErr(t(ERR.email))
+    if (!sb) return setErr(t(ERR.net))
+    setBusy(true)
+    try {
+      const captcha = await captchaToken()
+      const r = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + localPath('/login'), captchaToken: captcha })
+      const m = (r && r.error && r.error.message || '').toLowerCase()
+      if (m.includes('captcha')) { setErr(authError(m)); return }
+      if (m.includes('rate limit') || m.includes('seconds') || (r && r.error && (r.error as { status?: number }).status === 429)) {
+        setErr(t('طلبت رابطاً قبل قليل. انتظر دقيقة ثم حاول مرة أخرى.', 'You asked for a link a moment ago. Wait a minute, then try again.'))
+        return
+      }
+      // any other answer (including "no such user") gets the same message
+      setSent(email.trim())
+    } catch {
+      setErr(t(ERR.net))
+    } finally {
+      captchaReset()
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <div className="auth__panel">
+        <div style={{ marginBottom: 26 }}><Brand /></div>
+        <form className="auth__form" onSubmit={submit}>
+          <h1 style={{ fontSize: '1.9rem' }}>{t('استعادة كلمة المرور', 'Reset your password')}</h1>
+          <p className="small muted">{t('اكتب بريد حسابك، ونرسل لك رابطاً تدخل به وتختار كلمة مرور جديدة.', 'Enter your account email and we will send you a link to sign in and choose a new password.')}</p>
+          {sent ? (
+            <div className="notice" role="status">
+              {t('إن كان لهذا البريد حساب لدينا، فستصلك رسالة خلال دقائق على ', 'If this email has an account, a message will arrive within minutes at ')}
+              <b dir="ltr">{sent}</b>
+              {t('. افتح الرابط فيها من هذا المتصفح. لم تصلك؟ تحقّق من مجلد الرسائل غير المرغوبة.', '. Open its link in this browser. Nothing yet? Check your spam folder.')}
+            </div>
+          ) : (
+            <>
+              <div className="field">
+                <label htmlFor="email">{t('البريد الإلكتروني', 'Email')}</label>
+                <input id="email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" autoComplete="email" autoFocus />
+              </div>
+              {err && <div className="field__err" role="status">{err}</div>}
+              <div data-captcha className="captcha" />
+              <button className="btn btn--clay btn--block" type="submit" disabled={busy}>{busy ? t('جارٍ الإرسال…', 'Sending…') : t('أرسل رابط الاستعادة', 'Send the reset link')}</button>
+            </>
+          )}
+          {sent && <button className="btn btn--ghost btn--block" type="button" onClick={() => { setSent(''); setErr('') }}>{t('أرسل إلى بريد آخر', 'Use another email')}</button>}
+          <p className="small muted center">{t('تذكّرت كلمة المرور؟', 'Remembered it?')} <Link to="/login" className="underlined">{t('تسجيل الدخول', 'Sign in')}</Link></p>
+          <p className="small muted center">{t('أنشأت حسابك عبر Google؟ لا تحتاج كلمة مرور، استخدم «المتابعة عبر Google» في صفحة الدخول.', 'Created your account with Google? You need no password: use "Continue with Google" on the sign-in page.')}</p>
         </form>
       </div>
       <Aside />

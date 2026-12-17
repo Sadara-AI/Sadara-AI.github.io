@@ -20,6 +20,7 @@ const Settings = appPage('Settings')
 const Identity = appPage('Identity')
 const Login = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Login })))
 const Signup = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Signup })))
+const Forgot = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Forgot })))
 const Blog = lazy(() => import('./pages/content').then((mod) => ({ default: mod.Blog })))
 const BlogPost = lazy(() => import('./pages/content').then((mod) => ({ default: mod.BlogPost })))
 
@@ -214,6 +215,7 @@ export default function App() {
           <Route key={pre + 'terms'} path={pre + '/terms'} element={m(<Legal kind="terms" />)} />,
           <Route key={pre + 'login'} path={pre + '/login'} element={<Login />} />,
           <Route key={pre + 'signup'} path={pre + '/signup'} element={<Signup />} />,
+          <Route key={pre + 'forgot'} path={pre + '/forgot'} element={<Forgot />} />,
           <Route key={pre + 'app'} path={pre + '/app'} element={g(<Dashboard />)} />,
           <Route key={pre + 'app/studio'} path={pre + '/app/studio'} element={g(<Studio />)} />,
           <Route key={pre + 'app/products'} path={pre + '/app/products'} element={g(<Products />)} />,

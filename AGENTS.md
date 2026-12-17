@@ -88,7 +88,7 @@ src/src/             STALE duplicate of src. Do not edit it and do not import fr
 ```
 
 The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrations`, `/studio`, `/about`, `/faq`,
-`/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/app`, `/app/studio`,
+`/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/forgot`, `/app`, `/app/studio`,
 `/app/products`, `/app/gallery`, `/app/identity`, `/app/billing`, `/app/settings` and `/admin`.
 Every route also exists under `/en` (English, left to right); `/admin` is Arabic only.
 When you add a public route, also add it to `seo.routes.json` (with its `en` title and description, and to `META`/`META_EN`
