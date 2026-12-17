@@ -11,6 +11,8 @@ const LUCIDE: Record<string, string> = {
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  chevronsLR: '<path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/>',
+  languages: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   menu: '<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>',
@@ -171,7 +173,7 @@ export function SiteHeader() {
           <NavMenu id="r" items={resourceLinks} title={t('الموارد', 'Resources')} />
           <NavLink to="/pricing">{t('الباقات', 'Pricing')}</NavLink>
           <NavLink to="/about">{t('من نحن', 'About')}</NavLink>
-          <LangSwitch className="nav__lang" />
+          <LangSwitch className="nav__lang"><Ico name="languages" /></LangSwitch>
         </nav>
         <div className="nav__actions">
           <Link to="/login" className="btn btn--ghost btn--sm">{t('تسجيل الدخول', 'Sign in')}</Link>
@@ -185,7 +187,7 @@ export function SiteHeader() {
         {[...productLinks, ...resourceLinks, { to: '/pricing', label: L('الباقات', 'Pricing') }].map((l) => (
           <Link key={l.to} to={l.to}>{t(l.label)}</Link>
         ))}
-        <LangSwitch />
+        <LangSwitch className="mobile-menu__lang"><Ico name="languages" /></LangSwitch>
       </div>
     </header>
   )
@@ -225,7 +227,7 @@ export function SiteFooter() {
             <div><Link to="/help">{t('الدعم الفني', 'Support')}</Link></div>
             <div><Link to="/privacy">{t('سياسة الخصوصية', 'Privacy policy')}</Link></div>
             <div><Link to="/terms">{t('شروط الخدمة', 'Terms of service')}</Link></div>
-            <div><LangSwitch /></div>
+            <div><LangSwitch className="footer__lang"><Ico name="languages" /></LangSwitch></div>
           </div>
         </div>
         <div className="footer__bottom">
@@ -552,7 +554,7 @@ function UserMenu() {
           <Link role="menuitem" to="/app" className="um__item"><Ico name="dashboard" />{t('نظرة عامة', 'Overview')}</Link>
           <Link role="menuitem" to="/app/billing" className="um__item"><Ico name="wallet" />{t('الاشتراك والرصيد', 'Plan & credits')}</Link>
           <Link role="menuitem" to="/app/settings" className="um__item"><Ico name="settings" />{t('الإعدادات', 'Settings')}</Link>
-          <LangSwitch role="menuitem" className="um__item"><Ico name="globe" /></LangSwitch>
+          <LangSwitch role="menuitem" className="um__item"><Ico name="languages" /></LangSwitch>
           <Link role="menuitem" to="/" className="um__item"><Ico name="arrowLeft" />{t('العودة للموقع', 'Back to the website')}</Link>
           <div className="um__sep" role="separator" />
           <button role="menuitem" className="um__item um__item--danger" onClick={signOut} disabled={busy}>

@@ -570,7 +570,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(0)}>{t('السابق', 'Back')}</button>
               <span className="wizard__sel">
-                <img src={model.img} alt="" />
+                <img src={model.img} alt="" loading="lazy" decoding="async" />
                 <span><small>{t('العارض المختار', 'Selected model')}</small><b>{t(model.name)} · {t(`${picked.length} وضعيات`, picked.length === 1 ? '1 pose' : `${picked.length} poses`)}</b></span>
               </span>
               <button className="btn btn--clay" onClick={() => setStep(2)} disabled={!picked.length}>{t('التالي: الخلفية', 'Next: background')}<Ico name="arrowLeft" /></button>
@@ -704,7 +704,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             <div className="grid g3" style={{ gap: 10 }}>
               {shown.map((r, i) => (
                 <div key={r.id} className="plate plate--3x4" style={resultUrls.length ? { aspectRatio: ratio.replace(':', ' / ') } : undefined}>
-                  <img src={r.img} alt={t(`إطلالة ${i + 1}`, `Look ${i + 1}`)} />
+                  <img src={r.img} alt={t(`إطلالة ${i + 1}`, `Look ${i + 1}`)} loading="lazy" decoding="async" />
                   <div className="plate__cap"><span>{tv(bg)}</span><span dir="ltr">{resultUrls.length ? resultMeta || quality : quality}</span></div>
                 </div>
               ))}

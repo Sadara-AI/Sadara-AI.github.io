@@ -46,52 +46,6 @@
   }
 
   /* ---------- demo logging ---------- */
-  function dataUriFromImg(img) {
-    return new Promise(function (res) {
-      try {
-        fetch(img.src).then(function (r) { return r.blob(); }).then(function (b) {
-          var fr = new FileReader();
-          fr.onload = function () { res(fr.result); };
-          fr.onerror = function () { res(null); };
-          fr.readAsDataURL(b);
-        }).catch(function () { res(null); });
-      } catch (e) { res(null); }
-    });
-  }
-
-  function paintReal(url) {
-    var host = document.getElementById('sf');
-    if (!host) return;
-    var img = host.querySelector('img');
-    if (!img) return;
-    img.src = url;
-    if (!host.querySelector('.sb-real-note')) {
-      var n = document.createElement('p');
-      n.className = 'tiny muted sb-real-note';
-      n.style.marginTop = '8px';
-      n.textContent = L('الصورة دي مولّدة من صورتك، مش عيّنة.', 'This image was generated from your photo, not a sample.');
-      host.appendChild(n);
-    }
-  }
-
-  function tryRealGeneration(c, sid) {
-    c.auth.getSession().then(function (s) {
-      var session = s && s.data ? s.data.session : null;
-      if (!session) return;
-      var img = document.querySelector('.uploader__drop img');
-      var send = function (b64) {
-        c.functions.invoke('generate', { body: { session_id: sid, image_b64: b64 } })
-          .then(function (res) {
-            var d = res.data || {};
-            if (d && d.ok && d.url) paintReal(d.url);
-          })
-          .catch(function () {});
-      };
-      if (img) dataUriFromImg(img).then(function (b64) { send(b64); });
-      else send(null);
-    });
-  }
-
   function logDemo(gender, model, bg, pose) {
     ready(function () {
       var c = sb();
@@ -104,8 +58,8 @@
           p_pose: pose || null
         }).then(function (r) {
           if (r.error || !r.data) return;
+          // the landing try box shows a studio sample; it never starts a real (charged) generation
           try { localStorage.setItem('sadara.demo', r.data); } catch (e) {}
-          tryRealGeneration(c, r.data);
         });
       } catch (e) {}
     });
@@ -118,10 +72,12 @@
       var btn = t.closest('button');
       if (!btn) return;
       var txt = (btn.textContent || '').trim();
-      if (txt.indexOf('وريني النتيجة') === -1 && txt.indexOf('Show me the result') === -1) return;
+      if (txt.indexOf('اعرض النتيجة') === -1 && txt.indexOf('Show me the result') === -1) return;
       var host = btn.closest('.card') || document;
       var pressed = host.querySelector('[aria-pressed="true"]');
-      var g = pressed ? (pressed.textContent || '').trim() : null;
+      // the chip carries m/f; the log keeps the Arabic words it always stored, whatever the page language
+      var code = pressed ? pressed.getAttribute('data-gender') : null;
+      var g = code === 'm' ? 'ذكر' : code === 'f' ? 'أنثى' : (pressed ? (pressed.textContent || '').trim() : null);
       setTimeout(function () { logDemo(g, null, null, null); }, 400);
     }, false);
   }

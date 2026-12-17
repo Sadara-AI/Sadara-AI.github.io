@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useT, useLang, L } from '../i18n'
 import { models, products, stats, looks } from '../data'
-import { Stars } from '../components'
+import { Ico, Stars } from '../components'
 import { viewableImage } from '../heic'
 import { statsEn } from '../en'
 
@@ -12,10 +12,10 @@ function Announce() {
   return (
     <div className="announce">
       <span>
-        <b>{t('صورة واحدة مجانية عند التسجيل', 'One free image when you sign up')}</b> · {t('بدون بطاقة، وبدون التزام', 'no card, no commitment')}
+        <b>{t('جرّب صورة مجاناً بدون تسجيل', 'Try one image free, no sign-up')}</b> · {t('و5 صور مجانية عند إنشاء حسابك، بدون بطاقة', 'then 5 free images when you create an account, no card needed')}
       </span>
-      <Link to="/pricing">{t('عرض الباقات', 'See plans')}</Link>
-      <button className="announce__x" onClick={() => setShow(false)} aria-label={t('إغلاق', 'Close')}>✕</button>
+      <Link to="/signup">{t('أنشئ حسابك', 'Create your account')}</Link>
+      <button className="announce__x" onClick={() => setShow(false)} aria-label={t('إغلاق', 'Close')}><Ico name="x" /></button>
     </div>
   )
 }
@@ -39,6 +39,7 @@ function Uploader() {
   const [preview, setPreview] = useState<string | null>(null)
   const [gender, setGender] = useState<'m' | 'f' | null>(null)
   const [phase, setPhase] = useState<'idle' | 'result' | 'exhausted'>('idle')
+  const [needGender, setNeedGender] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const t = useT()
   const pick = async (f?: File | null) => {
@@ -52,7 +53,8 @@ function Uploader() {
     : { before: '/img/product-abaya.jpg', after: '/img/look-abaya.jpg' }
 
   const generate = () => {
-    if (!preview || !gender) return
+    if (!preview) return
+    if (!gender) { setNeedGender(true); return }
     if (trialUsed()) { setPhase('exhausted'); return }
     markTrialUsed()
     setPhase('result')
@@ -60,12 +62,12 @@ function Uploader() {
 
   const exhausted = (
     <div>
-      <h3 style={{ fontFamily: 'var(--display)', fontSize: '1.1rem', marginBottom: 8 }}>{t('خلصت تجربتك المجانية', 'Your free try is used up')}</h3>
+      <h3 style={{ fontFamily: 'var(--display)', fontSize: '1.1rem', marginBottom: 8 }}>{t('استخدمت تجربتك المجانية', 'You have used your free try')}</h3>
       <p className="small muted" style={{ margin: 0 }}>
-        {t('الصورة المجانية مرة واحدة لكل زائر. اعمل حساب مجاني وهتلاقي 150 كريدت جاهزة، وتقدر تحفظ صورك وترجع لها في أي وقت.',
-          'The free image is once per visitor. Create a free account to get 150 credits ready to use, and keep your images to come back to any time.')}
+        {t('التجربة بدون تسجيل صورة واحدة لكل زائر. أنشئ حساباً مجانياً لتحصل على 150 رصيداً تكفي 5 صور، بدون بطاقة، وتُحفظ صورك في حسابك.',
+          'The no-sign-up try is one image per visitor. Create a free account to get 150 credits, enough for 5 images, with no card, and your images are saved to your account.')}
       </p>
-      <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 14 }}>{t('اعمل حساب مجاني', 'Create a free account')}</Link>
+      <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 14 }}>{t('أنشئ حساباً مجانياً', 'Create a free account')}</Link>
       <div className="tiny muted center" style={{ marginTop: 8 }}>
         {t('عندك حساب؟', 'Have an account?')} <Link to="/login" style={{ textDecoration: 'underline' }}>{t('سجّل الدخول', 'Sign in')}</Link>
       </div>
@@ -112,12 +114,12 @@ function Uploader() {
 
       {!preview && (
         <div className="small muted" style={{ marginTop: 10 }}>
-          {t('بعد ما ترفع الصورة تختار العارض وتشوف النتيجة', 'After you upload the photo, pick a model and see the result')}
+          {t('بعد رفع الصورة اختر نوع العارض، ثم اعرض النتيجة.', 'After you upload the photo, choose the model type, then see the result.')}
         </div>
       )}
 
       <div className="tiny muted center" style={{ marginTop: 10 }}>
-        {t('كل ما تراه هنا بيانات تجريبية. لا يتم رفع أي صورة إلى خادم.', 'Everything here is demo data. No photo is uploaded to a server.')}
+        {t('تبقى صورتك على جهازك، ولا تُرفع إلى أي خادم في هذه التجربة.', 'Your photo stays on your device; nothing is uploaded in this try.')}
       </div>
 
       <div style={{
@@ -142,23 +144,24 @@ function Uploader() {
               </div>
             </div>
             <p className="tiny muted" style={{ marginTop: 10 }}>
-              {t('نموذج توضيحي: الصورة الناتجة من عيّنة جاهزة مطابقة للجنس الذي اخترته، وليست معالجة لصورتك.',
-                'Demo only: the result is a ready-made sample matching the gender you chose, not a processed version of your photo.')}
+              {t('هذه عيّنة توضيحية من الاستوديو تطابق نوع العارض الذي اخترته، وليست صورتك بعد المعالجة. لتحصل على صور منتجك نفسه، أنشئ حساباً مجانياً: 5 صور بدون بطاقة.',
+                'This is a studio sample that matches the model type you chose, not your own photo processed. To get images of your actual product, create a free account: 5 images, no card.')}
             </p>
-            <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 12 }}>{t('اعمل حساب مجاني', 'Create a free account')}</Link>
+            <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 12 }}>{t('أنشئ حساباً مجانياً', 'Create a free account')}</Link>
           </div>
         ) : (
           <div>
-            <div style={{ fontWeight: 700, fontFamily: 'var(--display)' }}>{t('اختر الجنس ثم اضغط وريني النتيجة', 'Choose a gender, then press Show me the result')}</div>
+            <div style={{ fontWeight: 700, fontFamily: 'var(--display)' }}>{t('اختر نوع العارض ثم اعرض النتيجة', 'Choose the model type, then see the result')}</div>
             <div style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
-              {([['m', t('ذكر', 'Male')], ['f', t('أنثى', 'Female')]] as const).map(([v, label]) => (
-                <button key={v} type="button" className="chip" aria-pressed={gender === v}
-                  style={{ minHeight: 44 }} onClick={() => setGender(v)}>{label}</button>
+              {([['m', t('رجل', 'Man')], ['f', t('امرأة', 'Woman')]] as const).map(([v, label]) => (
+                <button key={v} type="button" className="chip" data-gender={v} aria-pressed={gender === v}
+                  style={{ minHeight: 44 }} onClick={() => { setGender(v); setNeedGender(false) }}>{label}</button>
               ))}
             </div>
-            <button type="button" className="btn btn--clay btn--block" onClick={generate}>{t('وريني النتيجة', 'Show me the result')}</button>
+            {needGender && <p className="field__err" role="status" style={{ margin: '0 0 10px' }}>{t('اختر نوع العارض أولاً: رجل أو امرأة.', 'Choose the model type first: man or woman.')}</p>}
+            <button type="button" className="btn btn--clay btn--block" onClick={generate}>{t('اعرض النتيجة', 'Show me the result')}</button>
             <div className="tiny muted center" style={{ marginTop: 10 }}>
-              {t('صورة واحدة مجانية، بدون حساب. النتيجة من عيّنة جاهزة حتى يتصل التوليد الحقيقي.', 'One free image, no account needed. The result is a ready-made sample until real generation is connected.')}
+              {t('صورة واحدة مجانية بدون حساب، من عيّنات الاستوديو الجاهزة.', 'One free image without an account, from ready studio samples.')}
             </div>
           </div>
         )}
@@ -169,14 +172,35 @@ function Uploader() {
 
 function BeforeAfter({ before, after }: { before: string; after: string }) {
   const [v, setV] = useState(48)
+  const [drag, setDrag] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const t = useT()
+  // the divider follows the pointer: on hover with a mouse, and while dragging with a finger or a held mouse button.
+  // v is measured from the inline start, so "before" stays on the reading side in Arabic and in English
+  const follow = (clientX: number) => {
+    const el = box.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const rtl = getComputedStyle(el).direction === 'rtl'
+    const frac = rtl ? (r.right - clientX) / r.width : (clientX - r.left) / r.width
+    setV(Math.round(Math.min(95, Math.max(5, frac * 100))))
+  }
   return (
-    <div className="plate plate--3x4 before-after" style={{ position: 'relative' }}>
-      <img src={after} alt={t('النتيجة على عارض', 'Result on a model')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-      <div style={{ position: 'absolute', inset: 0, width: `${v}%`, overflow: 'hidden', borderInlineEnd: '2px solid var(--paper)' }}>
-        <img src={before} alt={t('الصورة الأصلية', 'Original photo')} style={{ width: `${100 / (v / 100)}%`, maxWidth: 'none', height: '100%', objectFit: 'cover' }} />
+    <div
+      ref={box}
+      className={`plate plate--3x4 before-after${drag ? ' is-dragging' : ''}`}
+      style={{ position: 'relative', touchAction: 'pan-y' }}
+      onPointerMove={(e) => { if (e.pointerType === 'mouse' || drag) follow(e.clientX) }}
+      onPointerDown={(e) => { if ((e.target as HTMLElement).tagName === 'INPUT') return; setDrag(true); follow(e.clientX); e.currentTarget.setPointerCapture(e.pointerId) }}
+      onPointerUp={() => setDrag(false)}
+      onPointerCancel={() => setDrag(false)}
+    >
+      <img src={after} alt={t('النتيجة على عارض', 'Result on a model')} loading="lazy" decoding="async" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+      <div className="before-after__clip" style={{ width: `${v}%` }}>
+        <img src={before} alt={t('الصورة الأصلية', 'Original photo')} loading="lazy" decoding="async" draggable={false} style={{ width: `${100 / (v / 100)}%`, maxWidth: 'none', height: '100%', objectFit: 'cover' }} />
         <span className="before-after__label">{t('قبل', 'Before')}</span>
       </div>
+      <span className="before-after__handle" style={{ insetInlineStart: `${v}%` }} aria-hidden="true"><Ico name="chevronsLR" /></span>
       <span className="before-after__label" style={{ insetInlineStart: 'auto', insetInlineEnd: 10 }}>{t('بعد', 'After')}</span>
       <input
         type="range" min={5} max={95} value={v} onChange={(e) => setV(+e.target.value)}
@@ -222,7 +246,7 @@ function ImportDemo() {
               return (
                 <button key={p.id} onClick={() => setPicked(on ? picked.filter((x) => x !== p.id) : [...picked, p.id])}
                   className="plate plate--1x1" style={{ border: on ? '2px solid var(--clay)' : '2px solid transparent', padding: 0, cursor: 'pointer' }}>
-                  <img src={p.img} alt={t(p.name)} />
+                  <img src={p.img} alt={t(p.name)} loading="lazy" decoding="async" />
                 </button>
               )
             })}
@@ -233,23 +257,23 @@ function ImportDemo() {
           </div>
         </div>
       )}
-      {state === 'idle' && <div className="tiny muted" style={{ marginTop: 10 }}>{t('الاستيراد مجاني ولا يحتاج بطاقة. جرّبه برابط أي متجر.', 'Importing is free and needs no card. Try it with any store link.')}</div>}
+      {state === 'idle' && <div className="tiny muted" style={{ marginTop: 10 }}>{t('الاستيراد مجاني ولا يحتاج بطاقة. جرّبه برابط أي متجر شوبيفاي.', 'Importing is free and needs no card. Try it with any Shopify store link.')}</div>}
     </div>
   )
 }
 
 const MARQUEE = [
-  L('25 عارضاً وعارضة', '25 male and female models'), L('34 وضعية جاهزة', '34 ready poses'),
-  L('مانيكان خفي', 'Invisible mannequin'), L('كتالوج فوري من رابط', 'Instant catalog from a link'),
-  L('توليد بالجملة', 'Bulk generation'), L('جودة حتى 4K', 'Quality up to 4K'),
-  L('هوية متجر ثابتة', 'Consistent store identity'), L('تطبيق سلة', 'Salla app'),
+  L('12 عارضاً وعارضة', '12 male and female models'), L('6 وضعيات', '6 poses'),
+  L('18 خلفية استوديو وخارجية', '18 studio and outdoor backgrounds'), L('استيراد من شوبيفاي', 'Shopify import'),
+  L('عدة وضعيات في الجلسة', 'Several poses per session'), L('جودة حتى 4K', 'Quality up to 4K'),
+  L('هوية متجر ثابتة', 'Consistent store identity'), L('مقاسات لكل منصة', 'Sizes for every platform'),
   L('صور أطفال', 'Kids photos'), L('أثواب وعبايات', 'Thobes and abayas'),
 ]
 
 const IMPORT_STEPS = [
   [L('الصق الرابط', 'Paste the link'), L('نقرأ صفحات المنتجات ونستخرج الصور تلقائياً.', 'We read your product pages and pull the photos automatically.')],
   [L('اختر الصور', 'Pick the photos'), L('تُبقى ما تريد فقط، ويمكنك استبعاد الصور غير الواضحة.', 'Keep only what you want, and leave out unclear photos.')],
-  [L('أنشئها كلها', 'Create them all'), L('التوليد بالجملة ينجز الكتالوج في جلسة واحدة.', 'Bulk generation finishes the catalog in one session.')],
+  [L('أنشئ صورها', 'Create the images'), L('افتح أي منتج في الاستوديو وأنشئ صوره بنفس الهوية.', 'Open any product in the studio and create its images in the same style.')],
 ] as const
 
 export function Home() {
@@ -277,7 +301,7 @@ export function Home() {
           <div className="hero__art">
             <Uploader />
           </div>
-          <div className="hero__note">{t('تبيع على سلة أو شوبيفاي؟', 'Selling on Salla or Shopify?')} <Link to="/integrations" className="underlined">{t('استخدم صدارة من داخل متجرك مباشرة.', 'Use Sadara right inside your store.')}</Link></div>
+          <div className="hero__note">{t('تبيع على شوبيفاي؟', 'Selling on Shopify?')} <Link to="/integrations" className="underlined">{t('استورد منتجاتك من رابط متجرك.', 'Import your products from your store link.')}</Link></div>
         </div>
       </section>
 
@@ -394,8 +418,8 @@ export function Home() {
             <span className="eyebrow">{t('الكتالوج الفوري', 'Instant catalog')}</span>
             <h2 style={{ marginTop: 12 }}>{t('متجرك كله من رابط واحد', 'Your whole store from one link')}</h2>
             <p className="lead" style={{ marginTop: 12 }}>
-              {t('الصق رابط متجرك، ويسحب صدارة منتجاتك وصورها. اختر ما تريد، وأنشئه دفعة واحدة. يعمل مع سلة وشوبيفاي وأي متجر على نطاق خاص.',
-              'Paste your store link and Sadara pulls in your products and their photos. Pick what you want and create it in one batch. Works with Salla, Shopify and any store on its own domain.')}
+              {t('الصق رابط متجرك على شوبيفاي، ويسحب صدارة منتجاتك وصورها، ثم اختر ما تريد تصويره. الربط مع سلة قريباً.',
+              'Paste your Shopify store link and Sadara pulls in your products and their photos, then pick what to shoot. Salla is coming soon.')}
             </p>
             <div className="steps" style={{ marginTop: 18 }}>
               {IMPORT_STEPS.map(([h, d], i) => (
@@ -416,10 +440,10 @@ export function Home() {
             <div className="split" style={{ gap: 24 }}>
               <div>
                 <span className="eyebrow" style={{ color: 'rgba(247,244,239,.7)' }}>{t('تجربة مجانية', 'Free trial')}</span>
-                <h2 style={{ marginTop: 12 }}>{t('صورة واحدة مجانية، بدون بطاقة', 'One free image, no card')}</h2>
+                <h2 style={{ marginTop: 12 }}>{t('5 صور مجانية، بدون بطاقة', '5 free images, no card')}</h2>
                 <p className="lead" style={{ marginTop: 12, color: 'rgba(247,244,239,.8)' }}>
-                  {t('ابدأ بحساب مجاني وصورة واحدة على حسابك، بدقة 1752×2336 بكسل جاهزة للكتالوج. لا بطاقة مطلوبة، ولا التزام.',
-                  'Start with a free account and one image on us, at 1752×2336 pixels, ready for your catalog. No card required, no commitment.')}
+                  {t('أنشئ حساباً مجانياً وتحصل على 150 رصيداً كل شهر، تكفي 5 صور بجودة HD لمنتجاتك أنت. لا بطاقة مطلوبة، ولا التزام.',
+                  'Create a free account and get 150 credits every month, enough for 5 HD images of your own products. No card required, no commitment.')}
                 </p>
               </div>
               <div className="row gap-12 wrapflex" style={{ justifyContent: 'flex-end' }}>

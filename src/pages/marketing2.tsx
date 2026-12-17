@@ -172,7 +172,7 @@ export function About() {
           </div>
           )}
           <div>
-            <div className="plate plate--3x4"><img src="/img/look-02.jpg" alt={t('من تصوير الاستوديو', 'Shot in the studio')} /></div>
+            <div className="plate plate--3x4"><img src="/img/look-02.jpg" alt={t('من تصوير الاستوديو', 'Shot in the studio')} loading="lazy" decoding="async" /></div>
             <div className="stats" style={{ marginTop: 16, gridTemplateColumns: '1fr 1fr' }}>
               {statList.slice(0, 2).map((s) => <div className="stat" key={s.l}><b>{s.n}</b><span>{s.l}</span></div>)}
             </div>

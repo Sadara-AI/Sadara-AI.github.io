@@ -1,10 +1,10 @@
 // Customer workspace pages that read real data: products, my images and settings.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { looks, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
-import { L, Link, localPath, useLang, useNav, useT, type Lang } from '../i18n'
+import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
 import { plansEn } from '../en'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
@@ -749,6 +749,7 @@ const SECTIONS = [
   { id: 'password', label: L('كلمة المرور', 'Password'), icon: 'shield' },
   { id: 'integrations', label: L('التكاملات', 'Integrations'), icon: 'plug' },
   { id: 'studio', label: L('تفضيلات الاستوديو', 'Studio defaults'), icon: 'camera' },
+  { id: 'language', label: L('اللغة', 'Language'), icon: 'languages' },
   { id: 'security', label: L('الجلسات والأمان', 'Sessions and security'), icon: 'logout' },
 ]
 
@@ -946,6 +947,28 @@ function StudioSection() {
   )
 }
 
+// the language lives in the address (/en), so choosing one opens this same page in that language
+function LanguageSection() {
+  const t = useT()
+  const lang = useLang()
+  const loc = useLocation()
+  const go = useNavigate()
+  const pick = (l: Lang) => {
+    if (l === lang) return
+    go(withLang(stripLang(loc.pathname), l) + '#language')
+  }
+  return (
+    <section className="set" id="language" aria-labelledby="language-h">
+      <header className="set__head"><h2 id="language-h">{t('اللغة', 'Language')}</h2><p>{t('لغة الموقع ولوحة التحكم. صورك وبياناتك لا تتغيّر.', 'The language of the site and your dashboard. Your images and data stay the same.')}</p></header>
+      <div className="set__body">
+        <div className="row gap-8 wrapflex" role="group" aria-label={t('لغة الواجهة', 'Interface language')}>
+          <button type="button" className="chip" lang="ar" aria-pressed={lang === 'ar'} onClick={() => pick('ar')}>العربية</button>
+          <button type="button" className="chip" lang="en" aria-pressed={lang === 'en'} onClick={() => pick('en')}>English</button>
+        </div>
+      </div>
+    </section>
+  )
+}
 
 // the sessions list needs plain words, not a user-agent string
 function deviceOf(ua: string, lang: Lang) {
@@ -1054,7 +1077,7 @@ export function Settings() {
     const id = loc.hash.slice(1)
     if (!id) return
     window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-  }, [loc.hash])
+  }, [loc.hash, loc.pathname]) // pathname too: switching language keeps #language but changes the path
 
   // highlight the section in view
   useEffect(() => {
@@ -1086,6 +1109,7 @@ export function Settings() {
           <PasswordSection sb={sb} email={email} />
           <IntegrationsSection />
           <StudioSection />
+          <LanguageSection />
           <SecuritySection sb={sb} />
         </div>
       </div>

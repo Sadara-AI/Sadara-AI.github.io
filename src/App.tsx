@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate as RouterNavigate, Route, Routes, useLocation } from 'react-router-dom'
 import { DocLang, Navigate, langOf, stripLang, withLang } from './i18n'
 import { faqsEn } from './en'
@@ -6,9 +6,21 @@ import { SiteFooter, SiteHeader } from './components'
 import { useCloud } from './cloud'
 import { faqs } from './data'
 import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './pages/marketing'
-import { Blog, BlogPost } from './pages/content'
-import { Login, Signup } from './pages/auth'
-import { Dashboard, Studio, Products, MyGallery, Billing, Settings } from './pages/app'
+import { useReveal } from './reveal'
+
+// the app, sign-in pages and blog load only when someone opens them, so the landing page ships less code
+const appPage = <K extends 'Dashboard' | 'Studio' | 'Products' | 'MyGallery' | 'Billing' | 'Settings'>(k: K) =>
+  lazy(() => import('./pages/app').then((mod) => ({ default: mod[k] as React.ComponentType<any> })))
+const Dashboard = appPage('Dashboard')
+const Studio = appPage('Studio')
+const Products = appPage('Products')
+const MyGallery = appPage('MyGallery')
+const Billing = appPage('Billing')
+const Settings = appPage('Settings')
+const Login = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Login })))
+const Signup = lazy(() => import('./pages/auth').then((mod) => ({ default: mod.Signup })))
+const Blog = lazy(() => import('./pages/content').then((mod) => ({ default: mod.Blog })))
+const BlogPost = lazy(() => import('./pages/content').then((mod) => ({ default: mod.BlogPost })))
 
 function ScrollTop() {
   const { pathname } = useLocation()
@@ -136,6 +148,7 @@ function Seo() {
 }
 
 function Marketing({ children }: { children: React.ReactNode }) {
+  useReveal()
   return (
     <>
       <SiteHeader />
@@ -180,6 +193,7 @@ export default function App() {
       <Seo />
       <SeoFaq />
       <DocLang />
+      <Suspense fallback={<div className="page-wait" aria-busy="true" />}>
       <Routes>
         {['', '/en'].flatMap((pre) => [
           <Route key={pre + '/'} path={pre || '/'} element={m(<Home />)} />,
@@ -211,6 +225,7 @@ export default function App() {
         <Route path="/en/admin" element={<RouterNavigate to="/admin" replace />} />
         <Route path="*" element={m(<NotFound />)} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

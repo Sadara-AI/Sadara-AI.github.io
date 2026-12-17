@@ -60,6 +60,7 @@ src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() +
 src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pairs, tNow(), Link/NavLink/Navigate/useNav
                      that keep the /en prefix, localPath(), LangSwitch, DocLang (html lang/dir)
 src/en.ts            English for src/data.ts: EN_DICT (Arabic value -> English), faqsEn, postsEn, plansEn, statsEn, whatsNewEn
+src/reveal.ts       useReveal(): public-page blocks below the fold fade up once (skipped with reduced motion)
 src/heic.ts          viewableImage(): a picked HEIC/HEIF photo becomes a JPEG (heic-to, loaded on demand only)
 src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
                      UserMenu, Notifications), Accordion, PageHead
@@ -175,7 +176,7 @@ The tokens are in `:root` in `src/styles.css`. The admin dashboard mirrors them 
   - Never use heavy or colored shadows.
 - **Selected state:** a clay border plus `box-shadow: 0 0 0 3px var(--clay-soft)`, with a clay check badge (`.pick__check`).
 - **Hover:** change the border or background color. Do not translate or scale buttons.
-- **Fonts:** `var(--display)` for headings and numbers, `var(--body)` for text. Use `font-variant-numeric: tabular-nums` for figures.
+- **Fonts:** `var(--display)` for headings and numbers, `var(--body)` for text. Both are self-hosted through `@fontsource` (imported in `src/main.tsx`), so they ship as hashed files in `/assets` with a one-year cache. Do not bring back the Google Fonts link. Use `font-variant-numeric: tabular-nums` for figures.
 
 ### Icons
 - Use **lucide** paths only.
@@ -203,6 +204,8 @@ The tokens are in `:root` in `src/styles.css`. The admin dashboard mirrors them 
 - **Never put buttons in the app header.** `AppShell` has no `actions` slot on purpose. The header holds only the title, credits pill, notifications and user menu, so it stays one row on phones. Page actions go in the page (a toolbar or an empty state).
 - **Do not show dead disabled buttons** such as "تنزيل المحدد (0)". Show the action once it can be used, or replace it with something useful (for example, the sort control).
 - **No `alert()`, `confirm()` or `prompt()`.** Use an inline status line (`role="status"`) and two-step buttons for dangerous actions.
+- The app pages, the sign-in pages and the blog are `lazy()` routes in `App.tsx`; the landing page stays in the main bundle.
+- Motion stays light: fades and short eases, always behind `prefers-reduced-motion: no-preference`.
 - Overlays (`.lb`) are rendered with `createPortal` into `document.body`, so the header and sidebar are dimmed too.
 - On a phone, the sidebar becomes a horizontal scrolling nav strip and the header is 56px high. Check both at 420px after you change either one.
 - The app shell is a 240px sidebar plus a 64px header, and both are sticky.
