@@ -373,10 +373,7 @@
       if (leaves.length) setLeaf(leaves[0], n.images);
     });
 
-    // app home: the stat cards carry data-sync hooks (the sessions table is rendered in React)
-    [['products', n.products], ['sessions', n.sessionCount], ['images', n.images], ['credits', n.credits]].forEach(function (kv) {
-      [].slice.call(document.querySelectorAll('[data-sync="' + kv[0] + '"]')).forEach(function (el) { setLeaf(el, kv[1]); });
-    });
+    // app home: the stat cards are rendered in React from the account's own rows
 
   }
 
