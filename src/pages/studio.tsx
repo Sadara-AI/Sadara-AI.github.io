@@ -17,6 +17,15 @@ function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
 
 const steps = ['المنتج', 'العارض والوضعيات', 'الخلفية والجودة', 'المراجعة والإنشاء']
 const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
+/** A small illustration of each pose for the picker. The pose names are what `generate` reads, never rename them. */
+const POSE_IMG: Record<string, string> = {
+  'وقفة مسترخية': '/img/pose-relaxed.jpg',
+  'يد على الخصر': '/img/pose-hip.jpg',
+  'سير أمامي': '/img/pose-walk.jpg',
+  'التفاف جانبي': '/img/pose-turn.jpg',
+  'جلوس': '/img/pose-seated.jpg',
+  'كادر قريب': '/img/pose-close.jpg',
+}
 type Bg = { id: string; kind: 'استوديو' | 'خارجي' | 'داخلي'; img?: string; swatch?: string }
 /**
  * Every background has an empty photo of the place (no model) as its thumbnail.
@@ -53,6 +62,19 @@ const QUALITY = [
   { id: '2K', cost: 30, note: 'الأنسب لصفحة المنتج' },
   { id: '4K', cost: 60, note: 'للطباعة والتكبير' },
 ]
+/**
+ * Image shapes a store can pick. The generate function answers {action:'config'} with the ones the active image
+ * model accepts (from OpenRouter's list), and only those are shown. The ids are sent as aspect_ratio.
+ */
+const RATIO_OPTS = [
+  { id: '3:4', label: 'كتالوج', note: 'صفحة المنتج في أغلب المتاجر' },
+  { id: '4:5', label: 'منشور', note: 'منشورات إنستغرام وفيسبوك' },
+  { id: '1:1', label: 'مربع', note: 'شبكة المنتجات والإعلانات' },
+  { id: '2:3', label: 'طولي', note: 'بنترست والبانرات الطولية' },
+  { id: '9:16', label: 'ستوري', note: 'ستوري وريلز وتيك توك' },
+  { id: '16:9', label: 'عريض', note: 'غلاف المتجر والبانرات' },
+]
+type Caps = { ratios: string[]; qualities: string[] }
 
 /** Arabic count + noun with the right number form (1, 2, 3–10, 11+). */
 function looksLabel(n: number) {
@@ -114,6 +136,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   // step 3 filter
   const [bgKind, setBgKind] = useState<string>('الكل')
   const [quality, setQuality] = useState(['HD', '2K', '4K'].includes(prefs.quality || '') ? prefs.quality! : '2K')
+  const [ratio, setRatio] = useState('3:4')
+  // what the active image model accepts; null until known (signed out, or the request failed): then all show
+  const [caps, setCaps] = useState<Caps | null>(null)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(false)
@@ -165,6 +190,35 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     if (!fits(model)) { const m = models.find(fits); if (m) setModelId(m.id) }
   }
   const filteredBgs = BGS.filter((b) => bgKind === 'الكل' || b.kind === bgKind)
+  const ratioOpts = RATIO_OPTS.filter((r) => !caps || caps.ratios.includes(r.id))
+  const qualityOpts = QUALITY.filter((q) => !caps || caps.qualities.includes(q.id))
+
+  // ask the server which shapes and qualities the active image model supports
+  useEffect(() => {
+    if (cl.status !== 'in' || !cl.sb) return
+    let gone = false
+    ;(async () => {
+      try {
+        const { data: sess } = await cl.sb!.auth.getSession()
+        const token = sess?.session?.access_token
+        if (!token) return
+        const r = await fetch(SB_URL + '/functions/v1/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ action: 'config' }),
+        })
+        const j = await r.json()
+        if (!gone && j.ok && Array.isArray(j.ratios) && Array.isArray(j.qualities)) setCaps({ ratios: j.ratios, qualities: j.qualities })
+      } catch { /* keep every option; the server still checks each request */ }
+    })()
+    return () => { gone = true }
+  }, [cl.status, cl.sb])
+  // a choice the model cannot make moves to one it can: the first shape, the best quality
+  useEffect(() => {
+    if (!caps) return
+    if (!caps.ratios.includes(ratio)) setRatio(caps.ratios[0])
+    if (!caps.qualities.includes(quality)) setQuality(caps.qualities[caps.qualities.length - 1])
+  }, [caps, ratio, quality])
 
   useEffect(() => {
     if (!running) return
@@ -228,7 +282,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
           // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
           body: JSON.stringify({
-            session_id: String(ins.data.id), ref_path: refPath, quality,
+            session_id: String(ins.data.id), ref_path: refPath, quality, aspect_ratio: ratio,
             garment: upload ? {} : { name: product.name, category: product.category }
           })
         })
@@ -440,10 +494,17 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               </div>
             )}
             <h3 className="wizard__h3">الوضعيات <span className="muted small">({picked.length} مختارة · كل وضعية صورة)</span></h3>
-            <div className="row gap-8 wrapflex">
-              {poses.map((p) => (
-                <button key={p} className="chip" aria-pressed={picked.includes(p)} onClick={() => setPicked(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked, p])}>{p}</button>
-              ))}
+            <div className="posepicks">
+              {poses.map((p) => {
+                const on = picked.includes(p)
+                return (
+                  <button key={p} type="button" className={`pick posepick${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => setPicked(on ? picked.filter((x) => x !== p) : [...picked, p])}>
+                    <span className="pick__img"><img src={POSE_IMG[p]} alt="" loading="lazy" /></span>
+                    <span className="pick__meta"><b>{p}</b></span>
+                    {on && <span className="pick__check"><Ico name="check" /></span>}
+                  </button>
+                )
+              })}
             </div>
             {!picked.length && <p className="field__err" style={{ marginTop: 10 }}>اختر وضعية واحدة على الأقل.</p>}
             <div className="wizard__actions">
@@ -483,9 +544,23 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               })}
             </div>
             <p className="tiny muted" style={{ marginTop: 8 }}>الصور أمثلة على الخلفية. صورك ستُنشأ بمنتجك وعارضك.</p>
+            <h3 className="wizard__h3">مقاس الصورة</h3>
+            <div className="qopts ropts" role="radiogroup" aria-label="مقاس الصورة">
+              {ratioOpts.map((r) => {
+                const [w, h] = r.id.split(':').map(Number)
+                return (
+                  <button key={r.id} role="radio" aria-checked={ratio === r.id} className={`qopt ropt${ratio === r.id ? ' is-on' : ''}`} onClick={() => setRatio(r.id)}>
+                    <i className="ropt__shape" style={{ aspectRatio: `${w} / ${h}` }} aria-hidden="true" />
+                    <b dir="ltr">{r.id}</b>
+                    <span>{r.label}</span>
+                    <small>{r.note}</small>
+                  </button>
+                )
+              })}
+            </div>
             <h3 className="wizard__h3">الجودة</h3>
             <div className="qopts" role="radiogroup" aria-label="الجودة">
-              {QUALITY.map((q) => (
+              {qualityOpts.map((q) => (
                 <button key={q.id} role="radio" aria-checked={quality === q.id} className={`qopt${quality === q.id ? ' is-on' : ''}`} onClick={() => setQuality(q.id)}>
                   <b>{q.id}</b>
                   <span>{q.cost} رصيداً للصورة</span>
@@ -511,6 +586,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <div className="kv"><span className="muted">العارض</span><b>{model.name} · {model.country}</b></div>
                 <div className="kv"><span className="muted">الوضعيات</span><b>{picked.length}</b></div>
                 <div className="kv"><span className="muted">الخلفية</span><b>{bg}</b></div>
+                <div className="kv"><span className="muted">المقاس</span><b dir="ltr">{ratio}</b></div>
                 <div className="kv"><span className="muted">الجودة</span><b>{quality}</b></div>
                 <div className="kv review__total"><span>التكلفة</span><b>{cost} رصيداً</b></div>
               </div>
@@ -565,7 +641,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             <div className="grid g3" style={{ gap: 10 }}>
               {shown.map((r, i) => (
-                <div key={r.id} className="plate plate--3x4">
+                <div key={r.id} className="plate plate--3x4" style={resultUrls.length ? { aspectRatio: ratio.replace(':', ' / ') } : undefined}>
                   <img src={r.img} alt={`إطلالة ${i + 1}`} />
                   <div className="plate__cap"><span>{bg}</span><span dir="ltr">{resultUrls.length ? resultMeta || quality : quality}</span></div>
                 </div>

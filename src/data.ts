@@ -39,6 +39,10 @@ export const models: Model[] = [
   { id: 'm6', gender: 'm', name: 'فيصل', country: 'قطر', group: 'رجال', img: '/img/model-02.jpg', height: '176 سم', note: 'أثواب وبشوت' },
   { id: 'm7', gender: 'm', name: 'عمر', country: 'مصر', group: 'رجال', img: '/img/model-06.jpg', height: '178 سم', note: 'تيشيرتات وبولو' },
   { id: 'm8', gender: 'f', name: 'جنى', country: 'السعودية', group: 'أطفال', img: '/img/model-03.jpg', height: '115 سم', note: 'فساتين بناتي 6-9 سنوات' },
+  { id: 'm9', gender: 'm', name: 'يوسف', country: 'السعودية', group: 'أطفال', img: '/img/model-09.jpg', height: '128 سم', note: 'ملابس أولاد 7-10 سنوات' },
+  { id: 'm10', gender: 'm', name: 'خالد', country: 'السعودية', group: 'رجال', img: '/img/model-10.jpg', height: '180 سم', note: 'أثواب رسمية وشماغ' },
+  { id: 'm11', gender: 'f', name: 'سارة', country: 'البحرين', group: 'أطفال', img: '/img/model-11.jpg', height: '158 سم', note: 'أزياء الفتيات بالحجاب 13-15 سنة' },
+  { id: 'm12', gender: 'f', name: 'أمل', country: 'السعودية', group: 'نساء', img: '/img/model-12.jpg', height: '166 سم', note: 'عبايات يومية وأزياء محتشمة' },
 ]
 
 export const looks: Look[] = [

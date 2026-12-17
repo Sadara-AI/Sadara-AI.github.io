@@ -55,6 +55,64 @@ const BACKGROUND: Record<string, string> = {
 };
 const DEFAULT_BACKGROUND = 'a clean light-grey seamless studio backdrop';
 
+// ---- image shape and size -------------------------------------------------------------------------------------
+// The shapes the wizard can offer a store. Which of them a session may use depends on the active image model:
+// OpenRouter publishes each model's accepted aspect_ratio and resolution values at /api/v1/images/models.
+const RATIOS = ['3:4', '4:5', '1:1', '2:3', '9:16', '16:9'];
+const DEFAULT_RATIO = '3:4';
+// quality in the wizard -> resolution tier for models that take one
+const TIER: Record<string, string> = { HD: '1K', '2K': '2K', '4K': '4K' };
+// long edge in pixels for models that take an exact WIDTHxHEIGHT (OpenAI): multiples of 16, ratio at most 3:1
+const LONG_EDGE: Record<string, number> = { HD: 1536, '2K': 2048, '4K': 3840 };
+// what OpenRouter listed on 2026-12-17, used only when its list cannot be fetched
+const FALLBACK_CAPS: Record<string, { aspect_ratio?: string[]; resolution?: string[] }> = {
+  'google/gemini-nano-banana-3': { aspect_ratio: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9'], resolution: ['1K', '2K', '4K', '8K'] },
+  'bytedance-seed/seedream-5-5': { aspect_ratio: ['1:1', '1:2', '2:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'], resolution: ['1K', '1.5K', '2K'] },
+  'openai/gpt-image-2.6-sunburst': { aspect_ratio: ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9', '4:5', '5:4', '2:1', '1:2', '3:1', '1:3'] }
+};
+let capsCache: { at: number; byModel: Record<string, { aspect_ratio?: string[]; resolution?: string[] }> } | null = null;
+
+/** OpenAI image models take pixels; the rest take a resolution tier plus aspect_ratio. */
+function takesPixels(model: string) { return model.startsWith('openai/'); }
+
+/** The shapes and qualities the given image model accepts, limited to the ones the wizard offers. */
+async function modelCaps(model: string): Promise<{ ratios: string[]; qualities: string[] }> {
+  if (!capsCache || Date.now() - capsCache.at > 3600_000) {
+    try {
+      const r = await fetch('https://openrouter.ai/api/v1/images/models');
+      if (r.ok) {
+        const j = await r.json();
+        const byModel: Record<string, { aspect_ratio?: string[]; resolution?: string[] }> = {};
+        for (const m of j?.data ?? []) {
+          const p = m?.supported_parameters ?? {};
+          byModel[m.id] = { aspect_ratio: p.aspect_ratio?.values, resolution: p.resolution?.values };
+        }
+        capsCache = { at: Date.now(), byModel };
+      }
+    } catch (_) { /* keep the last list or fall back below */ }
+  }
+  const p = capsCache?.byModel[model] ?? FALLBACK_CAPS[model];
+  const ratios = p?.aspect_ratio ? RATIOS.filter((x) => p.aspect_ratio!.includes(x)) : [DEFAULT_RATIO];
+  const qualities = takesPixels(model) || !p?.resolution
+    ? Object.keys(TIER)
+    : Object.keys(TIER).filter((q) => p.resolution!.includes(TIER[q]));
+  return { ratios: ratios.length ? ratios : [DEFAULT_RATIO], qualities: qualities.length ? qualities : ['HD'] };
+}
+
+/** WIDTHxHEIGHT for pixel-sized models: the long edge from the quality, both edges multiples of 16. */
+function pixelSize(ratio: string, quality: string) {
+  const [a, b] = ratio.split(':').map(Number);
+  const long = LONG_EDGE[quality] ?? LONG_EDGE.HD;
+  const r16 = (n: number) => Math.max(16, Math.round(n / 16) * 16);
+  return a >= b ? `${long}x${r16((long * b) / a)}` : `${r16((long * a) / b)}x${long}`;
+}
+
+/** The image model set in admin settings. */
+async function activeModel(admin: any) {
+  const { data } = await admin.from('app_settings').select('value').eq('key', 'generation_model').maybeSingle();
+  return String(data?.value ?? '').trim() || DEFAULT_MODEL;
+}
+
 // The casting list. model_key comes from the wizard (src/data.ts ids); the look is fixed per model so the
 // same person comes back in every session. gender is taken from here, never from the client.
 type Cast = { gender: 'f' | 'm'; age: number; hijab?: boolean; look: string };
@@ -66,7 +124,11 @@ const CAST: Record<string, Cast> = {
   m5: { gender: 'f', age: 26, look: 'an athletic woman in her mid twenties, 165 cm, light olive skin, long dark brown hair tied back in a ponytail' },
   m6: { gender: 'm', age: 30, look: 'a man around thirty, 176 cm, tan skin, short dark hair and a neatly trimmed full beard; when the garment is a thobe or bisht he wears a plain white ghutra with a black agal' },
   m7: { gender: 'm', age: 28, look: 'a man in his late twenties, 178 cm, medium-tan skin, short dark hair, short trimmed beard, relaxed friendly expression' },
-  m8: { gender: 'f', age: 7, look: 'a cheerful girl about seven years old, 115 cm, medium skin, long curly dark hair' }
+  m8: { gender: 'f', age: 7, look: 'a cheerful girl about seven years old, 115 cm, medium skin, long curly dark hair' },
+  m9: { gender: 'm', age: 8, look: 'a cheerful boy about eight years old, 128 cm, light-tan skin, short neat dark hair' },
+  m10: { gender: 'm', age: 48, look: 'a dignified man in his late forties, 180 cm, medium-tan skin, short salt-and-pepper beard, calm confident expression; when the garment is a thobe or bisht he wears a red-and-white checked shemagh with a black agal' },
+  m11: { gender: 'f', age: 14, hijab: true, look: 'a teenage girl about fourteen years old, 158 cm, light skin, gentle natural smile' },
+  m12: { gender: 'f', age: 45, hijab: true, look: 'an elegant woman in her mid forties, 166 cm, warm medium skin, kind confident expression with natural fine lines, subtle make-up' }
 };
 
 // The garment type, from the product's category. A folded or cropped product photo hides the length and shape,
@@ -90,13 +152,21 @@ function cleanText(v: unknown, max = 80) {
 
 /** Everything the image model is told. One template for every model and session. */
 function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, poseKey: string,
-  garment: { name?: string; category?: string } = {}) {
+  garment: { name?: string; category?: string } = {}, ratio = DEFAULT_RATIO) {
   const kid = !!cast && cast.age < 13;
+  const teen = !!cast && cast.age >= 13 && cast.age < 18;
   const who = cast
     ? cast.look
     : gender === 'm' ? 'an adult male model' : gender === 'f' ? 'an adult female model' : 'an adult fashion model';
   const close = poseKey === CLOSE_POSE;
-  const framing = close ? 'framed from the waist up' : 'full body in frame, head to feet, with a little space around';
+  const [rw, rh] = ratio.split(':').map(Number);
+  // a wide frame needs the model placed in it on purpose, or the model gets cropped or shrunk in the middle
+  const shape = rw > rh
+    ? ` Wide horizontal ${ratio} frame: the model stands in the left or right third, the setting fills the rest of the frame, nothing of the model cropped.`
+    : rw === rh
+      ? ` Square ${ratio} frame with the model centred.`
+      : ` Vertical ${ratio} frame.`;
+  const framing = (close ? 'framed from the waist up' : 'full body in frame, head to feet, with a little space around') + '.' + shape;
   const pose = POSE[poseKey] || POSE['وقفة مسترخية'];
   const background = BACKGROUND[bgKey] || DEFAULT_BACKGROUND;
 
@@ -109,6 +179,10 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
     rules.push('This is a wholesome children\'s clothing catalogue photo: natural happy expression, relaxed age-appropriate pose, ' +
       'child fully dressed, no make-up, no adult styling.');
   }
+  if (teen) {
+    rules.push('This is a wholesome youth clothing catalogue photo: natural friendly expression, relaxed age-appropriate pose, ' +
+      'fully dressed, no make-up, no adult styling.');
+  }
 
   const kind = GARMENT[cleanText(garment.category, 30)];
   const name = cleanText(garment.name);
@@ -120,7 +194,7 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
 
   return [
     `Professional e-commerce fashion catalogue photo. The model is ${who}.`,
-    `The model wears the garment shown in the reference image. ${what} Pose: ${pose}. ${framing}.`,
+    `The model wears the garment shown in the reference image. ${what} Pose: ${pose}. ${framing}`,
     `Setting: ${background}. The model is really there: light, shadows and perspective match the setting, ` +
       'feet grounded on the floor, the background slightly softer than the model. ' +
       'True-to-life garment colour even in warm or dim light; sharp fabric texture; realistic skin.',
@@ -171,14 +245,16 @@ async function runJob(admin: any, job: any) {
 
     const cast = CAST[String(session.model_key ?? '')] ?? null;
     const quality = String(job.quality ?? 'HD');
-    // OpenAI image models take an exact WIDTHxHEIGHT (they reject "2K"); the others take a size class plus aspect_ratio.
-    // Both forms are 3:4 portrait.
-    const pixelSize = model.startsWith('openai/');
-    const size = pixelSize
-      ? (quality === '4K' ? '2880x3840' : quality === '2K' ? '1536x2048' : '1152x1536')
-      : (quality === '4K' ? '4K' : quality === '2K' ? '2K' : '1K');
+    // the shape and quality were checked against this model when the job was created; check again in case the
+    // admin switched models in between, and step down to what this model can do instead of failing
+    const caps = await modelCaps(model);
+    const ratio = caps.ratios.includes(String(job.ratio)) ? String(job.ratio) : caps.ratios[0];
+    const q = caps.qualities.includes(quality) ? quality : caps.qualities[caps.qualities.length - 1];
+    // OpenAI image models take an exact WIDTHxHEIGHT (they reject "2K"); the others take a tier plus aspect_ratio
+    const pixels = takesPixels(model);
+    const sizing = pixels ? { size: pixelSize(ratio, q) } : { size: TIER[q], aspect_ratio: ratio };
     const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(session.pose_key ?? ''),
-      job.garment ?? {});
+      job.garment ?? {}, ratio);
     // the reference image is stored once at session creation, so a retry never has to re-send it
     let refUrl: string | null = job.image_b64 || null;
     if (!refUrl && job.ref_path) {
@@ -204,9 +280,7 @@ async function runJob(admin: any, job: any) {
         'HTTP-Referer': 'https://studio.sadara-ai.com',
         'X-Title': 'Sadara Studio'
       },
-      body: JSON.stringify(pixelSize
-        ? { model, prompt, input_references: refs, response_format: 'url', size }
-        : { model, prompt, input_references: refs, response_format: 'url', size, aspect_ratio: '3:4' })
+      body: JSON.stringify({ model, prompt, input_references: refs, response_format: 'url', ...sizing })
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data?.error?.message ?? `openrouter_${r.status}`);
@@ -315,6 +389,13 @@ Deno.serve(async (req) => {
 
   let body: any = {};
   try { body = await req.json(); } catch { return json({ ok: false, reason: 'body' }, 400); }
+
+  // the wizard asks which shapes and qualities to offer; the answer follows the image model set in admin settings
+  if (body.action === 'config') {
+    const caps = await modelCaps(await activeModel(admin));
+    return json({ ok: true, ratios: caps.ratios, qualities: caps.qualities, default_ratio: DEFAULT_RATIO });
+  }
+
   const sessionId: string | undefined = body.session_id;
   const imageB64: string | undefined = body.image_b64;
   const refPath: string | undefined = body.ref_path;
@@ -342,6 +423,11 @@ Deno.serve(async (req) => {
   }
 
   const quality = ['HD', '2K', '4K'].includes(String(body.quality)) ? String(body.quality) : 'HD';
+  // refuse a shape or quality the active model cannot make, before any credit is reserved
+  const caps = await modelCaps(await activeModel(admin));
+  const ratio = body.aspect_ratio == null ? DEFAULT_RATIO : String(body.aspect_ratio);
+  if (!caps.ratios.includes(ratio)) return json({ ok: false, reason: 'ratio', ratios: caps.ratios }, 400);
+  if (!caps.qualities.includes(quality)) return json({ ok: false, reason: 'quality', qualities: caps.qualities }, 400);
   const cost = creditCost(quality);
 
   const reserved = await admin.rpc('reserve_credits', {
@@ -370,7 +456,7 @@ Deno.serve(async (req) => {
   }
 
   const work = runJob(admin, {
-    id: job.id, user_id: userId, session_id: sessionId, quality, credits: cost,
+    id: job.id, user_id: userId, session_id: sessionId, quality, credits: cost, ratio,
     image_b64: imageB64, ref_path: refPath ?? null,
     // product name and category from the wizard, only used to describe the garment in the prompt
     garment: { name: cleanText(body.garment?.name), category: cleanText(body.garment?.category, 30) }
