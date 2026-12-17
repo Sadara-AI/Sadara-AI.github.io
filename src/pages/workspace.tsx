@@ -415,6 +415,13 @@ export function MyGallery() {
   const tx = useTx()
   const lang = useLang()
   const fd = useFmtDate()
+  // at 320 the two controls share one row, so the closed labels shorten instead of truncating
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 340)
+  useEffect(() => {
+    const on = () => setNarrow(window.innerWidth <= 340)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
 
   // local midnight, not UTC: "today" has to mean his today
   const dayStart = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
@@ -641,37 +648,22 @@ export function MyGallery() {
         <Tabs label={t('الصور', 'Images')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('صوري', 'My images'), n: mine?.length ?? 0 }, { id: 'demo', label: t('أمثلة من الاستوديو', 'Studio examples'), n: demo.length }]} />
       </div>
 
-      {tab === 'mine' && (
+      {tab === 'mine' && when === 'custom' && (
         <div className="galfilters">
-          <label className="sr-only" htmlFor="g-when">{t('تصفية بالتاريخ', 'Filter by date')}</label>
-          <select id="g-when" className="select galfilters__when" value={when} onChange={(e) => setWhen(e.target.value as typeof when)}>
-            <option value="all">{t('كل التواريخ', 'All dates')}</option>
-            <option value="today">{t('اليوم', 'Today')}</option>
-            <option value="yesterday">{t('أمس', 'Yesterday')}</option>
-            <option value="week">{t('آخر أسبوع', 'Last 7 days')}</option>
-            <option value="month">{t('آخر شهر', 'Last 30 days')}</option>
-            <option value="custom">{t('مخصص', 'Custom')}</option>
-          </select>
-          {when === 'custom' && (
-            <div className="galfilters__range">
-              <label className="sr-only" htmlFor="g-from">{t('من تاريخ', 'From')}</label>
-              {/* the native picker follows the browser locale, so the range is also spelled out below in the app's own date format */}
-              <input id="g-from" className="input galfilters__day" type="date" dir="ltr" lang={lang === 'ar' ? 'ar-EG' : 'en-GB'} value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} />
-              <span className="muted small">{t('إلى', 'to')}</span>
-              <label className="sr-only" htmlFor="g-to">{t('إلى تاريخ', 'To')}</label>
-              <input id="g-to" className="input galfilters__day" type="date" dir="ltr" lang={lang === 'ar' ? 'ar-EG' : 'en-GB'} value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} />
-              {(fromDay || toDay) && (
-                <span className="small muted galfilters__said">
-                  {fromDay ? fd(fromDay + 'T12:00:00') : t('البداية', 'Start')}
-                  {' — '}
-                  {toDay ? fd(toDay + 'T12:00:00') : t('اليوم', 'today')}
-                </span>
-              )}
-            </div>
-          )}
-          {when !== 'all' && (
-            <button type="button" className="linkbtn" onClick={() => { setWhen('all'); setFromDay(''); setToDay('') }}>{t('إزالة التصفية', 'Clear filter')}</button>
-          )}
+          <div className="galfilters__range">
+            <label className="sr-only" htmlFor="g-from">{t('من تاريخ', 'From')}</label>
+            <input id="g-from" className="input galfilters__day" type="date" dir="ltr" lang={lang === 'ar' ? 'ar-EG' : 'en-GB'} value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} />
+            <span className="muted small">{t('إلى', 'to')}</span>
+            <label className="sr-only" htmlFor="g-to">{t('إلى تاريخ', 'To')}</label>
+            <input id="g-to" className="input galfilters__day" type="date" dir="ltr" lang={lang === 'ar' ? 'ar-EG' : 'en-GB'} value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} />
+            {(fromDay || toDay) && (
+              <span className="small muted galfilters__said">
+                {fromDay ? fd(fromDay + 'T12:00:00') : t('البداية', 'Start')}
+                {' — '}
+                {toDay ? fd(toDay + 'T12:00:00') : t('اليوم', 'today')}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -680,6 +672,19 @@ export function MyGallery() {
           <span className="small muted">{sel.length ? t(`${nImages(sel.length)} محددة`, `${nImages(sel.length, 'en')} selected`) : nImages(list.length, lang)}</span>
           <button type="button" className="linkbtn" onClick={() => setSel(sel.length === list.length ? [] : list.map((p) => p.id))}>{sel.length === list.length ? t('إلغاء التحديد', 'Deselect all') : t('تحديد الكل', 'Select all')}</button>
           <span className="selbar__end">
+            {/* the date filter sits beside the sort on the same row, and both stay reachable when a selection is active */}
+            <label className="sr-only" htmlFor="g-when">{t('تصفية بالتاريخ', 'Filter by date')}</label>
+            <select id="g-when" className="select selbar__sort galfilters__when" value={when} onChange={(e) => setWhen(e.target.value as typeof when)}>
+              <option value="all">{t(narrow ? 'التاريخ' : 'كل التواريخ', narrow ? 'Date' : 'All dates')}</option>
+              <option value="today">{t('اليوم', 'Today')}</option>
+              <option value="yesterday">{t('أمس', 'Yesterday')}</option>
+              <option value="week">{t('آخر أسبوع', 'Last 7 days')}</option>
+              <option value="month">{t('آخر شهر', 'Last 30 days')}</option>
+              <option value="custom">{t('مخصص', 'Custom')}</option>
+            </select>
+            {when !== 'all' && (
+              <button type="button" className="linkbtn galfilters__clear" onClick={() => { setWhen('all'); setFromDay(''); setToDay('') }}>{t('إزالة', 'Clear')}</button>
+            )}
             {/* the download action appears only once something is selected: no dead buttons */}
             {sel.length > 0 ? (
               <>
