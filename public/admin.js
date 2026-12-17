@@ -680,17 +680,20 @@
     { id: 'bytedance-seed/seedream-5-5', label: 'Seedream 5.5 (ByteDance)' },
     { id: 'openai/gpt-image-2.6-sunburst', label: 'GPT Image 2.6 (OpenAI)' }
   ];
-  function modelSelect(s) {
-    var cur = s.generation_model || GEN_MODELS[0].id;
-    var known = GEN_MODELS.some(function (m) { return m.id === cur; });
+  function modelSelect(s, key, label, hint) {
+    key = key || 'generation_model';
+    label = label || 'موديل التوليد';
+    var cur = s[key] || '';
     var opts = GEN_MODELS.map(function (m) {
       return '<option value="' + esc(m.id) + '"' + (m.id === cur ? ' selected' : '') + '>' + esc(m.label) + '</option>';
     });
+    // an unset model stays a real choice, so the trial cannot inherit the app model by accident
+    opts.unshift('<option value=""' + (cur ? '' : ' selected') + '>بدون اختيار</option>');
     // a value set earlier that is not in the list stays selectable, so saving never changes it by accident
-    if (!known) opts.unshift('<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>');
-    return '<label class="a-field"><span>موديل التوليد</span>' +
-      '<select class="a-select a-select--wide" name="generation_model" aria-label="موديل التوليد">' + opts.join('') + '</select>' +
-      '<small>يُطبّق على كل جلسات التصوير الجديدة فور الحفظ.</small></label>';
+    if (cur && !GEN_MODELS.some(function (m) { return m.id === cur })) opts.unshift('<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>');
+    return '<label class="a-field"><span>' + label + '</span>' +
+      '<select class="a-select a-select--wide" name="' + key + '" aria-label="' + label + '">' + opts.join('') + '</select>' +
+      (hint ? '<small>' + hint + '</small>' : '') + '</label>';
   }
   function viewSettings() {
     var s = (S.stats && S.stats.settings) || {};
@@ -701,9 +704,11 @@
             modelSelect(s) +
             field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً للإبقاء على المفتاح الحالي.') +
           '</div></section>' +
-        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة</h2></div>' +
+        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة والتجربة</h2></div>' +
           '<div class="a-fields">' +
             field(s, 'trial_credits', 'رصيد التجربة', 'number', '150') +
+            modelSelect(s, 'trial_model', 'موديل التجربة من برة', 'يُستخدم لتجربة الصفحة الرئيسية وحدها. إن لم يُختر، تبقى التجربة مغلقة.') +
+            field(s, 'trial_daily_cap', 'سقف التجربة اليومي', 'number', '30', 'صورة في اليوم لكل الموقع. 0 يعني إيقاف التجربة. الحد الأقصى 500.') +
           '</div></section>' +
         '<div class="a-savebar is-on a-savebar--sticky"><span class="a-muted" id="a-settings-msg">احفظ لتطبيق التغييرات على كل المستخدمين.</span>' +
           '<div><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الإعدادات</button></div></div>' +
@@ -714,8 +719,9 @@
     var c = U.sb();
     if (!c) return;
     var msg = document.getElementById('a-settings-msg');
-    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits'];
+    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits', 'trial_model', 'trial_daily_cap'];
     var calls = [];
+    var bad = '';
     fields.forEach(function (k) {
       var el = sf.elements[k];
       if (!el) return;
@@ -724,9 +730,17 @@
       var clear = sf.elements[k + '__clear'];
       if (clear && clear.checked) { calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: '' })); return; }
       var v = String(el.value == null ? '' : el.value).trim();
+      // the model pickers save an empty value on purpose: "no model" is a real state for the trial
+      if (v === '' && (k === 'trial_model' || k === 'generation_model')) { calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: '' })); return; }
       if (v === '') return;
+      if (k === 'trial_daily_cap') {
+        var n = Number(v);
+        if (!isFinite(n) || Math.floor(n) !== n || n < 0 || n > 500) { bad = 'سقف التجربة اليومي لازم يكون رقماً صحيحاً بين 0 و500.'; return; }
+        v = String(n);
+      }
       calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: v }));
     });
+    if (bad) { if (msg) msg.textContent = bad; toast(bad, 'err'); return; }
     var btn = sf.querySelector('button[type=submit]');
     btn.disabled = true;
     btn.innerHTML = '<span class="a-spin"></span>جارٍ الحفظ...';
