@@ -632,7 +632,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
           <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
             <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" />{acct
               ? <b className="mono">{acct.credits}</b>
-              : <span className="skel skel--num" aria-hidden="true" />}<span aria-hidden="true">رصيد</span></Link>
+              : <span className="skel skel--num" aria-hidden="true" />}</Link>
             <Notifications />
             <UserMenu />
           </div>
