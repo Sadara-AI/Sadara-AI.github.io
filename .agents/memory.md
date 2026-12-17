@@ -4,6 +4,7 @@ Decisions, traps and context that the code and git history do not show. Newest f
 Rules for this file are in AGENTS.md section 8. Edit or delete entries that are no longer true.
 
 ## Owner decisions
+- 2026-12-17: Hosting moved from GitHub Pages to Cloudflare Pages on main (`deploy.yml` and `public/CNAME` deleted, `_headers`, `_redirects` and `place-media.mjs` added). The old workflow also ran the digit guard and a required-files check; nothing runs either on deploy now. Why: owner change on main. Applies to: AGENTS.md sections 1, 5 and 7, public/_redirects.
 - 2026-12-16: Billing shows real data: `profiles.plan` (free = the "المبتدئة" plan, 150 a month), `profiles.credits`, and `credit_ledger` (id, delta, reason, session_id, created_at). Reason codes become Arabic in `moveLabel()` (for example "signup grant" → «رصيد الترحيب»). Payments are not wired: changing plan only shows an inline note, and invoices stay empty. The old cloud.js text patches for the plan card, invoices, "رصيداً مستخدماً" and the sidebar "من N شهرياً" line were removed. The sidebar credits card is React now (`useAccount`).
 - 2026-12-16: No buttons in the app header, and no disabled "(0)" buttons. Why: owner said they break the mobile layout. `AppShell` no longer accepts `actions`. Applies to: components.tsx and all /app pages.
 - 2026-12-16: Settings page added at `/app/settings`: name (RPC `set_my_name`), email change (`auth.updateUser`, confirmed by a link), password (re-checks the current password with `signInWithPassword` first), integrations (Shopify works; Salla and API marked "قريباً", matching the public /integrations page), studio defaults (`localStorage sadara.prefs`), sign out everywhere (`signOut({scope:'global'})`). Account deletion only points to /help; there is no delete RPC and the /help form does not send yet.
@@ -15,6 +16,7 @@ Rules for this file are in AGENTS.md section 8. Edit or delete entries that are 
 - 2026-12-16: The app and admin headers both use a user dropdown (name, email, links, sign-out) and the app header also has a notification bell. The old `gate.js` "خروج" button is skipped when `.um` exists. Applies to: components.tsx, admin.js, gate.js.
 
 ## Traps
+- 2026-12-17: `_redirects` must send SPA routes to `/`, not `/index.html`. Pages answers `/index.html` with a 301 to `/`, which bounced visitors to the home page. Applies to: public/_redirects.
 - 2026-12-16: `html, body { overflow-x: hidden }` breaks `position: sticky` (sidebar, header and wizard rail stopped sticking). Use `overflow-x: clip`. Applies to: public/fix.css.
 - 2026-12-16: A `@media` override written *before* its base rule loses. The wizard rail stayed sticky on mobile and covered the filters. Applies to: styles.css.
 - 2026-12-16: `#adm a` / `#adm button` outranked admin component classes (invisible primary button text). Fixed with `:where(#adm)`. Applies to: admin.css.
@@ -23,7 +25,8 @@ Rules for this file are in AGENTS.md section 8. Edit or delete entries that are 
 - 2026-12-16: Panels that cloud.js injects must go inside `.appmain` and check the path, or they stick around on other routes after client navigation. Applies to: cloud.js importPanel.
 
 ## Known false alarms and leftovers
-- 2026-12-16: `scripts/check-digits.mjs` reports `public/gate.js` and itself on Windows only (backslash paths vs. its SKIP set). CI on Linux passes.
+- 2026-12-16: `scripts/check-digits.mjs` reports `public/gate.js` and itself on Windows only (backslash paths vs. its SKIP set). It passes on Linux.
+- 2026-12-17: postbuild still writes `dist/.nojekyll`, a GitHub Pages leftover. It is harmless on Cloudflare; the build's expected last line still names it.
 - 2026-12-16: `src/src/` is a stale duplicate of `src/`. It is unused; do not edit it.
 - 2026-12-16: `public/polish.js` was deleted; its DOM reorders and copy changes were moved into the React source. Do not bring back DOM-reordering scripts; they fight React.
 - 2026-12-16: The studio wizard and the dashboard images still use demo data from `src/data.ts`. Only the dashboard stats, the sessions table and the credits come from Supabase.

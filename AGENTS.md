@@ -10,11 +10,13 @@ These rules apply to every agent (Claude, Codex, Gemini, OpenCode, Cursor and an
 **استوديو صدارة (Sadara Studio)** is an Arabic-first, right-to-left site for an AI fashion photography
 studio. A store uploads one product photo and gets catalog images of that product on generated models.
 
-- **Live site:** https://studio.sadara-ai.com, hosted on GitHub Pages (`public/CNAME`).
+- **Live site:** https://studio.sadara-ai.com, hosted on Cloudflare Pages. The custom domain is set in the Cloudflare dashboard, not in the repo.
 - **Stack:** Vite 5, React 18, react-router-dom 6, TypeScript. There is no CSS framework; all styles are hand-written CSS.
 - **Backend:** Supabase (auth, tables, RPCs). The client is loaded from a CDN by `public/cloud.js`.
-- **Deploy:** a push to `main` runs `.github/workflows/deploy.yml`, which builds and force-pushes to `gh-pages`.
-  **Every push to `main` goes to production.**
+- **Deploy:** Cloudflare Pages builds from Git with `npm run build` and serves `dist/`. Its build settings live in the
+  Cloudflare dashboard; there is no workflow in `.github/`. **Every push to `main` goes to production.**
+- **Pages config in the repo:** `public/_redirects` (SPA fallback: each route without a static page returns `/` with a 200)
+  and `public/_headers` (cache rules and security headers). Both are copied into `dist/` by Vite.
 
 ### Two layers that share one page
 
@@ -63,16 +65,21 @@ src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard)
                      workspace (billing: real plan, credits and credit_ledger history; products + Shopify import, my images + viewer, settings: account, password,
                      integrations, studio defaults, security), studio (the 4-step wizard)
 public/*.js|css      vanilla runtime (above)
+public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
+public/_headers      Cloudflare Pages cache and security headers
+scripts/place-media.mjs   npm prebuild hook: copies the root photos into public/img
 scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json
-scripts/check-digits.mjs   CI guard: no Arabic-Indic digits in shipped source
-*.jpg (repo root)    photography; CI copies these into public/img
+scripts/check-digits.mjs   digit guard: no Arabic-Indic digits in shipped source (not run by the build; run it yourself)
+*.jpg (repo root)    photography; place-media.mjs copies it into public/img before every build
 src/src/             STALE duplicate of src. Do not edit it and do not import from it.
 ```
 
 The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrations`, `/studio`, `/about`, `/faq`,
 `/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/app`, `/app/studio`,
 `/app/products`, `/app/gallery`, `/app/billing`, `/app/settings` and `/admin`.
-When you add a route, also add it to `seo.routes.json` so postbuild writes a static page for it.
+When you add a public route, also add it to `seo.routes.json` so postbuild writes a static page for it.
+When you add a signed-in route (`/app/*`, `/admin`, auth pages), add it to `public/_redirects` instead,
+or a direct visit or a refresh on it gets the 404 page.
 
 ---
 
@@ -97,7 +104,7 @@ When you add a route, also add it to `seo.routes.json` so postbuild writes a sta
   - credits: «رصيد» / «رصيداً»
   - a generated image: «إطلالة»
   - a session: «جلسة تصوير»
-- **Digits:** use Latin digits (0-9) only. Arabic-Indic digits (٠-٩, ۰-۹) fail CI (`scripts/check-digits.mjs`).
+- **Digits:** use Latin digits (0-9) only. Arabic-Indic digits (٠-٩, ۰-۹) fail the digit guard (`scripts/check-digits.mjs`).
   The only exception is `gate.js`, which keeps the conversion table.
 - **Arabic number agreement:** 1 → «إطلالة واحدة», 2 → «إطلالتان», 3 to 10 → «N إطلالات», 11 and up → «N إطلالة».
   See `looksLabel()` in `studio.tsx`.
@@ -177,15 +184,16 @@ The tokens are in `:root` in `src/styles.css`. The admin dashboard mirrors them 
 ```bash
 npx tsc -b                      # types must pass
 node --check public/cloud.js    # run this on every vanilla JS file you touched
+node scripts/check-digits.mjs   # digit guard; nothing runs it on deploy any more, so run it yourself
 npm run build                   # must end with "postbuild: N static route pages, plus 404.html and .nojekyll"
 rm -f tsconfig.tsbuildinfo      # the build creates this file; do not commit it
 ```
-`node scripts/check-digits.mjs` is the CI digit guard. On Windows it reports `gate.js` because of backslash paths in its SKIP set.
-That is a known false alarm; CI on Linux passes. Every other file it reports is a real error.
+On Windows the digit guard reports `gate.js` because of backslash paths in its SKIP set.
+That is a known false alarm; on Linux it passes. Every other file it reports is a real error.
 
 ### Look at it in the browser: every UI change, every time
 1. Start the dev server with `npx vite --port 5180 --strictPort`, or reuse one that is already running. Images load from `public/img/`.
-   If that folder is missing, copy the root `*.jpg` files into it. It is local only and git-ignored.
+   If that folder is missing, run `node scripts/place-media.mjs` (the build runs it for you). It is local only and git-ignored.
 2. Open every route you changed, plus any route that shares the component you changed.
 3. Check it at desktop width (about 1440px) **and** at 420px.
    - Check RTL alignment.
@@ -239,7 +247,8 @@ That is a known false alarm; CI on Linux passes. Every other file it reports is 
 - Work on a branch. **Never commit or push to `main` unless the user asks.** A push to `main` is a production deploy.
 - Commit only when asked. Write imperative commit messages that describe the change.
 - Never commit `dist/`, `node_modules/`, `public/img/` (copied photos) or `tsconfig.tsbuildinfo`.
-- The required files CI checks for are listed in `deploy.yml`. Do not delete or rename them without updating the workflow.
+- Do not delete or rename `public/_redirects`, `public/_headers` or `scripts/place-media.mjs`; the Cloudflare deploy depends on them.
+  Build settings (command, output folder, production branch, domain) are changed in the Cloudflare dashboard, not in the repo.
 
 ---
 
