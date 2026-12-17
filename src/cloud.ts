@@ -67,6 +67,25 @@ export function clearStale(): void {
 }
 export type CloudState = { status: 'loading' | 'out' | 'in'; sb: Sb | null; user: CloudUser | null }
 
+const ENDED = 'sd.session.ended'
+
+/**
+ * The session is over (revoked server-side, or signed out in another tab): drop it and send the user to the login
+ * screen instead of leaving a page sitting on stale data with generic failures. One place, used by every caller.
+ */
+export async function endSession(): Promise<void> {
+  const c = cloud()?.sb()
+  try { localStorage.setItem(ENDED, '1') } catch { /* storage blocked */ }
+  clearStale()
+  try { await c?.auth.signOut({ scope: 'local' }) } catch { /* the session is already gone */ }
+  try { window.dispatchEvent(new Event('sd:session-ended')) } catch { /* never block the caller */ }
+}
+
+/** True once, when the last session ended on its own: the login page says why it is showing. */
+export function takeSessionEnded(): boolean {
+  try { const v = localStorage.getItem(ENDED) === '1'; localStorage.removeItem(ENDED); return v } catch { return false }
+}
+
 /** Waits for cloud.js, then reports the signed-in Supabase user (or 'out'). */
 export function useCloud(): CloudState {
   const [st, setSt] = useState<CloudState>({ status: 'loading', sb: null, user: null })
@@ -91,11 +110,33 @@ export function useCloud(): CloudState {
             if (u) syncIdentity(c, u.user_metadata?.store_identity)
             if (!alive) return
             setSt(u ? { status: 'in', sb: c, user: { id: u.id, email: u.email || '' } } : { status: 'out', sb: c, user: null })
+            // a local token proves nothing: ask the server once, so a session revoked elsewhere ends here too
+            if (u) c.auth.getUser().then((g: { error?: unknown }) => { if (g?.error && authFail(g.error)) void endSession() }).catch(() => {})
           })
           .catch(() => out(c))
       })
     }, 200)
-    return () => { alive = false; window.clearInterval(t); window.clearTimeout(giveUp) }
+    // coming back to the tab is when a session that died in the meantime shows up: re-ask the server, at most once a minute
+    let lastCheck = Date.now()
+    const recheck = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60000) return
+      lastCheck = Date.now()
+      const c = cloud()?.sb()
+      if (!c) return
+      c.auth.getUser().then((g: { error?: unknown }) => { if (g?.error && authFail(g.error)) void endSession() }).catch(() => {})
+    }
+    const ended = () => { if (alive) setSt({ status: 'out', sb: cloud()?.sb() ?? null, user: null }) }
+    document.addEventListener('visibilitychange', recheck)
+    window.addEventListener('focus', recheck)
+    window.addEventListener('sd:session-ended', ended)
+    return () => {
+      alive = false
+      window.clearInterval(t)
+      window.clearTimeout(giveUp)
+      document.removeEventListener('visibilitychange', recheck)
+      window.removeEventListener('focus', recheck)
+      window.removeEventListener('sd:session-ended', ended)
+    }
   }, [])
   return st
 }
