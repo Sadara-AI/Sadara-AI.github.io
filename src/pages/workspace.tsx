@@ -414,7 +414,8 @@ export function MyGallery() {
     if (cl.status !== 'in') return
     cl.sb.from('images').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(500)
       .then(async (r: { error?: unknown; data?: Record<string, unknown>[] }) => {
-        const rows = r.data || []
+        // a row with no file behind it is not an image: never list it or count it
+        const rows = (r.data || []).filter((im) => String(im.url || '') || String(im.thumb_url || ''))
         // generated files live in a private bucket: rows carry the storage path, never a public URL
         const paths = rows.flatMap((im) => [String(im.url || ''), String(im.thumb_url || '')]).filter((u) => u && !isHttps(u))
         const signed: Record<string, string> = {}
