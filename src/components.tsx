@@ -567,8 +567,6 @@ export function AppShell({ title, children }: { title: string; children: React.R
     const t = window.setTimeout(() => setToast(''), 6000)
     return () => window.clearTimeout(t)
   }, [toast])
-  const [hdr] = useState(() => readHdr())
-  const cachedCredits = typeof hdr.credits === 'number' ? hdr.credits : null
   useEffect(() => { if (acct) writeHdr({ credits: acct.credits }) }, [acct])
   const plan = planInfo(acct?.plan || 'free')
   const [store, setStore] = useState(readStore())
@@ -621,7 +619,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <Link to="/app/billing" className="side__credits" style={{ marginTop: 8 }}>
           <div className="row between small"><span>الرصيد المتبقي</span>{acct
             ? <b>{acct.credits}</b>
-            : cachedCredits !== null ? <b>{cachedCredits}</b> : <span className="skel skel--num" aria-hidden="true" />}</div>
+            : <span className="skel skel--num" aria-hidden="true" />}</div>
           <div className="meter"><i style={{ width: `${acct && plan.allowance ? Math.min(100, Math.round((acct.credits / plan.allowance) * 100)) : 0}%` }} /></div>
           <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? `الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً` : 'جارٍ تحميل الرصيد…'}</div>
         </Link>
@@ -634,9 +632,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
           <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
             <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" />{acct
               ? <b className="mono">{acct.credits}</b>
-              : cachedCredits !== null
-                ? <b className="mono">{cachedCredits}</b>
-                : <span className="skel skel--num" aria-hidden="true" />}<span aria-hidden="true">رصيد</span></Link>
+              : <span className="skel skel--num" aria-hidden="true" />}<span aria-hidden="true">رصيد</span></Link>
             <Notifications />
             <UserMenu />
           </div>
