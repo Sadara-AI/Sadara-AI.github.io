@@ -34,7 +34,8 @@ img, svg { max-width: 100%; }
 @media (max-width: 900px) {
     .wizard__rail { position: static; padding: 12px 14px; }
     .wizard__rail > div:first-child { display: none; }
-    .wizard__rail .rail-step { padding: 6px 0; font-size: .86rem; }
+    /* the chip needs real horizontal padding: at 6px 0 the number sat on its own edge and read as cut */
+    .wizard__rail .rail-step { width: max-content; padding: 8px 12px; font-size: .86rem; }
     .wizard__rail .rail-step:not(.is-active) { display: none; }
     .wizard__rail .hr { margin: 10px 0; }  .wizard__rail .tiny.muted { display: none; }
     .wizard__rail a.tiny { display: none; }
