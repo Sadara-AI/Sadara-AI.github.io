@@ -27,18 +27,31 @@ const POSE: Record<string, string> = {
 // the close crop is the only pose that is not full body
 const CLOSE_POSE = 'كادر قريب';
 
-// the wizard sends the Arabic background name; the image model gets an English scene
+// The wizard sends the Arabic background name (BGS ids in src/pages/studio.tsx); the image model gets an
+// English scene. Each scene matches the empty thumbnail photo the store owner picked, so keep them in step.
+// Never rename a key: old sessions and saved preferences store it.
 const BACKGROUND: Record<string, string> = {
-  'استوديو رمادي': 'a seamless mid-grey studio backdrop with a soft floor shadow',
-  'أبيض نظيف': 'a clean seamless white e-commerce studio backdrop with a soft, even floor shadow',
-  'استوديو بيج': 'a warm beige seamless studio backdrop with soft window-like light',
-  'استوديو داكن': 'a dark charcoal studio backdrop with a soft spotlight on the model',
-  'حجر طبيعي': 'outdoors in front of a natural sandstone wall in soft daylight',
-  'شارع نهاري': 'a quiet city street in daytime, background softly out of focus',
-  'كثبان رملية': 'golden desert sand dunes in warm late-afternoon light',
-  'جدار طيني': 'a traditional mud-brick wall in warm daylight',
-  'جدار خرساني': 'a smooth raw concrete wall in soft overcast light',
-  'صالة رياضية': 'a bright modern gym interior, background softly out of focus'
+  // studios
+  'استوديو رمادي': 'a professional photo studio with a seamless mid-grey paper backdrop curving into the floor, soft large softbox light and a soft floor shadow',
+  'أبيض نظيف': 'a professional e-commerce photo studio with a seamless pure white backdrop curving into the floor, bright even soft light and a faint floor shadow',
+  'استوديو بيج': 'a photo studio with a warm beige seamless backdrop and a light oak floor, soft daylight from a large window on one side',
+  'استوديو داكن': 'a photo studio with a dark charcoal backdrop, the model lit by a soft spotlight, gentle falloff to darkness at the edges',
+  // outdoor places
+  'حجر طبيعي': 'a courtyard of warm sandstone arches with an olive tree and large clay pots, stone-paved floor, warm late-afternoon sun',
+  'جدة التاريخية': 'a lane in historic Jeddah Al-Balad with tall coral-stone houses and carved wooden roshan balconies, soft warm daylight',
+  'جدار طيني': 'traditional Najdi mud-brick architecture like historic Diriyah, earthen walls with small triangular openings and a carved wooden door, warm daylight',
+  'العُلا': 'the sandstone rock formations and canyon of AlUla in Saudi Arabia, a sandy foreground, golden-hour light',
+  'كثبان رملية': 'golden Arabian desert sand dunes with soft wind ripples, warm low sun near sunset, clear sky',
+  'كورنيش البحر': 'a seaside corniche promenade with a calm turquoise sea, light stone paving and palm trees, bright soft morning light',
+  'مزرعة نخيل': 'a lush date palm farm with rows of tall palms and dappled sunlight on the sandy ground',
+  'شارع نهاري': 'a quiet tree-lined city street with modern stone buildings and a clean wide sidewalk, daytime, background softly out of focus',
+  'جدار خرساني': 'in front of a smooth raw architectural concrete wall with small form-tie holes, concrete floor, soft overcast daylight',
+  // indoor places
+  'بهو فندق': 'an elegant luxury hotel lobby with cream marble floors, tall columns and warm ambient lighting',
+  'مجلس عصري': 'a modern Arabic majlis with low cream sofas along the walls, patterned cushions, a carved wooden screen and warm lamps',
+  'مقهى': 'a bright specialty coffee shop with light wood, green plants and large windows, soft natural light',
+  'متجر أزياء': 'a minimal fashion boutique with clothing rails, a full-length mirror, light walls and warm spotlights',
+  'صالة رياضية': 'a bright modern gym with large windows, a light concrete floor and training equipment softly out of focus'
 };
 const DEFAULT_BACKGROUND = 'a clean light-grey seamless studio backdrop';
 
@@ -108,7 +121,9 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
   return [
     `Professional e-commerce fashion catalogue photo. The model is ${who}.`,
     `The model wears the garment shown in the reference image. ${what} Pose: ${pose}. ${framing}.`,
-    `Setting: ${background}. Soft, even, flattering light; true-to-life colour; sharp fabric texture; realistic skin.`,
+    `Setting: ${background}. The model is really there: light, shadows and perspective match the setting, ` +
+      'feet grounded on the floor, the background slightly softer than the model. ' +
+      'True-to-life garment colour even in warm or dim light; sharp fabric texture; realistic skin.',
     ...rules,
     'Keep the garment exactly as in the reference: the same design, cut, neckline, sleeves, length, placket, buttons, ' +
       'print, embroidery, hardware, seams, colour and proportions. Do not restyle it, do not add or remove details, ' +

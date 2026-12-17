@@ -18,18 +18,30 @@ function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
 const steps = ['المنتج', 'العارض والوضعيات', 'الخلفية والجودة', 'المراجعة والإنشاء']
 const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
 type Bg = { id: string; kind: 'استوديو' | 'خارجي' | 'داخلي'; img?: string; swatch?: string }
-/** Backgrounds with a real sample photo where one exists; plain studio sweeps are drawn in CSS. */
+/**
+ * Every background has an empty photo of the place (no model) as its thumbnail.
+ * The id is what the session stores and what `generate` looks up in its BACKGROUND map,
+ * so a new id needs a scene there too, and an existing id must never be renamed.
+ */
 export const BGS: Bg[] = [
-  { id: 'استوديو رمادي', kind: 'استوديو', swatch: 'radial-gradient(120% 80% at 50% 30%, #e9e7e3 0%, #cfccc6 60%, #b9b5ae 100%)' },
-  { id: 'أبيض نظيف', kind: 'استوديو', swatch: 'radial-gradient(120% 80% at 50% 30%, #ffffff 0%, #f4f3f1 65%, #e6e3de 100%)' },
-  { id: 'استوديو بيج', kind: 'استوديو', img: '/img/look-07.jpg' },
-  { id: 'استوديو داكن', kind: 'استوديو', img: '/img/look-05.jpg' },
-  { id: 'حجر طبيعي', kind: 'خارجي', img: '/img/look-abaya.jpg' },
-  { id: 'شارع نهاري', kind: 'خارجي', img: '/img/look-02.jpg' },
-  { id: 'كثبان رملية', kind: 'خارجي', img: '/img/look-04.jpg' },
-  { id: 'جدار طيني', kind: 'خارجي', img: '/img/look-08.jpg' },
-  { id: 'جدار خرساني', kind: 'خارجي', img: '/img/look-polo.jpg' },
-  { id: 'صالة رياضية', kind: 'داخلي', img: '/img/look-06.jpg' },
+  { id: 'استوديو رمادي', kind: 'استوديو', img: '/img/bg-grey.jpg' },
+  { id: 'أبيض نظيف', kind: 'استوديو', img: '/img/bg-white.jpg' },
+  { id: 'استوديو بيج', kind: 'استوديو', img: '/img/bg-beige.jpg' },
+  { id: 'استوديو داكن', kind: 'استوديو', img: '/img/bg-dark.jpg' },
+  { id: 'حجر طبيعي', kind: 'خارجي', img: '/img/bg-stone.jpg' },
+  { id: 'جدة التاريخية', kind: 'خارجي', img: '/img/bg-jeddah.jpg' },
+  { id: 'جدار طيني', kind: 'خارجي', img: '/img/bg-diriyah.jpg' },
+  { id: 'العُلا', kind: 'خارجي', img: '/img/bg-alula.jpg' },
+  { id: 'كثبان رملية', kind: 'خارجي', img: '/img/bg-dunes.jpg' },
+  { id: 'كورنيش البحر', kind: 'خارجي', img: '/img/bg-corniche.jpg' },
+  { id: 'مزرعة نخيل', kind: 'خارجي', img: '/img/bg-palms.jpg' },
+  { id: 'شارع نهاري', kind: 'خارجي', img: '/img/bg-street.jpg' },
+  { id: 'جدار خرساني', kind: 'خارجي', img: '/img/bg-concrete.jpg' },
+  { id: 'بهو فندق', kind: 'داخلي', img: '/img/bg-lobby.jpg' },
+  { id: 'مجلس عصري', kind: 'داخلي', img: '/img/bg-majlis.jpg' },
+  { id: 'مقهى', kind: 'داخلي', img: '/img/bg-cafe.jpg' },
+  { id: 'متجر أزياء', kind: 'داخلي', img: '/img/bg-boutique.jpg' },
+  { id: 'صالة رياضية', kind: 'داخلي', img: '/img/bg-gym.jpg' },
 ]
 const BG_KINDS = ['الكل', 'استوديو', 'خارجي', 'داخلي'] as const
 const MODEL_GROUPS = ['الكل', 'نساء', 'رجال', 'أطفال'] as const
