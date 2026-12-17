@@ -7,7 +7,6 @@
   var U = window.SadaraCloud;
   if (!U) return;
 
-  var ADMIN_EMAILS = ['khdmatseo@gmail.com', 'a.grinta22@gmail.com'];
   var VIEWS = [
     { id: 'overview', label: 'نظرة عامة', icon: 'dashboard' },
     { id: 'users', label: 'المستخدمون', icon: 'users' },
@@ -817,23 +816,27 @@
         var session = r && r.data ? r.data.session : null;
         if (!session) { renderLogin(null); return; }
         var email = session.user && session.user.email;
-        if (ADMIN_EMAILS.indexOf(email) < 0) {
-          c.auth.signOut();
-          renderLogin('هذا الحساب ليس حساب إدارة: ' + email);
-          return;
-        }
+        // who is an admin is decided by the server's is_admin() (profiles.role), the same check every admin_* RPC makes
         var t0 = Date.now();
-        c.rpc('admin_stats').then(function (res) {
-          if (res.error) { renderLogin('قاعدة البيانات رفضت الطلب: ' + res.error.message); return; }
-          S.session = session;
-          S.email = email || '';
-          writeHdr({ email: S.email });
-          S.stats = res.data || {};
-          S.latency = Date.now() - t0;
-          S.view = fromHash();
-          renderShell();
-          loadUsers();
-          loadOr();
+        c.rpc('is_admin').then(function (a) {
+          if (a.error) { renderLogin('تعذر التحقق من صلاحية الحساب. أعد تحميل الصفحة.'); return; }
+          if (a.data !== true) {
+            c.auth.signOut();
+            renderLogin('هذا الحساب ليس حساب إدارة: ' + email);
+            return;
+          }
+          return c.rpc('admin_stats').then(function (res) {
+            if (res.error) { renderLogin('قاعدة البيانات رفضت الطلب: ' + res.error.message); return; }
+            S.session = session;
+            S.email = email || '';
+            writeHdr({ email: S.email });
+            S.stats = res.data || {};
+            S.latency = Date.now() - t0;
+            S.view = fromHash();
+            renderShell();
+            loadUsers();
+            loadOr();
+          });
         }).catch(function () { renderLogin('تعذر قراءة البيانات.'); });
       });
     });

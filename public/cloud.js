@@ -441,7 +441,7 @@
   /* /admin is its own module: shell, users, sessions, settings. */
   function loadAdmin() {
     var s = document.createElement('script');
-    s.src = '/admin.js?v=8';
+    s.src = '/admin.js?v=9';
     s.defer = true;
     document.head.appendChild(s);
   }

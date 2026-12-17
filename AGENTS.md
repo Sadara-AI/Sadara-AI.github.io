@@ -242,7 +242,7 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
   - **Never** add a service-role key, a password, a token or a `.env` file to the repo or to `public/`.
   - Everything in `public/` and `dist/` is world-readable.
 - **Authorization lives on the server:**
-  - `ADMIN_EMAILS` in `admin.js` and the owner link are UI-only; anyone can edit client JS.
+  - Who is an admin is `profiles.role = 'admin'`, read by the SQL function `is_admin()`. `admin.js` (the `/admin` gate) and the owner link in `cloud.js` ask the server; never add an email list to client JS. Those UI checks only hide screens; anyone can edit client JS.
   - Every privileged action must go through a Supabase RPC that checks admin rights in SQL (`admin_*`) and is protected by RLS.
   - Never "secure" anything with client-side checks alone.
 - **XSS:**
