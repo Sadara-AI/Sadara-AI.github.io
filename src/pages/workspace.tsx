@@ -655,10 +655,18 @@ export function MyGallery() {
           {when === 'custom' && (
             <div className="galfilters__range">
               <label className="sr-only" htmlFor="g-from">{t('من تاريخ', 'From')}</label>
-              <input id="g-from" className="input galfilters__day" type="date" dir="ltr" value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} />
+              {/* the native picker follows the browser locale, so the range is also spelled out below in the app's own date format */}
+              <input id="g-from" className="input galfilters__day" type="date" dir="ltr" lang={lang === 'ar' ? 'ar-EG' : 'en-GB'} value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} />
               <span className="muted small">{t('إلى', 'to')}</span>
               <label className="sr-only" htmlFor="g-to">{t('إلى تاريخ', 'To')}</label>
-              <input id="g-to" className="input galfilters__day" type="date" dir="ltr" value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} />
+              <input id="g-to" className="input galfilters__day" type="date" dir="ltr" lang={lang === 'ar' ? 'ar-EG' : 'en-GB'} value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} />
+              {(fromDay || toDay) && (
+                <span className="small muted galfilters__said">
+                  {fromDay ? fd(fromDay + 'T12:00:00') : t('البداية', 'Start')}
+                  {' — '}
+                  {toDay ? fd(toDay + 'T12:00:00') : t('اليوم', 'today')}
+                </span>
+              )}
             </div>
           )}
           {when !== 'all' && (
