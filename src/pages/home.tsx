@@ -5,6 +5,9 @@ import { Ico, Stars } from '../components'
 import { viewableImage } from '../heic'
 import { statsEn } from '../en'
 
+const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
+const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
+
 function Announce() {
   const [show, setShow] = useState(true)
   const t = useT()
@@ -40,24 +43,53 @@ function Uploader() {
   const [gender, setGender] = useState<'m' | 'f' | null>(null)
   const [phase, setPhase] = useState<'idle' | 'result' | 'exhausted'>('idle')
   const [needGender, setNeedGender] = useState(false)
+  const [blob, setBlob] = useState<Blob | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [out, setOut] = useState<string | null>(null)
+  // three different walls, three different sentences: this browser used its try, the site's day is full, the trial is off
+  const [wall, setWall] = useState<'' | 'used' | 'cap' | 'closed' | 'failed'>('')
   const inputRef = useRef<HTMLInputElement>(null)
   const t = useT()
   const pick = async (f?: File | null) => {
     if (!f) return
     // a HEIC photo is converted so the preview shows in every browser; one that cannot be read is ignored
-    try { setPreview(URL.createObjectURL(await viewableImage(f))) } catch { return }
-    setPhase('idle')
+    try { const b = await viewableImage(f); setBlob(b); setPreview(URL.createObjectURL(b)) } catch { return }
+    setPhase('idle'); setOut(null); setWall('')
   }
-  const sample = gender === 'm'
-    ? { before: '/img/product-polo.jpg', after: '/img/look-polo.jpg' }
-    : { before: '/img/product-abaya.jpg', after: '/img/look-abaya.jpg' }
 
-  const generate = () => {
-    if (!preview) return
+  const read64 = (b: Blob) => new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result || ''))
+    r.onerror = () => reject(new Error('read'))
+    r.readAsDataURL(b)
+  })
+
+  const generate = async () => {
+    if (!preview || !blob || busy) return
     if (!gender) { setNeedGender(true); return }
     if (trialUsed()) { setPhase('exhausted'); return }
-    markTrialUsed()
-    setPhase('result')
+    setBusy(true); setWall(''); setOut(null)
+    try {
+      const image = await read64(blob)
+      const res = await fetch(SB_URL + '/functions/v1/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SB_KEY },
+        body: JSON.stringify({ action: 'trial', image, gender })
+      })
+      const j = await res.json().catch(() => null)
+      if (j && j.ok && j.url) {
+        setOut(String(j.url))
+        markTrialUsed()
+        setPhase('result')
+      } else {
+        const reason = String(j?.reason || '')
+        setWall(reason === 'trial_used' ? 'used' : reason === 'trial_cap' ? 'cap' : reason === 'trial_closed' ? 'closed' : 'failed')
+      }
+    } catch {
+      setWall('failed')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const exhausted = (
@@ -135,17 +167,17 @@ function Uploader() {
           <div>
             <div className="grid g2" style={{ gap: 10 }}>
               <div className="plate plate--3x4">
-                <img src={preview ?? sample.before} alt={t('صورة المنتج', 'Product photo')} />
+                <img src={preview ?? ''} alt={t('صورة المنتج', 'Product photo')} />
                 <div className="plate__cap"><span>{t('صورتك', 'Your photo')}</span><span>{t('مسطّحة', 'Flat lay')}</span></div>
               </div>
               <div className="plate plate--3x4">
-                <img src={sample.after} alt={t('النتيجة', 'Result')} />
+                <img src={out ?? ''} alt={t('النتيجة', 'Result')} />
                 <div className="plate__cap"><span>{t('النتيجة', 'Result')}</span><span>{t('على عارض', 'On a model')}</span></div>
               </div>
             </div>
             <p className="tiny muted" style={{ marginTop: 10 }}>
-              {t('هذه عيّنة توضيحية من الاستوديو تطابق نوع العارض الذي اخترته، وليست صورتك بعد المعالجة. لتحصل على صور منتجك نفسه، أنشئ حساباً مجانياً: 5 صور بدون بطاقة.',
-                'This is a studio sample that matches the model type you chose, not your own photo processed. To get images of your actual product, create a free account: 5 images, no card.')}
+              {t('هذه الصورة أُنشئت من صورتك أنت. لتحفظ صورك في حساب وتُنشئ المزيد، أنشئ حساباً مجانياً: 5 صور بدون بطاقة.',
+                'This image was made from your own photo. To keep your images in an account and make more, create a free account: 5 images, no card.')}
             </p>
             <Link to="/signup" className="btn btn--clay btn--block" style={{ marginTop: 12 }}>{t('أنشئ حساباً مجانياً', 'Create a free account')}</Link>
           </div>
@@ -159,9 +191,13 @@ function Uploader() {
               ))}
             </div>
             {needGender && <p className="field__err" role="status" style={{ margin: '0 0 10px' }}>{t('اختر نوع العارض أولاً: رجل أو امرأة.', 'Choose the model type first: man or woman.')}</p>}
-            <button type="button" className="btn btn--clay btn--block" onClick={generate}>{t('اعرض النتيجة', 'Show me the result')}</button>
+            <button type="button" className="btn btn--clay btn--block" onClick={generate} disabled={busy}>{busy ? t('جارٍ إنشاء الصورة… قد تأخذ نصف دقيقة', 'Creating your image… this can take half a minute') : t('اعرض النتيجة', 'Show me the result')}</button>
+            {wall === 'used' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('استخدمت تجربتك المجانية. أنشئ حساباً مجانياً لتحصل على 5 صور وتُحفظ في حسابك.', 'You have used your free try. Create a free account for 5 images, saved to your account.')}</div>}
+            {wall === 'cap' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('انتهت حصة التجربة لهذا اليوم. يمكنك إنشاء حساب مجاني وتكمل من هناك.', 'Today’s free tries are used up. You can create a free account and carry on from there.')}</div>}
+            {wall === 'closed' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('التجربة المجانية غير متاحة الآن. إنشاء الحساب يعمل كالمعتاد.', 'The free try is not available right now. Creating an account works as usual.')}</div>}
+            {wall === 'failed' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('تعذّر إنشاء الصورة هذه المرة، ولم تُحسب تجربتك. جرّب مرة أخرى.', 'The image did not come through this time, and your try was not used. Please try again.')}</div>}
             <div className="tiny muted center" style={{ marginTop: 10 }}>
-              {t('صورة واحدة مجانية بدون حساب، من عيّنات الاستوديو الجاهزة.', 'One free image without an account, from ready studio samples.')}
+              {t('صورة واحدة مجانية بدون حساب، من صورتك أنت.', 'One free image without an account, from your own photo.')}
             </div>
           </div>
         )}
