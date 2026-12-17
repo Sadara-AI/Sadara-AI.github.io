@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { looks, models, products } from '../data'
+import { models } from '../data'
 import { AppShell, Ico } from '../components'
+import { isHttps, useAccount } from '../cloud'
 
 export { Studio } from './studio'
 export { Products, MyGallery, Settings, Billing } from './workspace'
@@ -37,8 +39,71 @@ function QuickAction({ to, icon, title, body, featured }: { to: string; icon: st
   )
 }
 
+/** The account's own latest generations. Real rows only: skeleton while loading, an empty state when there are none. */
+function RecentImages() {
+  const { cl } = useAccount()
+  const [items, setItems] = useState<{ id: string; url: string }[] | null>(null)
+
+  useEffect(() => {
+    if (cl.status === 'out') { setItems([]); return }
+    if (cl.status !== 'in' || !cl.sb) return
+    let alive = true
+    cl.sb.from('images').select('id,url,thumb_url,created_at').eq('user_id', cl.user!.id)
+      .order('created_at', { ascending: false }).limit(6)
+      .then(async (r: { data?: Record<string, unknown>[] }) => {
+        const rows = r.data || []
+        // files live in a private bucket: rows carry storage paths, so the thumbnails are signed here
+        const paths = rows
+          .map((im) => { const tp = String(im.thumb_url || ''); const raw = String(im.url || ''); return tp && !isHttps(tp) ? tp : (raw && !isHttps(raw) ? raw : '') })
+          .filter((x) => !!x)
+        const signed: Record<string, string> = {}
+        if (paths.length) {
+          const s = await cl.sb.storage.from('generated').createSignedUrls(paths, 3600)
+          ;(s.data || []).forEach((x: { path?: string; signedUrl?: string }) => {
+            if (x.path && x.signedUrl) signed[x.path] = x.signedUrl
+          })
+        }
+        if (!alive) return
+        setItems(rows.map((im) => {
+          const raw = String(im.url || '')
+          const tp = String(im.thumb_url || '')
+          const path = tp && !isHttps(tp) ? tp : (raw && !isHttps(raw) ? raw : '')
+          return { id: String(im.id), url: signed[path] || (isHttps(raw) ? raw : '') }
+        }).filter((x) => !!x.url))
+      })
+      .catch(() => { if (alive) setItems([]) })
+    return () => { alive = false }
+  }, [cl])
+
+  if (items === null) {
+    return (
+      <div className="dimgs" aria-busy="true">
+        {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="dimgs__item"><span className="skel" style={{ display: 'block', width: '100%', height: '100%', borderRadius: 12 }} /></div>)}
+      </div>
+    )
+  }
+  if (!items.length) {
+    return (
+      <div className="dimgs__empty">
+        <Ico name="image" />
+        <b>لا صور بعد</b>
+        <span>ابدأ جلسة تصوير، وستظهر آخر صورك هنا.</span>
+        <Link to="/app/studio" className="btn btn--clay btn--sm">جلسة تصوير جديدة</Link>
+      </div>
+    )
+  }
+  return (
+    <div className="dimgs">
+      {items.map((im) => (
+        <Link key={im.id} to="/app/gallery" className="dimgs__item" aria-label="عرض في المعرض">
+          <img src={im.url} alt="" loading="lazy" />
+        </Link>
+      ))}
+    </div>
+  )
+}
+
 export function Dashboard() {
-  const recent = [...looks.map((l) => l.img), ...models.map((m) => m.img)].slice(0, 6)
   return (
     <AppShell title="نظرة عامة">
       <div className="dash">
@@ -104,13 +169,7 @@ export function Dashboard() {
               <h2>أحدث الصور المولّدة</h2>
               <Link to="/app/gallery" className="dcard__more">عرض الكل</Link>
             </div>
-            <div className="dimgs">
-              {recent.map((src) => (
-                <Link key={src} to="/app/gallery" className="dimgs__item" aria-label="عرض في المعرض">
-                  <img src={src} alt="" loading="lazy" />
-                </Link>
-              ))}
-            </div>
+            <RecentImages />
           </section>
         </div>
 
