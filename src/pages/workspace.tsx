@@ -10,7 +10,7 @@ import { plansEn } from '../en'
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, RATIO_OPTS, poses as POSES } from './studio'
-import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -493,7 +493,7 @@ export function MyGallery() {
       const r = await callFn<{ ok?: boolean; job_id?: string; reason?: string }>('generate', { retry_job: j.id })
       if (r.auth) {
         setNote(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.'))
-        try { await cl.sb.auth.signOut() } catch { /* the session is already gone */ }
+        await endSession()
         return
       }
       const out = r.data
@@ -708,8 +708,9 @@ export function MyGallery() {
             <div className="lb__img">
               {cur.url ? <img src={cur.full || cur.url} alt={tx(cur.title)} /> : <span className="gal__ph"><Ico name="image" /><small>{t('عيّنة بدون ملف', 'Sample with no file')}</small></span>}
               {/* the arrows ride on the image itself so the bar below stays free for the buttons */}
-              <button type="button" className="lb__nav lb__nav--prev" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className={lang === 'ar' ? 'flip' : undefined} /></button>
-              <button type="button" className="lb__nav lb__nav--next" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" className={lang === 'ar' ? undefined : 'flip'} /></button>
+              {/* arrowLeft is drawn for Arabic and mirrored on English pages, so "previous" carries flip in both */}
+              <button type="button" className="lb__nav lb__nav--prev" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className="flip" /></button>
+              <button type="button" className="lb__nav lb__nav--next" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" /></button>
             </div>
             {/* the save confirmation has to show where the button was pressed, not behind the overlay */}
             {noteView && <p className="lb__note" role="status">{noteView}</p>}
