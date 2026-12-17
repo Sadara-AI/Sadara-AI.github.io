@@ -350,15 +350,7 @@
       }
     });
 
-    leaves.forEach(function (el) {
-      if (el.children.length) return;
-      var t = (el.textContent || '').trim();
-      if (/^[0-9]+\s+منتجاً\s+·\s+[0-9]+\s+عارضين$/.test(t)) {
-        el.textContent = n.products + ' منتجاً · 4 عارضين';
-      } else if (/^[0-9]+\s+products?\s+·\s+[0-9]+\s+models$/.test(t)) {
-        el.textContent = n.products + (n.products === 1 ? ' product' : ' products') + ' · 4 models';
-      }
-    });
+    // (the products header is rendered in React; the old text-rewriting block that hardcoded "4 models" is gone)
 
     // images-this-month stat
     [].slice.call(document.querySelectorAll('*')).forEach(function (el) {
