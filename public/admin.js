@@ -382,7 +382,6 @@
   function viewOverview() {
     var st = S.stats || {};
     var settings = st.settings || {};
-    var secondOk = settings.secondary_api_key === 'set';
     var users = st.recent_users || [];
     var orders = st.recent_orders || [];
 
@@ -404,7 +403,6 @@
           '<ul class="a-kv">' +
             '<li><span>قاعدة البيانات</span>' + badge('متصلة · ' + num(S.latency) + 'ms', 'ok') + '</li>' +
             '<li><span>المصادقة</span>' + badge('تعمل', 'ok') + '</li>' +
-            '<li><span>المزوّد الثاني</span>' + badge(secondOk ? 'مضبوط' : 'غير مضبوط', secondOk ? 'ok' : 'warn') + '</li>' +
             '<li><span>الموديل</span><b class="a-code" dir="ltr">' + esc(settings.generation_model || 'غير محدد') + '</b></li>' +
             '<li><span>رصيد التجربة</span><b dir="ltr">' + esc(settings.trial_credits || '150') + '</b></li>' +
           '</ul>' +
@@ -675,8 +673,6 @@
           '<div class="a-fields">' +
             modelSelect(s) +
             field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً للإبقاء على المفتاح الحالي.') +
-            field(s, 'secondary_api_name', 'اسم المزوّد الثاني', 'text', 'fal.ai أو Replicate') +
-            field(s, 'secondary_api_key', 'مفتاح المزوّد الثاني', 'password', '', 'اتركه فارغاً للإبقاء على المفتاح الحالي.') +
           '</div></section>' +
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('mail') + 'البريد</h2></div>' +
           '<div class="a-fields">' +
@@ -697,7 +693,7 @@
     var c = U.sb();
     if (!c) return;
     var msg = document.getElementById('a-settings-msg');
-    var fields = ['openrouter_api_key', 'secondary_api_name', 'secondary_api_key', 'generation_model', 'trial_credits', 'resend_api_key', 'email_from', 'email_enabled'];
+    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits', 'resend_api_key', 'email_from', 'email_enabled'];
     var calls = [];
     fields.forEach(function (k) {
       var el = sf.elements[k];
