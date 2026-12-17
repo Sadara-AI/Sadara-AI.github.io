@@ -329,7 +329,7 @@ export function Products() {
                   <td className="hide-sm"><span dir="ltr" className="muted small">{p.sku || '—'}</span></td>
                   <td className="hide-sm"><span className={`tag${p.demo ? '' : ' tag--pine'}`}>{p.demo ? t('تجريبي', 'Demo') : tx(p.group)}</span></td>
                   <td className="hide-sm muted small">{p.demo ? '—' : fd(p.date)}</td>
-                  <td style={{ textAlign: 'end' }}><Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" />{t('أنشئ صوراً', 'Create images')}</Link></td>
+                  <td className="ptable__act"><Link to={p.studio} className="btn btn--ghost btn--sm" aria-label={t('أنشئ صوراً', 'Create images')}><Ico name="camera" /><span className="btn__txt">{t('أنشئ صوراً', 'Create images')}</span></Link></td>
                 </tr>
               ))}
             </tbody>
