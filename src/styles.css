@@ -249,6 +249,14 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .announce b { font-weight: 700; }
 .announce a { text-decoration: underline; text-underline-offset: 3px; }
+.announce span { min-width: 0; }
+/* on a narrow phone the message gets its own line and the link moves under it, never over the text */
+@media (max-width: 430px) {
+  .announce { flex-wrap: wrap; row-gap: 4px; padding: 8px 12px; }
+  .announce span { flex: 1 1 100%; }
+  .announce a { order: 2; }
+  .announce__x { order: 1; margin-inline-start: auto; }
+}
 .announce__x { background: none; border: 0; color: rgba(247,244,239,.6); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 4px; }
 
 /* ---------- hero ---------- */
