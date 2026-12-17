@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, writePrefs, useCloud, writeHdr, jobPct, type Job } from '../cloud'
+import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, useCloud, writeHdr, jobPct, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -163,7 +163,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     : (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
   const startPoses = () => { const p = (readPrefs().poses || []).filter((x) => poses.includes(x)); return p.length ? p : [poses[0], poses[1]] }
   const [picked, setPicked] = useState<string[]>(startPoses)
-  const [savedId, setSavedId] = useState<false | 'ok' | 'err'>(false)
+  const [savedId, setSavedId] = useState<false | 'ok' | 'auth' | 'err'>(false)
   const cl = useCloud()
   const [real, setReal] = useState(false)
   const [resultUrls, setResultUrls] = useState<string[]>([])
@@ -252,16 +252,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     let gone = false
     ;(async () => {
       try {
-        const { data: sess } = await cl.sb!.auth.getSession()
-        const token = sess?.session?.access_token
-        if (!token) return
-        const r = await fetch(SB_URL + '/functions/v1/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ action: 'config' }),
-        })
-        const j = await r.json()
-        if (!gone && j.ok && Array.isArray(j.ratios) && Array.isArray(j.qualities)) setCaps({ ratios: j.ratios, qualities: j.qualities })
+        const r = await callFn<{ ok?: boolean; ratios?: string[]; qualities?: string[] }>('generate', { action: 'config' })
+        const j = r.data
+        if (!gone && j?.ok && Array.isArray(j.ratios) && Array.isArray(j.qualities)) setCaps({ ratios: j.ratios, qualities: j.qualities })
       } catch { /* keep every option; the server still checks each request */ }
     })()
     return () => { gone = true }
@@ -312,21 +305,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       const refPath = `${cl.user.id}/refs/${crypto.randomUUID()}.${ext}`
       const up = await cl.sb.storage.from('generated').upload(refPath, blob, { contentType: blob.type || 'image/jpeg', upsert: true })
       if (up.error) throw new Error('upload')
-      // The token is read here and refreshed on demand. A session revoked while the tab sat open used to be sent
-      // as-is: the function answered 401 and the wizard showed the generic "could not create the image" line.
-      const authToken = async (force = false) => {
-        if (force) { const r = await cl.sb.auth.refreshSession(); return r?.data?.session?.access_token ?? null }
-        const { data } = await cl.sb.auth.getSession()
-        const sess = data?.session
-        if (!sess) return null
-        // refresh one that is about to expire rather than send a token the server may already have dropped
-        if (sess.expires_at && sess.expires_at * 1000 - Date.now() < 30000) {
-          const r = await cl.sb.auth.refreshSession()
-          return r?.data?.session?.access_token ?? sess.access_token
-        }
-        return sess.access_token
-      }
-      let token = await authToken()
+      // The token comes from the shared helper in cloud.ts: it is refreshed when close to expiry, and the call is
+      // retried once after a 401. A session revoked while the tab sat open used to be sent as-is: the function
+      // answered 401 and the wizard showed the generic "could not create the image" line.
+      let token = await freshToken()
       if (!token) throw new Error('auth')
       // one image per chosen pose: the estimate shown in the rail is poses x unit
       const urls: string[] = []
@@ -363,7 +345,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         let { res, out: j } = await post(token)
         if (res.status === 401) {
           // the session was revoked server-side: refresh once, then stop instead of reporting a generic failure
-          const fresh = await authToken(true)
+          const fresh = await freshToken(true)
           if (fresh && fresh !== token) { token = fresh; ({ res, out: j } = await post(fresh)) }
         }
         if (res.status === 401) throw new Error('auth')
@@ -711,10 +693,17 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             {!embedded && (
               <div className="row gap-8 wrapflex" style={{ marginTop: 12 }}>
-                <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { setSavedId(false); const ok = await writePrefs({ ...readPrefs(), model: modelId, bg, ratio, quality, poses: picked }); setSavedId(ok ? 'ok' : 'err') }}>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={async () => {
+                  setSavedId(false)
+                  const r = await writePrefs({ ...readPrefs(), model: modelId, bg, ratio, quality, poses: picked })
+                  setSavedId(r === 'ok' ? 'ok' : r === 'auth' ? 'auth' : 'err')
+                  // a session that is gone cannot save to the account: say so instead of blaming the connection
+                  if (r === 'auth') { setGenErr(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')); try { await cl.sb.auth.signOut() } catch { /* the session is already gone */ } }
+                }}>
                   <Ico name="bookmark" />{t('احفظ هذه الاختيارات كهوية المتجر', 'Save these choices as your store identity')}
                 </button>
                 {savedId === 'ok' && <span className="small muted" role="status">{t('تم الحفظ في حسابك. ستبدأ كل جلسة جديدة بها.', 'Saved to your account. Every new session will start with them.')} <Link to="/app/identity" className="underlined">{t('عرض الهوية', 'View identity')}</Link></span>}
+                {savedId === 'auth' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('انتهت جلستك. حُفظت على هذا الجهاز فقط. سجّل الدخول من جديد لتحفظها في حسابك.', 'Your session ended. Saved on this device only; sign in again to save it to your account.')}</span>}
                 {savedId === 'err' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('حُفظت على هذا الجهاز فقط، وتعذّر حفظها في حسابك. حاول مرة أخرى.', 'Saved on this device only; it could not be saved to your account. Try again.')}</span>}
               </div>
             )}
