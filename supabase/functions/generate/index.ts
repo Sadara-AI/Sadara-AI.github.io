@@ -256,8 +256,8 @@ async function runJob(admin: any, job: any) {
     const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(session.pose_key ?? ''),
       job.garment ?? {}, ratio);
     // the reference image is stored once at session creation, so a retry never has to re-send it
-    let refUrl: string | null = job.image_b64 || null;
-    if (!refUrl && job.ref_path) {
+    let refUrl: string | null = null;
+    if (job.ref_path) {
       const dl = await admin.storage.from(BUCKET).download(String(job.ref_path));
       if (!dl.error && dl.data) {
         const buf = new Uint8Array(await dl.data.arrayBuffer());
@@ -396,10 +396,23 @@ Deno.serve(async (req) => {
     return json({ ok: true, ratios: caps.ratios, qualities: caps.qualities, default_ratio: DEFAULT_RATIO });
   }
 
-  const sessionId: string | undefined = body.session_id;
-  const imageB64: string | undefined = body.image_b64;
-  const refPath: string | undefined = body.ref_path;
+  // a retry names the failed job and reuses everything it was created with: photo, shape, quality and garment
+  let prior: any = null;
+  if (body.retry_job) {
+    const { data } = await admin.from('jobs')
+      .select('id,user_id,session_id,ref_path,quality,ratio,garment')
+      .eq('id', String(body.retry_job)).eq('user_id', userId).maybeSingle();
+    if (!data) return json({ ok: false, reason: 'job' }, 404);
+    prior = data;
+  }
+  const sessionId: string | undefined = prior ? prior.session_id : body.session_id;
+  const refPath: string | undefined = prior ? (prior.ref_path ?? undefined) : body.ref_path;
   if (!sessionId) return json({ ok: false, reason: 'session' }, 400);
+  // the product photo must be one this user uploaded (the service role below can read every folder)
+  if (refPath != null && !(typeof refPath === 'string' && refPath.startsWith(`${userId}/refs/`) &&
+      !refPath.includes('..') && /\.(jpe?g|png|webp)$/i.test(refPath))) {
+    return json({ ok: false, reason: 'ref' }, 400);
+  }
 
   const { data: settings } = await admin
     .from('app_settings')
@@ -422,12 +435,21 @@ Deno.serve(async (req) => {
     await admin.from('sessions').update({ gender: cast.gender }).eq('id', sessionId);
   }
 
-  const quality = ['HD', '2K', '4K'].includes(String(body.quality)) ? String(body.quality) : 'HD';
-  // refuse a shape or quality the active model cannot make, before any credit is reserved
   const caps = await modelCaps(await activeModel(admin));
-  const ratio = body.aspect_ratio == null ? DEFAULT_RATIO : String(body.aspect_ratio);
-  if (!caps.ratios.includes(ratio)) return json({ ok: false, reason: 'ratio', ratios: caps.ratios }, 400);
-  if (!caps.qualities.includes(quality)) return json({ ok: false, reason: 'quality', qualities: caps.qualities }, 400);
+  let quality = ['HD', '2K', '4K'].includes(String(prior ? prior.quality : body.quality)) ? String(prior ? prior.quality : body.quality) : 'HD';
+  let ratio = String((prior ? prior.ratio : body.aspect_ratio) ?? DEFAULT_RATIO);
+  const garment = prior
+    ? { name: cleanText(prior.garment?.name), category: cleanText(prior.garment?.category, 30) }
+    : { name: cleanText(body.garment?.name), category: cleanText(body.garment?.category, 30) };
+  if (prior) {
+    // the admin may have switched image models since: a retry steps down to what this one can make
+    if (!caps.ratios.includes(ratio)) ratio = caps.ratios[0];
+    if (!caps.qualities.includes(quality)) quality = caps.qualities[caps.qualities.length - 1];
+  } else {
+    // refuse a shape or quality the active model cannot make, before any credit is reserved
+    if (!caps.ratios.includes(ratio)) return json({ ok: false, reason: 'ratio', ratios: caps.ratios }, 400);
+    if (!caps.qualities.includes(quality)) return json({ ok: false, reason: 'quality', qualities: caps.qualities }, 400);
+  }
   const cost = creditCost(quality);
 
   const reserved = await admin.rpc('reserve_credits', {
@@ -445,6 +467,8 @@ Deno.serve(async (req) => {
     quality,
     pose: session.pose_key ?? null,
     ref_path: refPath ?? null,
+    ratio,
+    garment,
     credits: cost
   }).select('id').single();
 
@@ -457,9 +481,9 @@ Deno.serve(async (req) => {
 
   const work = runJob(admin, {
     id: job.id, user_id: userId, session_id: sessionId, quality, credits: cost, ratio,
-    image_b64: imageB64, ref_path: refPath ?? null,
+    ref_path: refPath ?? null,
     // product name and category from the wizard, only used to describe the garment in the prompt
-    garment: { name: cleanText(body.garment?.name), category: cleanText(body.garment?.category, 30) }
+    garment
   });
   // the response goes back now; the function keeps working after it
   const rt = (globalThis as any).EdgeRuntime;

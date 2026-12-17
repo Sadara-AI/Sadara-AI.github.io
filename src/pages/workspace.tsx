@@ -439,7 +439,8 @@ export function MyGallery() {
       const r = await fetch(SB_URL + '/functions/v1/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ session_id: j.session_id, ref_path: j.ref_path, quality: j.quality || 'HD' })
+        // the server reuses the failed job's photo, shape, quality and garment
+        body: JSON.stringify({ retry_job: j.id })
       })
       const out = await r.json()
       if (!out.ok) { setNote(out.reason === 'credits' ? 'الرصيد لا يكفي لإعادة المحاولة.' : 'تعذّرت إعادة المحاولة.'); return }

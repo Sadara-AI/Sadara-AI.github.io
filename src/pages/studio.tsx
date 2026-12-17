@@ -76,6 +76,24 @@ const RATIO_OPTS = [
 ]
 type Caps = { ratios: string[]; qualities: string[] }
 
+/**
+ * The storage bucket takes only JPEG and PNG/WebP up to 15 MB. A phone photo in another format (HEIC) or a very
+ * large one is redrawn as a JPEG with its long edge at most 3072px, which is still more than the models use.
+ */
+async function refImage(blob: Blob): Promise<Blob> {
+  if ((blob.type === 'image/jpeg' || blob.type === 'image/png') && blob.size <= 10 * 1024 * 1024) return blob
+  const bmp = await createImageBitmap(blob)
+  const scale = Math.min(1, 3072 / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(bmp.width * scale)
+  c.height = Math.round(bmp.height * scale)
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+  bmp.close()
+  const out = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.92))
+  if (!out) throw new Error('upload')
+  return out
+}
+
 /** Arabic count + noun with the right number form (1, 2, 3–10, 11+). */
 function looksLabel(n: number) {
   if (n === 1) return 'إطلالة واحدة'
@@ -251,7 +269,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     setRunning(true)
     try {
       const src = upload || product.img
-      const blob = await (await fetch(src)).blob()
+      const blob = await refImage(await (await fetch(src)).blob())
       // the reference goes to storage once so a retry can reuse it without sending the image again
       const ext = blob.type.includes('png') ? 'png' : 'jpg'
       const refPath = `${cl.user.id}/refs/${crypto.randomUUID()}.${ext}`
