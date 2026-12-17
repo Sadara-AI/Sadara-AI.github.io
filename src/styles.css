@@ -1258,3 +1258,24 @@ body:has(.lb) { overflow: hidden; }
   .lb__nav--prev { inset-inline-start: 6px; }
   .lb__nav--next { inset-inline-end: 6px; }
 }
+
+
+/* credit ledger pager: page numbers under the table, RTL-aware through the flex order */
+.pager { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 14px 4px 4px; }
+.pager__btn, .pager__num { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; font: inherit; font-size: .82rem; font-weight: 600; color: inherit; background: var(--white); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+.pager__btn:hover:not(:disabled), .pager__num:hover { border-color: var(--line-2); }
+.pager__btn:disabled { opacity: .38; cursor: default; }
+.pager__num.is-on { color: var(--white); background: var(--ink); border-color: var(--ink); }
+.pager__num.is-on:hover { border-color: var(--ink); }
+.pager__btn .sd-ico { width: 15px; height: 15px; }
+.pager__gap { display: grid; place-items: center; min-width: 20px; height: 34px; color: var(--muted); }
+
+/* library date filter: its own row so the header never crowds at 390 */
+.galfilters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
+.galfilters__when { width: auto; height: 36px; padding-block: 0; font-size: .84rem; cursor: pointer; }
+.galfilters__range { display: flex; align-items: center; gap: 6px; }
+.galfilters__day { width: 148px; height: 36px; padding-block: 0; font-size: .84rem; }
+.galfilters .linkbtn { font-size: .82rem; }
+@media (max-width: 420px) {
+  .galfilters__day { width: 132px; }
+}
