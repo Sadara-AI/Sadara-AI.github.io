@@ -422,7 +422,8 @@ export function MyGallery() {
       if (finished.length) {
         setReload((x) => x + 1)
         invalidateAccount()
-        void cl.sb.rpc('mark_jobs_seen')
+        // the badge change makes the bell reload its list, so it must come after the server marks them seen
+        await cl.sb.rpc('mark_jobs_seen')
         jobBadgeStore.set(0)
       }
     }

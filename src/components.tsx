@@ -322,8 +322,9 @@ function Notifications() {
       icon: j.status === 'failed' ? 'info' : 'image',
       to: '/app/gallery',
       title: j.status === 'failed' ? 'تعذّر توليد صورة' : 'اكتملت صورة جديدة في صوري',
+      // the technical reason stays in the jobs table for the admin; the store owner gets plain words
       sub: j.status === 'failed'
-        ? String(j.error || 'لم تكتمل الصورة').slice(0, 70)
+        ? 'لم تكتمل الصورة، ولم يُخصم رصيد.'
         : `${j.pose || 'إطلالة'} · ${j.quality || ''}`.replace(/ · $/, ''),
       when: sinceShort(String(j.created_at || j.stage_at || '')),
       isNew: !j.seen,
@@ -331,6 +332,9 @@ function Notifications() {
   }, [cl])
 
   useEffect(() => { void load() }, [load])
+  // the shell polls finished jobs every 20s and «صوري» marks them seen: either change reloads the list,
+  // so the bell count always matches the «صوري» badge without reopening the page
+  useEffect(() => jobBadgeStore.sub(() => { void load() }), [load])
 
   const toggle = async () => {
     const next = !open
@@ -340,7 +344,8 @@ function Notifications() {
       if (cl.sb) {
         // opening the list is what marks it read: the count and the badge clear together
         setItems((xs) => xs.map((x) => ({ ...x, isNew: false })))
-        void cl.sb.rpc('mark_jobs_seen')
+        // wait for the server before clearing the badge: the badge change reloads this list from the table
+        await cl.sb.rpc('mark_jobs_seen')
         jobBadgeStore.set(0)
       }
     }
@@ -540,23 +545,34 @@ function UserMenu() {
   )
 }
 
+// finished jobs the toast already knows about; module level, so it survives the shell remounting on each page
+const toastKnown = new Set<string>()
+let toastPrimed = false
+
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { acct } = useAccount()
   const cl = useCloud()
   const [badge, setBadge] = useState(jobBadgeStore.get())
-  const [toast, setToast] = useState('')
+  // tone sets the colour and icon: ok = pine with a check, warn = clay-soft, err = dark clay with an alert
+  const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'warn' | 'err' } | null>(null)
   useEffect(() => jobBadgeStore.sub(setBadge), [])
   // the job finishes on the server: this poll is what tells him from any panel, not just the gallery
   useEffect(() => {
     if (cl.status !== 'in' || !cl.sb) return
     let stop = false
     const tick = async () => {
-      const r = await cl.sb.from('jobs').select('id').eq('user_id', cl.user!.id).in('status', ['done', 'failed']).eq('seen', false).eq('cleared', false)
-      if (stop) return
-      const n = (r.data || []).length
-      if (n > jobBadgeStore.get()) setToast('اكتملت صورة جديدة في صوري.')
-      jobBadgeStore.set(n)
+      const r = await cl.sb.from('jobs').select('id,status').eq('user_id', cl.user!.id).in('status', ['done', 'failed']).eq('seen', false).eq('cleared', false)
+      if (stop || r.error) return
+      const rows = (r.data || []) as { id: string; status: string }[]
+      // toast only for jobs that finished while the app was open: the first poll after a load just records
+      // what is already waiting (the badge shows it), so a reload or a page change never repeats the toast
+      const fresh = toastPrimed ? rows.filter((j) => !toastKnown.has(j.id)) : []
+      rows.forEach((j) => toastKnown.add(j.id))
+      toastPrimed = true
+      if (fresh.some((j) => j.status === 'done')) setToast({ msg: 'اكتملت صورة جديدة في صوري.', tone: 'ok' })
+      else if (fresh.length) setToast({ msg: 'تعذّر إنشاء صورة، ولم يُخصم رصيد. أعد المحاولة من صوري.', tone: 'err' })
+      jobBadgeStore.set(rows.length)
     }
     void tick()
     const t = window.setInterval(tick, 20000)
@@ -564,7 +580,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
   }, [cl])
   useEffect(() => {
     if (!toast) return
-    const t = window.setTimeout(() => setToast(''), 6000)
+    const t = window.setTimeout(() => setToast(null), toast.tone === 'ok' ? 6000 : 9000)
     return () => window.clearTimeout(t)
   }, [toast])
   useEffect(() => { if (acct) writeHdr({ credits: acct.credits }) }, [acct])
@@ -599,7 +615,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
   }, [drawer])
   return (
     <div className={`shell${drawer ? ' is-drawer' : ''}`}>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className={`toast toast--${toast.tone}`} role={toast.tone === 'err' ? 'alert' : 'status'}><Ico name={toast.tone === 'ok' ? 'check' : 'info'} />{toast.msg}</div>}
       <aside className="side" id="app-side">
         <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label="إغلاق القائمة"><Ico name="x" /></button></div>
         <div className="side__label">مساحة العمل</div>
