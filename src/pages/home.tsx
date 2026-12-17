@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { models, products, stats, looks } from '../data'
 import { Stars } from '../components'
+import { viewableImage } from '../heic'
 
 function Announce() {
   const [show, setShow] = useState(true)
@@ -37,9 +38,10 @@ function Uploader() {
   const [gender, setGender] = useState<'m' | 'f' | null>(null)
   const [phase, setPhase] = useState<'idle' | 'result' | 'exhausted'>('idle')
   const inputRef = useRef<HTMLInputElement>(null)
-  const pick = (f?: File | null) => {
+  const pick = async (f?: File | null) => {
     if (!f) return
-    setPreview(URL.createObjectURL(f))
+    // a HEIC photo is converted so the preview shows in every browser; one that cannot be read is ignored
+    try { setPreview(URL.createObjectURL(await viewableImage(f))) } catch { return }
     setPhase('idle')
   }
   const sample = gender === 'm'
@@ -98,10 +100,10 @@ function Uploader() {
         ) : (
           <>
             <strong>اسحب الصورة هنا أو اضغط للاختيار</strong>
-            <div className="small muted" style={{ marginTop: 4 }}>JPG أو PNG · حتى 10 ميجابايت</div>
+            <div className="small muted" style={{ marginTop: 4 }}>JPG أو PNG أو HEIC · حتى 10 ميجابايت</div>
           </>
         )}
-        <input ref={inputRef} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <input ref={inputRef} type="file" accept="image/*,.heic,.heif" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
       </div>
 
       {!preview && (

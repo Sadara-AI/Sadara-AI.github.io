@@ -57,6 +57,7 @@ src/App.tsx          routes
 src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() + planInfo() (plan and credits,
                      cached 30s, used by the sidebar and billing), local UI prefs (sadara.prefs, sadara.store),
                      storeDomain(), isHttps(), fmtDate()
+src/heic.ts          viewableImage(): a picked HEIC/HEIF photo becomes a JPEG (heic-to, loaded on demand only)
 src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
                      UserMenu, Notifications), Accordion, PageHead
 src/styles.css       design tokens and every component class

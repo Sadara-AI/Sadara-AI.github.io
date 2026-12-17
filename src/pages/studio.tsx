@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { isHttps, readPrefs, useCloud, writeHdr, jobPct, type Job } from '../cloud'
+import { viewableImage } from '../heic'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
@@ -165,6 +166,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const live = useRef<{ job: Job | null; i: number; n: number }>({ job: null, i: 0, n: 1 })
   const [runAt, setRunAt] = useState({ i: 0, n: 1 })
   const fileRef = useRef<HTMLInputElement>(null)
+  // reading a picked photo (a HEIC one is converted first): '' idle, 'busy', or 'err' when it cannot be read
+  const [prep, setPrep] = useState<'' | 'busy' | 'err'>('')
   const balance = useBalance()
 
   const product = products.find((p) => p.id === productId)!
@@ -399,15 +402,25 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             </>)}
             <div className="picks">
-              <button type="button" className={`pick pick--upload${upload ? ' is-on' : ''}`} onClick={() => fileRef.current?.click()} aria-pressed={!!upload}>
+              <button type="button" className={`pick pick--upload${upload ? ' is-on' : ''}`} onClick={() => fileRef.current?.click()} aria-pressed={!!upload} disabled={prep === 'busy'}>
                 <span className="pick__img">
-                  {upload ? <img src={upload} alt="الصورة المرفوعة" /> : <span className="pick__drop"><Ico name="upload" /><b>ارفع صورة</b><small>من جهازك</small></span>}
+                  {prep === 'busy'
+                    ? <span className="pick__drop"><span className="spin" /><small>جارٍ تجهيز الصورة…</small></span>
+                    : upload ? <img src={upload} alt="الصورة المرفوعة" /> : <span className="pick__drop"><Ico name="upload" /><b>ارفع صورة</b><small>من جهازك</small></span>}
                 </span>
-                <span className="pick__meta"><b>{upload ? 'صورة من جهازك' : 'منتج جديد'}</b><small>{upload ? 'اضغط للتغيير' : 'JPG أو PNG'}</small></span>
+                <span className="pick__meta"><b>{upload ? 'صورة من جهازك' : 'منتج جديد'}</b><small>{upload ? 'اضغط للتغيير' : 'JPG أو PNG أو HEIC'}</small></span>
                 {upload && <span className="pick__check"><Ico name="check" /></span>}
               </button>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => {
-                const f = e.target.files?.[0]; if (f) { setUpload(URL.createObjectURL(f)); setChosenId(null) }
+              <input ref={fileRef} type="file" accept="image/*,.heic,.heif" hidden onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = '' // picking the same file again still fires
+                if (!f) return
+                setPrep('busy')
+                try {
+                  // a HEIC photo becomes a JPEG here, so the preview shows in every browser
+                  const blob = await viewableImage(f)
+                  setUpload(URL.createObjectURL(blob)); setChosenId(null); setPrep('')
+                } catch { setPrep('err') }
               }} />
               {demoMode && filteredProducts.slice(0, limit).map((p) => {
                 const on = productId === p.id && !upload
@@ -422,6 +435,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 )
               })}
             </div>
+            {prep === 'err' && <p className="field__err" role="status" style={{ marginTop: 10 }}>تعذّرت قراءة الصورة. جرّب صورة أخرى بصيغة JPG أو PNG أو HEIC.</p>}
             {!demoMode && !upload && (
               <div className="empty-mini">
                 <Ico name="shirt" />
