@@ -43,8 +43,8 @@ function Uploader() {
     setPhase('idle')
   }
   const sample = gender === 'm'
-    ? { before: '/img/product-03.jpg', after: '/img/look-03.jpg' }
-    : { before: '/img/product-01.jpg', after: '/img/look-01.jpg' }
+    ? { before: '/img/product-polo.jpg', after: '/img/look-polo.jpg' }
+    : { before: '/img/product-abaya.jpg', after: '/img/look-abaya.jpg' }
 
   const generate = () => {
     if (!preview || !gender) return
@@ -279,7 +279,7 @@ export function Home() {
               <Link to="/gallery" className="btn btn--ghost">شاهد المعرض</Link>
             </div>
           </div>
-          <BeforeAfter before="/img/product-01.jpg" after="/img/look-01.jpg" />
+          <BeforeAfter before="/img/product-abaya.jpg" after="/img/look-abaya.jpg" />
         </div>
       </section>
 

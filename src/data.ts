@@ -42,9 +42,9 @@ export const models: Model[] = [
 ]
 
 export const looks: Look[] = [
-  { id: 'l1', title: 'إطلالة حجرية دافئة', bg: 'خلفية حجرية', garment: 'عباية سوداء مطرزة', img: '/img/look-01.jpg', tag: 'الأكثر استخداماً' },
+  { id: 'l1', title: 'إطلالة حجرية دافئة', bg: 'خلفية حجرية', garment: 'عباية سوداء مطرزة', img: '/img/look-abaya.jpg', tag: 'الأكثر استخداماً' },
   { id: 'l2', title: 'إطلالة خارجية نهارية', bg: 'شارع نهاري', garment: 'فستان ساتان كريمي', img: '/img/look-02.jpg' },
-  { id: 'l3', title: 'إطلالة رجالية', bg: 'جدار خرساني', garment: 'جاكيت دنيم', img: '/img/look-03.jpg' },
+  { id: 'l3', title: 'إطلالة رجالية', bg: 'جدار خرساني', garment: 'بولو بيكيه زيتي', img: '/img/look-polo.jpg' },
   { id: 'l4', title: 'إطلالة رملية', bg: 'كثبان رملية', garment: 'طقم كتان بيج', img: '/img/look-04.jpg' },
   { id: 'l5', title: 'إطلالة مسائية', bg: 'استوديو داكن', garment: 'فستان مخمل عنّابي', img: '/img/look-05.jpg' },
   { id: 'l6', title: 'إطلالة رياضية', bg: 'صالة رياضية', garment: 'طقم رياضي رمادي', img: '/img/look-06.jpg' },
@@ -54,9 +54,9 @@ export const looks: Look[] = [
 
 export const products: Product[] = [
   { id: 'p1', name: 'عباية سوداء مطرزة', sku: 'ABY-1042', price: 480, category: 'عبايات', img: '/img/product-abaya.jpg', status: 'جاهز', looks: 6 },
-  { id: 'p2', name: 'فستان ساتان بحمالات', sku: 'DRS-2210', price: 350, category: 'فساتين', img: '/img/product-02.jpg', status: 'جاهز', looks: 4 },
-  { id: 'p3', name: 'بولو بيكيه زيتي', sku: 'PLO-1207', price: 145, category: 'بولو', img: '/img/product-03.jpg', status: 'قيد الإنشاء', looks: 2 },
-  { id: 'p4', name: 'طقم كتان بيج', sku: 'SET-4410', price: 410, category: 'أطقم', img: '/img/product-04.jpg', status: 'جاهز', looks: 3 },
+  { id: 'p2', name: 'فستان ساتان بحمالات', sku: 'DRS-2210', price: 350, category: 'فساتين', img: '/img/product-dress.jpg', status: 'جاهز', looks: 4 },
+  { id: 'p3', name: 'بولو بيكيه زيتي', sku: 'PLO-1207', price: 145, category: 'بولو', img: '/img/product-polo.jpg', status: 'قيد الإنشاء', looks: 2 },
+  { id: 'p4', name: 'طقم كتان بيج', sku: 'SET-4410', price: 410, category: 'أطقم', img: '/img/product-set.jpg', status: 'جاهز', looks: 3 },
 ]
 
 

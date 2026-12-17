@@ -8,7 +8,7 @@ export { Studio } from './studio'
 export { Products, MyGallery, Settings, Billing } from './workspace'
 
 const SHOOTS = [
-  { name: 'عباية كلوش مطرزة', model: 'ليان', n: 6, when: 'اليوم · 11:20', status: 'مكتملة', img: '/img/look-01.jpg' },
+  { name: 'عباية كلوش مطرزة', model: 'ليان', n: 6, when: 'اليوم · 11:20', status: 'مكتملة', img: '/img/look-abaya.jpg' },
   { name: 'فستان ساتان بحمالات', model: 'دانة', n: 4, when: 'أمس · 19:04', status: 'مكتملة', img: '/img/model-01.jpg' },
   { name: 'بولو بيكيه كلاسيك', model: 'عمر', n: 5, when: 'أمس · 14:31', status: 'مكتملة', img: '/img/model-06.jpg' },
   { name: 'ثوب قطني سادة', model: 'فيصل', n: 2, when: '12 ديسمبر', status: 'قيد المعالجة', img: '' },

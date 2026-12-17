@@ -24,11 +24,11 @@ export const BGS: Bg[] = [
   { id: 'أبيض نظيف', kind: 'استوديو', swatch: 'radial-gradient(120% 80% at 50% 30%, #ffffff 0%, #f4f3f1 65%, #e6e3de 100%)' },
   { id: 'استوديو بيج', kind: 'استوديو', img: '/img/look-07.jpg' },
   { id: 'استوديو داكن', kind: 'استوديو', img: '/img/look-05.jpg' },
-  { id: 'حجر طبيعي', kind: 'خارجي', img: '/img/look-01.jpg' },
+  { id: 'حجر طبيعي', kind: 'خارجي', img: '/img/look-abaya.jpg' },
   { id: 'شارع نهاري', kind: 'خارجي', img: '/img/look-02.jpg' },
   { id: 'كثبان رملية', kind: 'خارجي', img: '/img/look-04.jpg' },
   { id: 'جدار طيني', kind: 'خارجي', img: '/img/look-08.jpg' },
-  { id: 'جدار خرساني', kind: 'خارجي', img: '/img/look-03.jpg' },
+  { id: 'جدار خرساني', kind: 'خارجي', img: '/img/look-polo.jpg' },
   { id: 'صالة رياضية', kind: 'داخلي', img: '/img/look-06.jpg' },
 ]
 const BG_KINDS = ['الكل', 'استوديو', 'خارجي', 'داخلي'] as const

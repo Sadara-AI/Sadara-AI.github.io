@@ -5,8 +5,8 @@
   var STYLE_ID = 'sadara-flow-style'
 
   var SAMPLES = {
-    female: { before: '/img/product-01.jpg', after: '/img/look-01.jpg' },
-    male: { before: '/img/product-03.jpg', after: '/img/look-03.jpg' }
+    female: { before: '/img/product-abaya.jpg', after: '/img/look-abaya.jpg' },
+    male: { before: '/img/product-polo.jpg', after: '/img/look-polo.jpg' }
   }
 
   function used() {
