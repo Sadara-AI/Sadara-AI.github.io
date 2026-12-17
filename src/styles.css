@@ -790,6 +790,15 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pick__meta small { font-size: .72rem; color: var(--muted); text-align: end; }
 .pick__check { position: absolute; top: 10px; inset-inline-start: 10px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--clay); color: #fff; box-shadow: 0 0 0 2px #fff; }
 .pick__check .sd-ico { width: 14px; height: 14px; }
+/* pose heading row: the heading and the one-tap all-poses control share a line without moving the grid below */
+.wizard__h3row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 22px 0 10px; }
+.wizard__h3row .wizard__h3 { margin: 0; }
+.posepickall { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px 2px 6px; font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.2; color: inherit; background: var(--white); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow-card); cursor: pointer; transition: border-color .15s, box-shadow .15s, color .15s; }
+.posepickall:hover { border-color: var(--line-2); }
+.posepickall.is-on { border-color: var(--clay); color: var(--clay); box-shadow: 0 0 0 3px var(--clay-soft); }
+.posepickall__dot { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--line-2); color: transparent; }
+.posepickall.is-on .posepickall__dot { background: var(--clay); border-color: var(--clay); color: #fff; }
+.posepickall__dot .sd-ico { width: 10px; height: 10px; }
 /* pose picker: illustrated cards, several can be on */
 .posepicks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .posepick .pick__img { aspect-ratio: 3 / 4; background: var(--paper-2); }
