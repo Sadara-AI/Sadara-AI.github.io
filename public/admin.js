@@ -674,10 +674,6 @@
             modelSelect(s) +
             field(s, 'openrouter_api_key', 'مفتاح OpenRouter', 'password', 'sk-or-v1-...', 'يُستخدم للتوليد. اتركه فارغاً للإبقاء على المفتاح الحالي.') +
           '</div></section>' +
-        '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('mail') + 'البريد</h2></div>' +
-          '<div class="a-fields">' +
-            field(s, 'resend_api_key', 'مفتاح Resend', 'password', 're_...') +
-          '</div></section>' +
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الحسابات الجديدة</h2></div>' +
           '<div class="a-fields">' +
             field(s, 'trial_credits', 'رصيد التجربة', 'number', '150') +
@@ -691,7 +687,7 @@
     var c = U.sb();
     if (!c) return;
     var msg = document.getElementById('a-settings-msg');
-    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits', 'resend_api_key'];
+    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits'];
     var calls = [];
     fields.forEach(function (k) {
       var el = sf.elements[k];
