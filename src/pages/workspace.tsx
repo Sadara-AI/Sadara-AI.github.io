@@ -9,7 +9,7 @@ import { plansEn } from '../en'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
-import { BGS, POSE_IMG, RATIO_OPTS, poses as POSES } from './studio'
+import { BGS, POSE_IMG, QUALITY, RATIO_OPTS, poses as POSES } from './studio'
 import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
@@ -1041,9 +1041,10 @@ export function Identity() {
             <div className="field">
               <label htmlFor="s-q">{t('الجودة', 'Quality')}</label>
               <select id="s-q" className="select" value={d.quality} onChange={(e) => set({ quality: e.target.value })}>
-                <option value="HD">{t('HD · 30 رصيداً للصورة', 'HD · 30 credits per image')}</option>
-                <option value="2K">{t('2K · 30 رصيداً للصورة', '2K · 30 credits per image')}</option>
-                <option value="4K">{t('4K · 60 رصيداً للصورة', '4K · 60 credits per image')}</option>
+                {/* the price comes from the same table the wizard charges from, never typed twice */}
+                {QUALITY.map((q) => (
+                  <option key={q.id} value={q.id}>{q.id} · {t(`${q.cost} رصيداً للصورة`, `${q.cost} credits per image`)}</option>
+                ))}
               </select>
             </div>
           </div>
