@@ -10,6 +10,8 @@ const cloud = () => (window as unknown as { SadaraCloud?: Cloud }).SadaraCloud
 
 export type CloudUser = { id: string; email: string }
 
+let accountCache: { at: number; uid: string; v: { plan: string; credits: number } } | null = null
+
 /* ---------- last-known header values: first paint matches the loaded state ---------- */
 export type Hdr = { email?: string; name?: string; credits?: number }
 const HDR = 'sadara.hdr'
@@ -29,7 +31,7 @@ export function clearStale(): void {
     sessionStorage.removeItem('sadara.lastPath')
     sessionStorage.removeItem('sadara.intent')
   } catch { /* storage blocked */ }
-  accountCache = null
+  try { accountCache = null } catch { /* never block the caller */ }
 }
 export type CloudState = { status: 'loading' | 'out' | 'in'; sb: Sb | null; user: CloudUser | null }
 
@@ -118,7 +120,6 @@ export function invalidateAccount(): void {
 }
 
 export type Account = { plan: string; credits: number }
-let accountCache: { at: number; uid: string; v: Account } | null = null
 /** The signed-in user's plan and credit balance (cached for 30s across pages). */
 export function useAccount(): { cl: CloudState; acct: Account | null; reload: () => void } {
   const cl = useCloud()
