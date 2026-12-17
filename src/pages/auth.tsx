@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNav, useT, L, tNow, localPath } from '../i18n'
+import { Link, useNav, useT, L, tNow, localPath, currentLang } from '../i18n'
 import { Brand } from '../components'
 import { captchaPrepare, captchaReset, captchaToken, googleEnabled, useCloud, type Sb } from '../cloud'
 
@@ -20,6 +20,8 @@ function GoogleMark() {
  * Supabase. The return address is fixed to this site's /login (never taken from the URL, so it cannot be used
  * to send someone elsewhere); cloud.js reads the session from it, clears the token and opens the app.
  */
+const OWN_GOOGLE_ORIGIN = 'https://studio.sadara-ai.com'
+
 function GoogleButton({ sb }: { sb: Sb | null }) {
   const t = useT()
   const [on, setOn] = useState(false)
@@ -30,6 +32,18 @@ function GoogleButton({ sb }: { sb: Sb | null }) {
   const go = async () => {
     if (!sb) { setErr(t(ERR.net)); return }
     setBusy(true); setErr('')
+    if (window.location.origin === OWN_GOOGLE_ORIGIN) {
+      // our own Google flow (functions/auth/google): Google's screen names this site, not Supabase.
+      // The raw nonce stays in this tab; Google only sees its hash, and Supabase checks the pair.
+      try {
+        const raw = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
+        const dig = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
+        const hashed = Array.from(new Uint8Array(dig), (b) => b.toString(16).padStart(2, '0')).join('')
+        sessionStorage.setItem('sadara.gnonce', raw)
+        window.location.assign(`/auth/google/start?n=${hashed}&lang=${currentLang()}`)
+        return
+      } catch { /* fall through to Supabase's own Google sign-in */ }
+    }
     const r = await sb.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin + localPath('/login'), queryParams: { prompt: 'select_account' } },

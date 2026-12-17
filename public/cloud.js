@@ -537,6 +537,7 @@
      stayed signed out and the token stayed in the address bar. */
   function authLinkInUrl() {
     var h = location.hash || '', q = location.search || '';
+    if (/[#&]sd_google=/.test(h)) return 'google';
     if (/[#&](access_token|error|error_code|error_description)=/.test(h)) return 'hash';
     if (/[?&]error_description=/.test(q)) return 'qerr';
     if (/[?&]token_hash=/.test(q)) return 'otp';
@@ -567,6 +568,14 @@
         : L('لم يكتمل تسجيل الدخول. حاول مرة أخرى.', 'Sign-in was not completed. Please try again.'), false);
     };
     if (kind === 'qerr' || (kind === 'hash' && (h.get('error') || h.get('error_code')))) { failed(); return true; }
+    var idToken = '', nonce = '';
+    if (kind === 'google') {
+      // Google's ID token from /auth/google/callback (functions/): take it out of the address bar at once
+      idToken = h.get('sd_google') || '';
+      try { nonce = sessionStorage.getItem('sadara.gnonce') || ''; sessionStorage.removeItem('sadara.gnonce'); } catch (e) {}
+      cleanUrl(location.pathname);
+      if (!idToken || !nonce) { failed(); return true; }
+    }
     ready(function () {
       var c = sb();
       if (!c) { failed(); return; }
@@ -580,6 +589,16 @@
         cleanUrl(location.pathname);
         location.replace(to);
       };
+      if (kind === 'google') {
+        // Supabase checks the token's audience, its signature and that it carries sha256(nonce)
+        captchaToken().then(function (tok) {
+          return c.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce: nonce, options: { captchaToken: tok } });
+        }).then(function (r) {
+          captchaReset();
+          done(r && !r.error && r.data ? r.data.session : null);
+        }, function () { captchaReset(); failed(); });
+        return;
+      }
       if (kind === 'otp') {
         c.auth.verifyOtp({ token_hash: q.get('token_hash'), type: type || 'magiclink' })
           .then(function (r) { done(r && r.data ? r.data.session : null); }, failed);

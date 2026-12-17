@@ -72,6 +72,10 @@ src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard)
 public/*.js|css      vanilla runtime (above)
 public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
 public/_headers      Cloudflare Pages cache and security headers
+functions/auth/google/*.js   Cloudflare Pages Functions for "Continue with Google" on studio.sadara-ai.com: start (state
+                     cookie, redirect to Google) and callback (code -> ID token with the Pages secret GOOGLE_CLIENT_SECRET,
+                     handed to /login#sd_google; cloud.js signs in with signInWithIdToken). Without the secret, or on any
+                     other host (localhost), the button uses Supabase's own Google sign-in.
 scripts/place-media.mjs   npm prebuild hook: copies the root photos into public/img
 supabase/functions/generate/index.ts   the live `generate` Edge Function (prompt, casting list CAST, credit cost).
                      Keep it identical to what is deployed; its CAST keys must match the model ids in src/data.ts.
@@ -276,8 +280,12 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
     `captchaToken()` (React) or `SadaraCloud.captcha()` (vanilla) and calls the reset right after: tokens are single-use.
     The site key in `cloud.js` is public; the secret lives only in Supabase (Authentication > Attack Protection).
     A new password-auth call without a token breaks sign-in as soon as CAPTCHA is on.
-  - Google sign-in goes through Supabase (`signInWithOAuth`). The return address is always this site's own `/login`
-    (or `/en/login`), never a value taken from the URL. The button shows only when Google is enabled in Supabase.
+  - Google sign-in: on studio.sadara-ai.com the button goes through `functions/auth/google` so Google's screen names this
+    site; the browser keeps a one-time nonce (`sessionStorage 'sadara.gnonce'`), Google gets its SHA-256, and Supabase
+    checks the pair in `signInWithIdToken` (with a captcha token). Elsewhere it uses Supabase's `signInWithOAuth`.
+    The return address is always this site's own `/login` (or `/en/login`), never a value taken from the URL.
+    The button shows only when Google is enabled in Supabase. The Google client secret lives only in Supabase and in
+    the Pages secret `GOOGLE_CLIENT_SECRET`, never in the repo.
   - Links from auth emails and OAuth returns are read by `handleAuthLink()` in `cloud.js`, which always clears the token
     from the address bar. Wrong-password messages never reveal whether an email has an account.
 - **XSS:**
