@@ -11,3 +11,13 @@
 /app/billing    /  200
 /app/settings   /  200
 /admin          /  200
+# English (src/i18n.tsx): the same app routes under /en
+/en/login          /  200
+/en/signup         /  200
+/en/app            /  200
+/en/app/studio     /  200
+/en/app/products   /  200
+/en/app/gallery    /  200
+/en/app/billing    /  200
+/en/app/settings   /  200
+/en/admin          /admin  301

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate as RouterNavigate, Route, Routes, useLocation } from 'react-router-dom'
+import { DocLang, Navigate, langOf, stripLang, withLang } from './i18n'
+import { faqsEn } from './en'
 import { SiteFooter, SiteHeader } from './components'
 import { useCloud } from './cloud'
 import { faqs } from './data'
@@ -46,30 +48,45 @@ function setMeta(attr: 'name' | 'property', key: string, value: string) {
   el.setAttribute('content', value)
 }
 
-const FAQ_LD = {
+const META_EN: Record<string, { title: string; description: string }> = {
+  '/': { title: 'Sadara Studio — AI fashion photography for your store catalog', description: 'One product photo is enough: catalog images on AI-generated models, with ready backgrounds and framing. For Salla and Shopify stores.' },
+  '/pricing': { title: 'Plans and pricing — Sadara Studio', description: 'A free monthly plan and clear credits per image: 30 credits for a standard image and 60 for 4K. Compare plans and pick the one that fits your catalog.' },
+  '/models': { title: 'Models — Sadara Studio', description: 'Fully generated male and female models with a consistent identity across images, plus ready poses and framing for Arab fashion stores.' },
+  '/gallery': { title: 'Results gallery — Sadara Studio', description: 'Examples from real collections: a flat product photo turned into a catalog image on a model, with the same cut, fabric and color.' },
+  '/use-cases': { title: 'Use cases — Sadara Studio', description: 'Abayas, fashion, shoes and accessories: how the studio turns a photo shoot into minutes inside your store.' },
+  '/integrations': { title: 'Integrations: Salla and Shopify — Sadara Studio', description: 'The Sadara app for Salla stores, and full catalog import from a Shopify store link, with images sent back to your products.' },
+  '/studio': { title: 'How the studio works — Sadara Studio', description: 'Upload a product photo, choose the model, background and framing, then download images ready for your product page.' },
+  '/about': { title: 'About us — Sadara Studio', description: 'The Sadara team and why we built an AI fashion photography studio for Arab retail stores.' },
+  '/faq': { title: 'FAQ — Sadara Studio', description: 'What you need to start, how credits work, who owns the images, integrations, and what happens if an image is not accurate.' },
+  '/help': { title: 'Help and support — Sadara Studio', description: 'How to reach the Sadara team, response times, and what to send so we can solve any issue faster.' },
+  '/whats-new': { title: "What's new — Sadara Studio", description: 'The latest studio updates: store identity, catalog import, invisible mannequin and 4K quality.' },
+  '/blog': { title: 'Blog — Sadara Studio', description: 'Practical articles on product photography, preparing images and raising conversion in fashion stores.' },
+  '/privacy': { title: 'Privacy policy — Sadara Studio', description: 'How Sadara Studio collects, stores and deletes store data and images.' },
+  '/terms': { title: 'Terms of service — Sadara Studio', description: 'Terms of use for Sadara Studio, ownership of generated images, and the obligations between the store and the platform.' },
+}
+
+const faqLd = (list: typeof faqs) => ({
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
-  mainEntity: faqs.slice(0, 8).map((f) => ({
+  mainEntity: list.slice(0, 8).map((f) => ({
     '@type': 'Question',
     name: f.q,
     acceptedAnswer: { '@type': 'Answer', text: f.a },
   })),
-}
+})
 
 function SeoFaq() {
   const { pathname } = useLocation()
   useEffect(() => {
     const id = 'sd-faq-ld'
     const existing = document.getElementById(id)
-    if (pathname !== '/faq') {
-      if (existing) existing.remove()
-      return
-    }
-    if (existing) return
+    if (existing) existing.remove()
+    if (stripLang(pathname) !== '/faq') return
+    const en = langOf(pathname) === 'en' && faqsEn.length === faqs.length
     const el = document.createElement('script')
     el.id = id
     el.type = 'application/ld+json'
-    el.textContent = JSON.stringify(FAQ_LD)
+    el.textContent = JSON.stringify(faqLd(en ? faqsEn : faqs))
     document.head.appendChild(el)
   }, [pathname])
   return null
@@ -78,10 +95,24 @@ function SeoFaq() {
 function Seo() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const meta = META[pathname]
+    const lang = langOf(pathname)
+    const bare = stripLang(pathname)
+    const meta = (lang === 'en' ? META_EN : META)[bare]
     const url = SITE + (pathname === '/' ? '/' : pathname)
+    // each page names its translation, so search engines show the right language
+    for (const [hl, path] of [['ar', withLang(bare, 'ar')], ['en', withLang(bare, 'en')], ['x-default', withLang(bare, 'ar')]] as const) {
+      let alt = document.head.querySelector(`link[rel="alternate"][hreflang="${hl}"]`) as HTMLLinkElement | null
+      if (!alt) {
+        alt = document.createElement('link')
+        alt.rel = 'alternate'
+        alt.hreflang = hl
+        document.head.appendChild(alt)
+      }
+      alt.href = SITE + (path === '/' ? '/' : path)
+    }
+    setMeta('property', 'og:locale', lang === 'en' ? 'en_US' : 'ar_SA')
     if (!meta) {
-      document.title = 'استوديو صدارة'
+      document.title = lang === 'en' ? 'Sadara Studio' : 'استوديو صدارة'
       setMeta('name', 'robots', 'noindex, follow')
       return
     }
@@ -148,32 +179,36 @@ export default function App() {
       <ScrollTop />
       <Seo />
       <SeoFaq />
+      <DocLang />
       <Routes>
-        <Route path="/" element={m(<Home />)} />
-        <Route path="/pricing" element={m(<Pricing />)} />
-        <Route path="/models" element={m(<Models />)} />
-        <Route path="/gallery" element={m(<Gallery />)} />
-        <Route path="/use-cases" element={m(<UseCases />)} />
-        <Route path="/integrations" element={m(<Integrations />)} />
-        <Route path="/studio" element={m(<StudioPublic />)} />
-        <Route path="/about" element={m(<About />)} />
-        <Route path="/faq" element={m(<Faq />)} />
-        <Route path="/help" element={m(<Help />)} />
-        <Route path="/whats-new" element={m(<WhatsNew />)} />
-        <Route path="/blog" element={m(<Blog />)} />
-        <Route path="/blog/:slug" element={m(<BlogPost />)} />
-        <Route path="/privacy" element={m(<Legal kind="privacy" />)} />
-        <Route path="/terms" element={m(<Legal kind="terms" />)} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/app" element={g(<Dashboard />)} />
-        <Route path="/app/studio" element={g(<Studio />)} />
-        <Route path="/app/products" element={g(<Products />)} />
-        <Route path="/app/gallery" element={g(<MyGallery />)} />
-        <Route path="/app/billing" element={g(<Billing />)} />
-        <Route path="/app/settings" element={g(<Settings />)} />
-        {/* /admin is drawn by public/admin.js; cloud.js reloads into it on in-app navigation. */}
+        {['', '/en'].flatMap((pre) => [
+          <Route key={pre + '/'} path={pre || '/'} element={m(<Home />)} />,
+          <Route key={pre + 'pricing'} path={pre + '/pricing'} element={m(<Pricing />)} />,
+          <Route key={pre + 'models'} path={pre + '/models'} element={m(<Models />)} />,
+          <Route key={pre + 'gallery'} path={pre + '/gallery'} element={m(<Gallery />)} />,
+          <Route key={pre + 'use-cases'} path={pre + '/use-cases'} element={m(<UseCases />)} />,
+          <Route key={pre + 'integrations'} path={pre + '/integrations'} element={m(<Integrations />)} />,
+          <Route key={pre + 'studio'} path={pre + '/studio'} element={m(<StudioPublic />)} />,
+          <Route key={pre + 'about'} path={pre + '/about'} element={m(<About />)} />,
+          <Route key={pre + 'faq'} path={pre + '/faq'} element={m(<Faq />)} />,
+          <Route key={pre + 'help'} path={pre + '/help'} element={m(<Help />)} />,
+          <Route key={pre + 'whats-new'} path={pre + '/whats-new'} element={m(<WhatsNew />)} />,
+          <Route key={pre + 'blog'} path={pre + '/blog'} element={m(<Blog />)} />,
+          <Route key={pre + 'post'} path={pre + '/blog/:slug'} element={m(<BlogPost />)} />,
+          <Route key={pre + 'privacy'} path={pre + '/privacy'} element={m(<Legal kind="privacy" />)} />,
+          <Route key={pre + 'terms'} path={pre + '/terms'} element={m(<Legal kind="terms" />)} />,
+          <Route key={pre + 'login'} path={pre + '/login'} element={<Login />} />,
+          <Route key={pre + 'signup'} path={pre + '/signup'} element={<Signup />} />,
+          <Route key={pre + 'app'} path={pre + '/app'} element={g(<Dashboard />)} />,
+          <Route key={pre + 'app/studio'} path={pre + '/app/studio'} element={g(<Studio />)} />,
+          <Route key={pre + 'app/products'} path={pre + '/app/products'} element={g(<Products />)} />,
+          <Route key={pre + 'app/gallery'} path={pre + '/app/gallery'} element={g(<MyGallery />)} />,
+          <Route key={pre + 'app/billing'} path={pre + '/app/billing'} element={g(<Billing />)} />,
+          <Route key={pre + 'app/settings'} path={pre + '/app/settings'} element={g(<Settings />)} />,
+        ])}
+        {/* /admin is drawn by public/admin.js; cloud.js reloads into it on in-app navigation. It stays Arabic. */}
         <Route path="/admin" element={null} />
+        <Route path="/en/admin" element={<RouterNavigate to="/admin" replace />} />
         <Route path="*" element={m(<NotFound />)} />
       </Routes>
     </BrowserRouter>

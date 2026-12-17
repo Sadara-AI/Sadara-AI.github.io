@@ -1158,3 +1158,17 @@ body:has(.lb) { overflow: hidden; }
 /* the failed tile's button must never ride over the caption */
 .gal__jobbox { overflow: hidden; }
 .gal__err { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------- English pages (dir="ltr", under /en) ----------
+   Everything else already uses logical properties; these are the few rules that depend on direction. */
+[dir='ltr'] .sd-ico--dir { transform: scaleX(-1); }
+[dir='ltr'] .split--rev { direction: rtl; }
+[dir='ltr'] .split--rev > * { direction: ltr; }
+[dir='ltr'] .marquee__track { animation-name: slide-ltr; }
+@keyframes slide-ltr { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+[dir='ltr'] .nt__item.is-leaving { transform: translateX(12px); }
+@media (max-width: 860px) {
+  [dir='ltr'] .split--rev { direction: ltr; }
+}
+.nav a.nav__lang { color: var(--muted); }
+.nav a.nav__lang:hover { color: var(--ink); }

@@ -1,56 +1,63 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { faqs, looks, models, plans } from '../data'
+import { faqsEn, plansEn } from '../en'
 import { Accordion, PageHead } from '../components'
+import { Link, useLang, useT } from '../i18n'
 
 export { Home } from './home'
 export { UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './marketing2'
 
 export function Pricing() {
   const [yearly, setYearly] = useState(false)
+  const t = useT()
+  const en = useLang() === 'en'
+  // English FAQ only when it lines up with the Arabic list; filtering stays on the Arabic group
+  const faqList = faqs.map((f, i) => (en && faqsEn.length === faqs.length ? faqsEn[i] : f))
+  const payFaqs = faqList.filter((_, i) => faqs[i].group === 'الحساب والدفع' || faqs[i].group === 'الاستخدام')
   return (
     <>
       <PageHead
-        title="باقات واضحة، بلا مفاجآت"
-        sub="اختر ما يناسب حجم متجرك، وبدّل الباقة متى شئت. كل الباقات تشمل الاستوديو الكامل والعارضين."
-        crumbs={[{ label: 'الرئيسية', to: '/' }, { label: 'الباقات' }]}
+        title={t('باقات واضحة، بلا مفاجآت', 'Clear plans, no surprises')}
+        sub={t('اختر ما يناسب حجم متجرك، وبدّل الباقة متى شئت. كل الباقات تشمل الاستوديو الكامل والعارضين.', 'Pick what fits the size of your store and switch plans any time. Every plan includes the full studio and all the models.')}
+        crumbs={[{ label: t('الرئيسية', 'Home'), to: '/' }, { label: t('الباقات', 'Pricing') }]}
       />
       <section className="section--tight section">
         <div className="wrap">
           <div className="row between wrapflex" style={{ marginBottom: 26, gap: 14 }}>
             <div className="row gap-8 small muted">
-              <span>الرصيد: الصورة القياسية 30 رصيداً · 4K ‏60 رصيداً</span>
+              <span>{t('الرصيد: الصورة القياسية 30 رصيداً · 4K ‏60 رصيداً', 'Credits: standard image 30 credits · 4K 60 credits')}</span>
             </div>
             <div className="toggle">
-              <button aria-pressed={!yearly} onClick={() => setYearly(false)}>شهرياً</button>
-              <button aria-pressed={yearly} onClick={() => setYearly(true)}>سنوياً <em>وفّر 25٪</em></button>
+              <button aria-pressed={!yearly} onClick={() => setYearly(false)}>{t('شهرياً', 'Monthly')}</button>
+              <button aria-pressed={yearly} onClick={() => setYearly(true)}>{t('سنوياً', 'Yearly')} <em>{t('وفّر 25٪', 'Save 25%')}</em></button>
             </div>
           </div>
 
           <div className="plans">
             {plans.map((p) => {
               const price = yearly ? p.yearly : p.monthly
+              const tx = (en && plansEn[p.id]) || p
               return (
                 <div key={p.id} className={`plan ${p.featured ? 'plan--featured' : ''}`}>
-                  {p.featured && <span className="plan__badge tag tag--clay">الأكثر اختياراً</span>}
+                  {p.featured && <span className="plan__badge tag tag--clay">{t('الأكثر اختياراً', 'Most popular')}</span>}
                   <div>
                     <div className="row gap-8" style={{ alignItems: 'baseline' }}>
-                      <h3 style={{ fontFamily: 'var(--display)', fontWeight: 800 }}>{p.name}</h3>
-                      <span className="mono tiny muted">{p.latin}</span>
+                      <h3 style={{ fontFamily: 'var(--display)', fontWeight: 800 }}>{en && !plansEn[p.id] ? p.latin : tx.name}</h3>
+                      {!en && <span className="mono tiny muted">{p.latin}</span>}
                     </div>
-                    <p className="small muted" style={{ marginTop: 4 }}>{p.blurb}</p>
+                    <p className="small muted" style={{ marginTop: 4 }}>{tx.blurb}</p>
                   </div>
                   <div className="plan__price">
-                    {price === 0 ? 'مجاناً' : `$${price}`}
-                    {price > 0 && <small>/ شهر</small>}
+                    {price === 0 ? t('مجاناً', 'Free') : `$${price}`}
+                    {price > 0 && <small>{t('/ شهر', '/ month')}</small>}
                   </div>
-                  {price > 0 && yearly && <div className="tiny muted" style={{ marginTop: -8 }}>تُدفع سنوياً (${price * 12})</div>}
-                  <div className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{p.credits}</div>
+                  {price > 0 && yearly && <div className="tiny muted" style={{ marginTop: -8 }}>{t(`تُدفع سنوياً ($${price * 12})`, `Billed yearly ($${price * 12})`)}</div>}
+                  <div className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{tx.credits}</div>
                   <ul className="checklist" style={{ flex: 1 }}>
-                    {p.features.map((f) => <li key={f}>{f}</li>)}
+                    {tx.features.map((f) => <li key={f}>{f}</li>)}
                   </ul>
                   <Link to={p.id === 'business' ? '/help' : '/signup'} className={`btn ${p.featured ? 'btn--clay' : 'btn--ghost'} btn--block`}>
-                    {p.id === 'business' ? 'تحدّث مع المبيعات' : p.id === 'starter' ? 'ابدأ مجاناً' : 'ابدأ بصورة مجانية'}
+                    {p.id === 'business' ? t('تحدّث مع المبيعات', 'Talk to sales') : p.id === 'starter' ? t('ابدأ مجاناً', 'Start free') : t('ابدأ بصورة مجانية', 'Start with a free image')}
                   </Link>
                 </div>
               )
@@ -58,30 +65,35 @@ export function Pricing() {
           </div>
 
           <div className="notice" style={{ marginTop: 22 }}>
-            <b>تجربة مجانية:</b> صورة واحدة مجاناً عند التسجيل، على باقة المبتدئة.
-            لا نطلب بطاقة، ولا يوجد أي التزام.
+            {en ? (
+              <><b>Free trial:</b> one free image when you sign up, on the Starter plan.
+              No card needed, and no commitment.</>
+            ) : (
+              <><b>تجربة مجانية:</b> صورة واحدة مجاناً عند التسجيل، على باقة المبتدئة.
+            لا نطلب بطاقة، ولا يوجد أي التزام.</>
+            )}
           </div>
         </div>
       </section>
 
       <section className="section" style={{ background: 'var(--paper-2)', borderBlock: '1px solid var(--line)' }}>
         <div className="wrap">
-          <h2>أسئلة عن الحساب والدفع</h2>
+          <h2>{t('أسئلة عن الحساب والدفع', 'Account and billing questions')}</h2>
           <div style={{ marginTop: 18 }}>
-            <Accordion items={faqs.filter((f) => f.group === 'الحساب والدفع' || f.group === 'الاستخدام')} />
+            <Accordion items={payFaqs} />
           </div>
         </div>
       </section>
 
       <section className="section">
         <div className="wrap center">
-          <h2>تحتاج باقة مخصّصة؟</h2>
+          <h2>{t('تحتاج باقة مخصّصة؟', 'Need a custom plan?')}</h2>
           <p className="lead" style={{ margin: '12px auto 22px', maxWidth: '50ch' }}>
-            للعلامات الكبيرة والوكالات: عارضون خاصون، هوية بصرية بهويتك، ومدير حساب.
+            {t('للعلامات الكبيرة والوكالات: عارضون خاصون، هوية بصرية بهويتك، ومدير حساب.', 'For large brands and agencies: private models, visuals in your own brand identity, and an account manager.')}
           </p>
           <div className="row gap-12" style={{ justifyContent: 'center' }}>
-            <Link to="/help" className="btn">تواصل مع المبيعات</Link>
-            <Link to="/faq" className="btn btn--ghost">الأسئلة الشائعة</Link>
+            <Link to="/help" className="btn">{t('تواصل مع المبيعات', 'Contact sales')}</Link>
+            <Link to="/faq" className="btn btn--ghost">{t('الأسئلة الشائعة', 'FAQ')}</Link>
           </div>
         </div>
       </section>
@@ -91,36 +103,39 @@ export function Pricing() {
 
 export function Models() {
   const [group, setGroup] = useState('الكل')
+  const t = useT()
+  const en = useLang() === 'en'
   const groups = ['الكل', 'نساء', 'رجال', 'أطفال']
+  const groupEn: Record<string, string> = { 'الكل': 'All', 'نساء': 'Women', 'رجال': 'Men', 'أطفال': 'Kids' }
   const list = group === 'الكل' ? models : models.filter((m) => m.group === group)
   return (
     <>
       <PageHead
-        title="عارضون بوجوه ثابتة"
-        sub="كل عارض في صدارة مولّد بالكامل، ويحافظ على ملامحه من صورة إلى أخرى. اختر وجه علامتك مرة، واستخدمه في كل تشكيلة وموسم."
-        crumbs={[{ label: 'الرئيسية', to: '/' }, { label: 'العارضون' }]}
+        title={t('عارضون بوجوه ثابتة', 'Models with consistent faces')}
+        sub={t('كل عارض في صدارة مولّد بالكامل، ويحافظ على ملامحه من صورة إلى أخرى. اختر وجه علامتك مرة، واستخدمه في كل تشكيلة وموسم.', 'Every model in Sadara is fully generated and keeps the same features from one image to the next. Pick the face of your brand once and use it in every collection and season.')}
+        crumbs={[{ label: t('الرئيسية', 'Home'), to: '/' }, { label: t('العارضون', 'Models') }]}
       />
       <section className="section">
         <div className="wrap">
           <div className="row gap-8 wrapflex" style={{ marginBottom: 22 }}>
             {groups.map((g) => (
               <button key={g} className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>
-                {g} <span className="tiny" style={{ opacity: 0.6 }}>{g === 'الكل' ? models.length : models.filter((m) => m.group === g).length}</span>
+                {t(g, groupEn[g])} <span className="tiny" style={{ opacity: 0.6 }}>{g === 'الكل' ? models.length : models.filter((m) => m.group === g).length}</span>
               </button>
             ))}
           </div>
           <div className="grid g4">
             {list.map((m) => (
               <div key={m.id}>
-                <div className="plate plate--3x4"><img src={m.img} alt={`عارض ${m.name}`} loading="lazy" /></div>
-                <div className="model-card__meta"><b>{m.name}</b><span>{m.country}</span></div>
-                <div className="tiny muted">{m.height} · {m.note}</div>
+                <div className="plate plate--3x4"><img src={m.img} alt={t(`عارض ${m.name}`, `Model ${t(m.name)}`)} loading="lazy" /></div>
+                <div className="model-card__meta"><b>{t(m.name)}</b><span>{t(m.country)}</span></div>
+                <div className="tiny muted">{en ? m.height.replace(' سم', ' cm') : m.height} · {t(m.note)}</div>
               </div>
             ))}
           </div>
           <div className="notice" style={{ marginTop: 26 }}>
-            جميع العارضين أشخاص مولّدون داخل الاستوديو ولا يمثّلون أي شخص حقيقي، ويمكن استخدامهم تجارياً دون عقود.
-            <Link to="/signup" style={{ marginInlineStart: 8, textDecoration: 'underline' }}>ابدأ مجاناً</Link>
+            {t('جميع العارضين أشخاص مولّدون داخل الاستوديو ولا يمثّلون أي شخص حقيقي، ويمكن استخدامهم تجارياً دون عقود.', 'All models are people generated inside the studio and do not represent any real person, so you can use them commercially without contracts.')}
+            <Link to="/signup" style={{ marginInlineStart: 8, textDecoration: 'underline' }}>{t('ابدأ مجاناً', 'Start free')}</Link>
           </div>
         </div>
       </section>
@@ -130,6 +145,8 @@ export function Models() {
 
 export function Gallery() {
   const [tag, setTag] = useState('الكل')
+  const t = useT()
+  const tagEn: Record<string, string> = { 'الكل': 'All', 'استوديو': 'Studio', 'خارجي': 'Outdoor', 'أطفال': 'Kids', 'رجالي': 'Menswear' }
   const tags = ['الكل', 'استوديو', 'خارجي', 'أطفال', 'رجالي']
   // keyed by the look id in data.ts (l1 to l8), not by the image file name
   const mapped: Record<string, string> = {
@@ -140,27 +157,27 @@ export function Gallery() {
   return (
     <>
       <PageHead
-        title="أمثلة من تشكيلات حقيقية"
-        sub="كل صورة هنا بدأت بصورة منتج واحدة. الخلفيات والوضعيات مختلفة، والعارضون مولّدون بالكامل."
-        crumbs={[{ label: 'الرئيسية', to: '/' }, { label: 'المعرض' }]}
+        title={t('أمثلة من تشكيلات حقيقية', 'Examples from real collections')}
+        sub={t('كل صورة هنا بدأت بصورة منتج واحدة. الخلفيات والوضعيات مختلفة، والعارضون مولّدون بالكامل.', 'Every image here started from a single product photo. The backgrounds and poses vary, and the models are fully generated.')}
+        crumbs={[{ label: t('الرئيسية', 'Home'), to: '/' }, { label: t('المعرض', 'Gallery') }]}
       />
       <section className="section">
         <div className="wrap">
           <div className="row gap-8 wrapflex" style={{ marginBottom: 22 }}>
-            {tags.map((t) => <button key={t} className="chip" aria-pressed={tag === t} onClick={() => setTag(t)}>{t}</button>)}
+            {tags.map((g) => <button key={g} className="chip" aria-pressed={tag === g} onClick={() => setTag(g)}>{t(g, tagEn[g])}</button>)}
           </div>
           <div className="gal-grid">
             {list.map((l) => (
               <div key={l.id} className="plate" style={{ aspectRatio: '3/4' }}>
-                <img src={l.img} alt={l.title} loading="lazy" />
-                <div className="plate__cap"><span>{l.garment}</span><span>{l.bg}</span></div>
+                <img src={l.img} alt={t(l.title)} loading="lazy" />
+                <div className="plate__cap"><span>{t(l.garment)}</span><span>{t(l.bg)}</span></div>
               </div>
             ))}
           </div>
           <div className="center" style={{ marginTop: 34 }}>
-            <h2>جاهز لتشكيلتك؟</h2>
-            <p className="lead" style={{ margin: '12px auto 20px', maxWidth: '46ch' }}>ابدأ بمنتج واحد، وشاهد الفرق قبل أن تصوّر أي شيء آخر.</p>
-            <Link to="/signup" className="btn btn--clay">ابدأ مجاناً</Link>
+            <h2>{t('جاهز لتشكيلتك؟', 'Ready for your collection?')}</h2>
+            <p className="lead" style={{ margin: '12px auto 20px', maxWidth: '46ch' }}>{t('ابدأ بمنتج واحد، وشاهد الفرق قبل أن تصوّر أي شيء آخر.', 'Start with one product and see the difference before you shoot anything else.')}</p>
+            <Link to="/signup" className="btn btn--clay">{t('ابدأ مجاناً', 'Start free')}</Link>
           </div>
         </div>
       </section>

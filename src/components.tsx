@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
+import { L, LangSwitch, Link, NavLink, localPath, tNow, useT, type Bi } from './i18n'
 import { jobBadgeStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
 
 const LUCIDE: Record<string, string> = {
@@ -10,6 +11,7 @@ const LUCIDE: Record<string, string> = {
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   menu: '<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -35,9 +37,12 @@ const LUCIDE: Record<string, string> = {
   store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>',
 }
 
+// icons that point the reading direction: drawn for Arabic, mirrored on English (ltr) pages
+const DIRECTIONAL = new Set(['arrowLeft'])
+
 export function Ico({ name, className }: { name: string; className?: string }) {
   return (
-    <svg className={'sd-ico' + (className ? ' ' + className : '')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}
+    <svg className={'sd-ico' + (DIRECTIONAL.has(name) ? ' sd-ico--dir' : '') + (className ? ' ' + className : '')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: LUCIDE[name] || '' }} />
   )
@@ -45,36 +50,39 @@ export function Ico({ name, className }: { name: string; className?: string }) {
 
 
 const productLinks = [
-  { to: '/studio', label: 'الاستوديو', desc: 'حوّل صورة منتج إلى إطلالة كاملة', icon: 'camera' },
-  { to: '/models', label: 'العارضون', desc: 'وجوه ثابتة لكل تشكيلة', icon: 'users' },
-  { to: '/gallery', label: 'المعرض', desc: 'أمثلة من تشكيلات حقيقية', icon: 'image' },
-  { to: '/use-cases', label: 'حالات الاستخدام', desc: 'عبايات، أزياء، أطفال وأكثر', icon: 'layers' },
-  { to: '/integrations', label: 'التكاملات', desc: 'سلة، شوبيفاي، وواجهة برمجية', icon: 'plug' },
+  { to: '/studio', label: L('الاستوديو', 'Studio'), desc: L('حوّل صورة منتج إلى إطلالة كاملة', 'Turn a product photo into a full look'), icon: 'camera' },
+  { to: '/models', label: L('العارضون', 'Models'), desc: L('وجوه ثابتة لكل تشكيلة', 'Consistent faces for every collection'), icon: 'users' },
+  { to: '/gallery', label: L('المعرض', 'Gallery'), desc: L('أمثلة من تشكيلات حقيقية', 'Examples from real collections'), icon: 'image' },
+  { to: '/use-cases', label: L('حالات الاستخدام', 'Use cases'), desc: L('عبايات، أزياء، أطفال وأكثر', 'Abayas, fashion, kids and more'), icon: 'layers' },
+  { to: '/integrations', label: L('التكاملات', 'Integrations'), desc: L('سلة، شوبيفاي، وواجهة برمجية', 'Salla, Shopify and an API'), icon: 'plug' },
 ]
 
 const resourceLinks = [
-  { to: '/blog', label: 'المدونة', desc: 'ملاحظات عن التصوير والكتالوج', icon: 'book' },
-  { to: '/help', label: 'مركز المساعدة', desc: 'أسئلة متكررة ودعم', icon: 'help' },
-  { to: '/whats-new', label: 'ما الجديد', desc: 'آخر التحديثات', icon: 'sparkles' },
-  { to: '/about', label: 'من نحن', desc: 'لماذا بنينا صدارة', icon: 'info' },
+  { to: '/blog', label: L('المدونة', 'Blog'), desc: L('ملاحظات عن التصوير والكتالوج', 'Notes on photography and catalogs'), icon: 'book' },
+  { to: '/help', label: L('مركز المساعدة', 'Help center'), desc: L('أسئلة متكررة ودعم', 'FAQ and support'), icon: 'help' },
+  { to: '/whats-new', label: L('ما الجديد', "What's new"), desc: L('آخر التحديثات', 'Latest updates'), icon: 'sparkles' },
+  { to: '/about', label: L('من نحن', 'About us'), desc: L('لماذا بنينا صدارة', 'Why we built Sadara'), icon: 'info' },
 ]
+type NavItem = { to: string; label: Bi; desc: Bi; icon: string }
 
 export function Brand({ dark = false }: { dark?: boolean }) {
+  const t = useT()
   return (
-    <Link to="/" className="brand" style={dark ? { color: 'var(--paper)' } : undefined} aria-label="استوديو صدارة، الصفحة الرئيسية">
+    <Link to="/" className="brand" style={dark ? { color: 'var(--paper)' } : undefined} aria-label={t('استوديو صدارة، الصفحة الرئيسية', 'Sadara Studio, home page')}>
       <span className="brand__mark" aria-hidden="true">
         {/* the logo: a model framed in a camera viewfinder */}
         <svg viewBox="0 0 32 32"><path className="brand__frame" d="M8 12V9.2C8 8.5 8.5 8 9.2 8H12M20 8h2.8c.7 0 1.2.5 1.2 1.2V12M24 20v2.8c0 .7-.5 1.2-1.2 1.2H20M12 24H9.2C8.5 24 8 23.5 8 22.8V20" /><circle className="brand__fig" cx="16" cy="12.3" r="2.2" /><path className="brand__fig" d="M13.7 15.4h4.6l2.5 6.2h-9.6z" /></svg>
       </span>
       <span>
-        صدارة
+        {t('صدارة', 'Sadara')}
         <small>STUDIO</small>
       </span>
     </Link>
   )
 }
 
-function NavMenu({ id, items, title }: { id: string; items: typeof productLinks; title: string }) {
+function NavMenu({ id, items, title }: { id: string; items: NavItem[]; title: string }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -137,8 +145,8 @@ function NavMenu({ id, items, title }: { id: string; items: typeof productLinks;
           {items.map((i) => (
             <Link key={i.to} to={i.to} role="menuitem" tabIndex={-1}>
               <span className="nav__ico"><Ico name={i.icon} /></span>
-              <b>{i.label}</b>
-              <i>{i.desc}</i>
+              <b>{t(i.label)}</b>
+              <i>{t(i.desc)}</i>
             </Link>
           ))}
         </div>
@@ -148,6 +156,7 @@ function NavMenu({ id, items, title }: { id: string; items: typeof productLinks;
 }
 
 export function SiteHeader() {
+  const t = useT()
   const [mobile, setMobile] = useState(false)
   const loc = useLocation()
 
@@ -157,30 +166,33 @@ export function SiteHeader() {
     <header className="topbar">
       <div className="wrap topbar__inner">
         <Brand />
-        <nav className="nav" aria-label="القائمة الرئيسية">
-          <NavMenu id="p" items={productLinks} title="المنتجات" />
-          <NavMenu id="r" items={resourceLinks} title="الموارد" />
-          <NavLink to="/pricing">الباقات</NavLink>
-          <NavLink to="/about">من نحن</NavLink>
+        <nav className="nav" aria-label={t('القائمة الرئيسية', 'Main menu')}>
+          <NavMenu id="p" items={productLinks} title={t('المنتجات', 'Product')} />
+          <NavMenu id="r" items={resourceLinks} title={t('الموارد', 'Resources')} />
+          <NavLink to="/pricing">{t('الباقات', 'Pricing')}</NavLink>
+          <NavLink to="/about">{t('من نحن', 'About')}</NavLink>
+          <LangSwitch className="nav__lang" />
         </nav>
         <div className="nav__actions">
-          <Link to="/login" className="btn btn--ghost btn--sm">تسجيل الدخول</Link>
-          <Link to="/signup" className="btn btn--clay btn--sm"><Ico name="sparkles" />ابدأ مجاناً</Link>
-          <button className="burger" onClick={() => setMobile(!mobile)} aria-label="القائمة" aria-expanded={mobile}>
+          <Link to="/login" className="btn btn--ghost btn--sm">{t('تسجيل الدخول', 'Sign in')}</Link>
+          <Link to="/signup" className="btn btn--clay btn--sm"><Ico name="sparkles" />{t('ابدأ مجاناً', 'Start free')}</Link>
+          <button className="burger" onClick={() => setMobile(!mobile)} aria-label={t('القائمة', 'Menu')} aria-expanded={mobile}>
             <span /><span /><span />
           </button>
         </div>
       </div>
       <div className={`mobile-menu ${mobile ? 'is-open' : ''}`}>
-        {[...productLinks, ...resourceLinks, { to: '/pricing', label: 'الباقات', desc: '' }].map((l) => (
-          <Link key={l.to} to={l.to}>{l.label}</Link>
+        {[...productLinks, ...resourceLinks, { to: '/pricing', label: L('الباقات', 'Pricing') }].map((l) => (
+          <Link key={l.to} to={l.to}>{t(l.label)}</Link>
         ))}
+        <LangSwitch />
       </div>
     </header>
   )
 }
 
 export function SiteFooter() {
+  const t = useT()
   return (
     <footer className="footer">
       <div className="wrap">
@@ -188,36 +200,37 @@ export function SiteFooter() {
           <div>
             <Brand dark />
             <p className="small" style={{ marginTop: 14, maxWidth: '30ch', color: 'rgba(247,244,239,.65)' }}>
-              استوديو تصوير أزياء بالذكاء الاصطناعي. صور كتالوجك على عارضين، بدون يوم تصوير واحد.
+              {t('استوديو تصوير أزياء بالذكاء الاصطناعي. صور كتالوجك على عارضين، بدون يوم تصوير واحد.', 'An AI fashion photography studio. Your catalog on models, without a single shoot day.')}
             </p>
           </div>
           <div>
-            <h4>المنتج</h4>
-            {productLinks.map((l) => <div key={l.to}><Link to={l.to}>{l.label}</Link></div>)}
-            <div><Link to="/pricing">الأسعار</Link></div>
+            <h4>{t('المنتج', 'Product')}</h4>
+            {productLinks.map((l) => <div key={l.to}><Link to={l.to}>{t(l.label)}</Link></div>)}
+            <div><Link to="/pricing">{t('الأسعار', 'Pricing')}</Link></div>
           </div>
           <div>
-            <h4>الموارد</h4>
-            {resourceLinks.map((l) => <div key={l.to}><Link to={l.to}>{l.label}</Link></div>)}
+            <h4>{t('الموارد', 'Resources')}</h4>
+            {resourceLinks.map((l) => <div key={l.to}><Link to={l.to}>{t(l.label)}</Link></div>)}
           </div>
           <div>
-            <h4>الحساب</h4>
-            <div><Link to="/login">تسجيل الدخول</Link></div>
-            <div><Link to="/signup">ابدأ مجاناً</Link></div>
-            <div><Link to="/app">لوحة التحكم</Link></div>
-            <div><Link to="/app/billing">الاشتراك والرصيد</Link></div>
+            <h4>{t('الحساب', 'Account')}</h4>
+            <div><Link to="/login">{t('تسجيل الدخول', 'Sign in')}</Link></div>
+            <div><Link to="/signup">{t('ابدأ مجاناً', 'Start free')}</Link></div>
+            <div><Link to="/app">{t('لوحة التحكم', 'Dashboard')}</Link></div>
+            <div><Link to="/app/billing">{t('الاشتراك والرصيد', 'Plan & credits')}</Link></div>
           </div>
           <div>
-            <h4>الشركة</h4>
-            <div><Link to="/about">من نحن</Link></div>
-            <div><Link to="/help">الدعم الفني</Link></div>
-            <div><Link to="/privacy">سياسة الخصوصية</Link></div>
-            <div><Link to="/terms">شروط الخدمة</Link></div>
+            <h4>{t('الشركة', 'Company')}</h4>
+            <div><Link to="/about">{t('من نحن', 'About us')}</Link></div>
+            <div><Link to="/help">{t('الدعم الفني', 'Support')}</Link></div>
+            <div><Link to="/privacy">{t('سياسة الخصوصية', 'Privacy policy')}</Link></div>
+            <div><Link to="/terms">{t('شروط الخدمة', 'Terms of service')}</Link></div>
+            <div><LangSwitch /></div>
           </div>
         </div>
         <div className="footer__bottom">
-          <span>© 2026 استوديو صدارة. جميع الحقوق محفوظة.</span>
-          <span>صُنع في القاهرة · نسخة تجريبية للعرض</span>
+          <span>{t('© 2026 استوديو صدارة. جميع الحقوق محفوظة.', '© 2026 Sadara Studio. All rights reserved.')}</span>
+          <span>{t('صُنع في القاهرة · نسخة تجريبية للعرض', 'Made in Cairo · Demo preview')}</span>
         </div>
       </div>
     </footer>
@@ -274,7 +287,7 @@ const cloud = () => (window as unknown as { SadaraCloud?: Cloud }).SadaraCloud
 
 function initials(s: string) {
   const t = s.trim()
-  if (!t) return '؟'
+  if (!t) return tNow('؟', '?')
   const words = t.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w))
   if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
   if (words.length === 1 && !t.includes('@')) return words[0].slice(0, 2).toUpperCase()
@@ -286,18 +299,19 @@ const SEEN_KEY = 'sadara.notesSeen'
 function sinceShort(iso: string) {
   if (!iso) return ''
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
-  if (m < 1) return 'الآن'
-  if (m < 60) return `قبل ${m} دقيقة`
+  if (m < 1) return tNow('الآن', 'just now')
+  if (m < 60) return tNow(`قبل ${m} دقيقة`, `${m} min ago`)
   const h = Math.round(m / 60)
-  if (h < 24) return `قبل ${h} ساعة`
+  if (h < 24) return tNow(`قبل ${h} ساعة`, h === 1 ? '1 hour ago' : `${h} hours ago`)
   const d = Math.round(h / 24)
-  return d === 1 ? 'قبل يوم' : `قبل ${d} أيام`
+  return d === 1 ? tNow('قبل يوم', '1 day ago') : tNow(`قبل ${d} أيام`, `${d} days ago`)
 }
 
 type Note = { id: string; icon: string; to: string; title: string; sub: string; when: string; isNew: boolean }
 
 /** Notification bell in the app header: real studio events, unread until the list is opened. */
 function Notifications() {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<Note[]>([])
   const [leaving, setLeaving] = useState<string[]>([])
@@ -324,15 +338,15 @@ function Notifications() {
       id: j.id,
       icon: j.status === 'failed' ? 'info' : 'image',
       to: '/app/gallery',
-      title: j.status === 'failed' ? 'تعذّر توليد صورة' : 'اكتملت صورة جديدة في صوري',
+      title: j.status === 'failed' ? t('تعذّر توليد صورة', 'An image could not be created') : t('اكتملت صورة جديدة في صوري', 'A new image is ready in My images'),
       // the technical reason stays in the jobs table for the admin; the store owner gets plain words
       sub: j.status === 'failed'
-        ? 'لم تكتمل الصورة، ولم يُخصم رصيد.'
-        : `${j.pose || 'إطلالة'} · ${j.quality || ''}`.replace(/ · $/, ''),
+        ? t('لم تكتمل الصورة، ولم يُخصم رصيد.', 'The image was not finished, and no credits were used.')
+        : `${j.pose ? t(j.pose) : t('إطلالة', 'Look')} · ${j.quality || ''}`.replace(/ · $/, ''),
       when: sinceShort(String(j.created_at || j.stage_at || '')),
       isNew: !j.seen,
     })))
-  }, [cl])
+  }, [cl, t])
 
   useEffect(() => { void load() }, [load])
   // the shell polls finished jobs every 20s and «صوري» marks them seen: either change reloads the list,
@@ -398,7 +412,7 @@ function Notifications() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls="nt-list"
-        aria-label={unread ? `الإشعارات، ${unread} غير مقروءة` : 'الإشعارات'}
+        aria-label={unread ? t(`الإشعارات، ${unread} غير مقروءة`, `Notifications, ${unread} unread`) : t('الإشعارات', 'Notifications')}
         onClick={toggle}
       >
         <Ico name="bell" />
@@ -407,23 +421,23 @@ function Notifications() {
       {open && (
         <div className="um__menu nt__menu" id="nt-list" role="menu">
           <div className="nt__head">
-            <b>الإشعارات</b>
+            <b>{t('الإشعارات', 'Notifications')}</b>
             {items.length > 0
-              ? <button type="button" className="nt__mark" disabled={clearing} onClick={clearAll}><Ico name="x" />مسح الكل</button>
-              : <span className="nt__all">لا جديد</span>}
+              ? <button type="button" className="nt__mark" disabled={clearing} onClick={clearAll}><Ico name="x" />{t('مسح الكل', 'Clear all')}</button>
+              : <span className="nt__all">{t('لا جديد', 'Nothing new')}</span>}
           </div>
           {items.length === 0 && (
             <div className="nt__empty">
               <Ico name="bell" />
-              <b>لا إشعارات بعد</b>
-              <small>ستجد هنا كل صورة تنتهي أو تفشل في الاستوديو.</small>
+              <b>{t('لا إشعارات بعد', 'No notifications yet')}</b>
+              <small>{t('ستجد هنا كل صورة تنتهي أو تفشل في الاستوديو.', 'Every image that finishes or fails in the studio shows up here.')}</small>
             </div>
           )}
           {items.map((n) => (
             <Link key={n.id} role="menuitem" to={n.to} className={`nt__item${n.isNew ? ' is-new' : ''}${leaving.includes(n.id) ? ' is-leaving' : ''}`} onClick={() => setOpen(false)}>
               <span className="nt__ico"><Ico name={n.icon} /></span>
               <span className="nt__txt"><b>{n.title}</b><small>{n.sub}</small><i>{n.when}</i></span>
-              {n.isNew && <span className="nt__new" aria-label="جديد" />}
+              {n.isNew && <span className="nt__new" aria-label={t('جديد', 'New')} />}
             </Link>
           ))}
         </div>
@@ -434,6 +448,7 @@ function Notifications() {
 
 /** Account dropdown in the app header: who is signed in, quick links, and sign-out. */
 function UserMenu() {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [user, setUser] = useState<{ email: string; name: string }>(() => {
@@ -512,12 +527,12 @@ function UserMenu() {
       sessionStorage.removeItem('sadara.lastPath')
       sessionStorage.removeItem('sadara.intent')
     } catch { /* storage unavailable */ }
-    window.location.replace('/')
+    window.location.replace(localPath('/'))
   }
 
   const known = !!(user.name || user.email)
-  const label = user.name || 'حسابي'
-  const sub = user.email || 'باقة Pro'
+  const label = user.name || t('حسابي', 'My account')
+  const sub = user.email || t('باقة Pro', 'Pro plan')
 
   return (
     <div className="um" ref={wrap} onKeyDown={onKey}>
@@ -532,15 +547,16 @@ function UserMenu() {
         <div className="um__menu" id="um-list" role="menu">
           <div className="um__head">
             <span className="um__avatar">{initials(user.name || user.email)}</span>
-            <span><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{user.email || 'حساب تجريبي'}</small></span>
+            <span><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{user.email || t('حساب تجريبي', 'Demo account')}</small></span>
           </div>
-          <Link role="menuitem" to="/app" className="um__item"><Ico name="dashboard" />نظرة عامة</Link>
-          <Link role="menuitem" to="/app/billing" className="um__item"><Ico name="wallet" />الاشتراك والرصيد</Link>
-          <Link role="menuitem" to="/app/settings" className="um__item"><Ico name="settings" />الإعدادات</Link>
-          <Link role="menuitem" to="/" className="um__item"><Ico name="arrowLeft" />العودة للموقع</Link>
+          <Link role="menuitem" to="/app" className="um__item"><Ico name="dashboard" />{t('نظرة عامة', 'Overview')}</Link>
+          <Link role="menuitem" to="/app/billing" className="um__item"><Ico name="wallet" />{t('الاشتراك والرصيد', 'Plan & credits')}</Link>
+          <Link role="menuitem" to="/app/settings" className="um__item"><Ico name="settings" />{t('الإعدادات', 'Settings')}</Link>
+          <LangSwitch role="menuitem" className="um__item"><Ico name="globe" /></LangSwitch>
+          <Link role="menuitem" to="/" className="um__item"><Ico name="arrowLeft" />{t('العودة للموقع', 'Back to the website')}</Link>
           <div className="um__sep" role="separator" />
           <button role="menuitem" className="um__item um__item--danger" onClick={signOut} disabled={busy}>
-            <Ico name="logout" />{busy ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}
+            <Ico name="logout" />{busy ? t('جارٍ تسجيل الخروج...', 'Signing out...') : t('تسجيل الخروج', 'Sign out')}
           </button>
         </div>
       )}
@@ -554,6 +570,7 @@ let toastPrimed = false
 
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
+  const t = useT()
   const { acct } = useAccount()
   const cl = useCloud()
   const [badge, setBadge] = useState(jobBadgeStore.get())
@@ -573,8 +590,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
       const fresh = toastPrimed ? rows.filter((j) => !toastKnown.has(j.id)) : []
       rows.forEach((j) => toastKnown.add(j.id))
       toastPrimed = true
-      if (fresh.some((j) => j.status === 'done')) setToast({ msg: 'اكتملت صورة جديدة في صوري.', tone: 'ok' })
-      else if (fresh.length) setToast({ msg: 'تعذّر إنشاء صورة، ولم يُخصم رصيد. أعد المحاولة من صوري.', tone: 'err' })
+      if (fresh.some((j) => j.status === 'done')) setToast({ msg: tNow('اكتملت صورة جديدة في صوري.', 'A new image is ready in My images.'), tone: 'ok' })
+      else if (fresh.length) setToast({ msg: tNow('تعذّر إنشاء صورة، ولم يُخصم رصيد. أعد المحاولة من صوري.', 'An image could not be created, and no credits were used. Try again from My images.'), tone: 'err' })
       jobBadgeStore.set(rows.length)
     }
     void tick()
@@ -595,12 +612,12 @@ export function AppShell({ title, children }: { title: string; children: React.R
     return () => window.removeEventListener('sd:store', on)
   }, [])
   const nav = [
-    { to: '/app', label: 'نظرة عامة', end: true, icon: 'dashboard' },
-    { to: '/app/studio', label: 'جلسة جديدة', icon: 'camera' },
-    { to: '/app/products', label: 'المنتجات', icon: 'box' },
-    { to: '/app/gallery', label: 'صوري', icon: 'image' },
-    { to: '/app/billing', label: 'الاشتراك والرصيد', short: 'الرصيد', icon: 'wallet' },
-    { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
+    { to: '/app', label: t('نظرة عامة', 'Overview'), end: true, icon: 'dashboard' },
+    { to: '/app/studio', label: t('جلسة جديدة', 'New session'), icon: 'camera' },
+    { to: '/app/products', label: t('المنتجات', 'Products'), icon: 'box' },
+    { to: '/app/gallery', label: t('صوري', 'My images'), icon: 'image' },
+    { to: '/app/billing', label: t('الاشتراك والرصيد', 'Plan & credits'), short: t('الرصيد', 'Credits'), icon: 'wallet' },
+    { to: '/app/settings', label: t('الإعدادات', 'Settings'), icon: 'settings' },
   ]
   const [drawer, setDrawer] = useState(false)
   const loc = useLocation()
@@ -620,36 +637,37 @@ export function AppShell({ title, children }: { title: string; children: React.R
     <div className={`shell${drawer ? ' is-drawer' : ''}`}>
       {toast && <div className={`toast toast--${toast.tone}`} role={toast.tone === 'err' ? 'alert' : 'status'}><Ico name={toast.tone === 'ok' ? 'check' : 'info'} />{toast.msg}</div>}
       <aside className="side" id="app-side">
-        <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label="إغلاق القائمة"><Ico name="x" /></button></div>
-        <div className="side__label">مساحة العمل</div>
+        <div className="side__brand"><Brand /><button type="button" className="side__close" onClick={() => setDrawer(false)} aria-label={t('إغلاق القائمة', 'Close menu')}><Ico name="x" /></button></div>
+        <div className="side__label">{t('مساحة العمل', 'Workspace')}</div>
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} aria-label={n.label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
             <Ico name={n.icon} /> <span className="lbl-full" aria-hidden="true">{n.label}</span><span className="lbl-short" aria-hidden="true">{n.short || n.label}</span>
-            {n.to === '/app/gallery' && badge > 0 && <b className="side__badge" aria-label={`${badge} صورة جديدة`}>{badge}</b>}
+            {n.to === '/app/gallery' && badge > 0 && <b className="side__badge" aria-label={t(`${badge} صورة جديدة`, badge === 1 ? '1 new image' : `${badge} new images`)}>{badge}</b>}
           </NavLink>
         ))}
-        <div className="side__label">أخرى</div>
-        <Link to="/admin" id="sd-owner-link" style={{ display: 'none' }}><Ico name="shield" /> لوحة المالك</Link>
-        <Link to="/"><Ico name="arrowLeft" /> العودة للموقع</Link>
+        <div className="side__label">{t('أخرى', 'More')}</div>
+        {/* the owner dashboard is Arabic only, so it is a plain link that leaves the /en prefix */}
+        <a href="/admin" id="sd-owner-link" style={{ display: 'none' }}><Ico name="shield" /> {t('لوحة المالك', 'Owner dashboard')}</a>
+        <Link to="/"><Ico name="arrowLeft" /> {t('العودة للموقع', 'Back to the website')}</Link>
         <Link to="/app/settings#integrations" className="side__store">
           <span><Ico name="store" /></span>
-          {store ? <div><b>متجري · شوبيفاي</b><small dir="ltr">{store}</small></div> : <div><b>اربط متجرك</b><small>شوبيفاي · سلة قريباً</small></div>}
+          {store ? <div><b>{t('متجري · شوبيفاي', 'My store · Shopify')}</b><small dir="ltr">{store}</small></div> : <div><b>{t('اربط متجرك', 'Connect your store')}</b><small>{t('شوبيفاي · سلة قريباً', 'Shopify · Salla soon')}</small></div>}
         </Link>
         <Link to="/app/billing" className="side__credits" style={{ marginTop: 8 }}>
-          <div className="row between small"><span>الرصيد المتبقي</span>{acct
+          <div className="row between small"><span>{t('الرصيد المتبقي', 'Credits left')}</span>{acct
             ? <b>{acct.credits}</b>
             : <span className="skel skel--num" aria-hidden="true" />}</div>
           <div className="meter"><i style={{ width: `${acct && plan.allowance ? Math.min(100, Math.round((acct.credits / plan.allowance) * 100)) : 0}%` }} /></div>
-          <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? `الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً` : 'جارٍ تحميل الرصيد…'}</div>
+          <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? t(`الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً`, `${t(plan.name)} plan · ${plan.allowance} credits a month`) : t('جارٍ تحميل الرصيد…', 'Loading credits…')}</div>
         </Link>
       </aside>
-      <button type="button" className="scrim" tabIndex={-1} aria-label="إغلاق القائمة" onClick={() => setDrawer(false)} />
+      <button type="button" className="scrim" tabIndex={-1} aria-label={t('إغلاق القائمة', 'Close menu')} onClick={() => setDrawer(false)} />
       <div style={{ minWidth: 0 }}>
         <div className="appbar">
-          <button type="button" className="appbar__burger" onClick={() => setDrawer(true)} aria-label="فتح القائمة" aria-expanded={drawer} aria-controls="app-side"><Ico name="menu" /></button>
+          <button type="button" className="appbar__burger" onClick={() => setDrawer(true)} aria-label={t('فتح القائمة', 'Open menu')} aria-expanded={drawer} aria-controls="app-side"><Ico name="menu" /></button>
           <h1>{title}</h1>
           <div className="row gap-8" style={{ marginInlineStart: 'auto' }}>
-            <Link to="/app/billing" className="credit-pill" title="الرصيد المتبقي"><span className="sr-only">الرصيد المتبقي</span><Ico name="wallet" />{acct
+            <Link to="/app/billing" className="credit-pill" title={t('الرصيد المتبقي', 'Credits left')}><span className="sr-only">{t('الرصيد المتبقي', 'Credits left')}</span><Ico name="wallet" />{acct
               ? <b className="mono">{acct.credits}</b>
               : <span className="skel skel--num" aria-hidden="true" />}</Link>
             <Notifications />

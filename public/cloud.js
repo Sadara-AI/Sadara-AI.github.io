@@ -34,8 +34,14 @@
     return client;
   }
 
+  /* English lives under /en (src/i18n.tsx). path() drops the prefix so route checks work in both languages;
+     L() picks the text and lp() keeps the visitor's language on redirects. */
+  function isEn() { return /^\/en(\/|$)/.test(location.pathname); }
+  function L(ar, en) { return isEn() ? en : ar; }
+  function lp(p) { return isEn() ? (p === '/' ? '/en' : '/en' + p) : p; }
+
   function path() {
-    var p = location.pathname.replace(/\/+$/, '');
+    var p = location.pathname.replace(/\/+$/, '').replace(/^\/en(?=\/|$)/, '');
     return p === '' ? '/' : p;
   }
 
@@ -63,7 +69,7 @@
       var n = document.createElement('p');
       n.className = 'tiny muted sb-real-note';
       n.style.marginTop = '8px';
-      n.textContent = 'الصورة دي مولّدة من صورتك، مش عيّنة.';
+      n.textContent = L('الصورة دي مولّدة من صورتك، مش عيّنة.', 'This image was generated from your photo, not a sample.');
       host.appendChild(n);
     }
   }
@@ -112,7 +118,7 @@
       var btn = t.closest('button');
       if (!btn) return;
       var txt = (btn.textContent || '').trim();
-      if (txt.indexOf('وريني النتيجة') === -1) return;
+      if (txt.indexOf('وريني النتيجة') === -1 && txt.indexOf('Show me the result') === -1) return;
       var host = btn.closest('.card') || document;
       var pressed = host.querySelector('[aria-pressed="true"]');
       var g = pressed ? (pressed.textContent || '').trim() : null;
@@ -145,13 +151,13 @@
 
   function authMessage(raw) {
     var m = String(raw || '');
-    if (/banned|Database error querying schema/i.test(m)) return 'هذا الحساب موقوف، تواصل مع الدعم.';
-    if (/Invalid login credentials/i.test(m)) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-    if (/Email not confirmed/i.test(m)) return 'لم يتم تأكيد بريدك بعد. افتح رسالة التأكيد ثم سجّل الدخول.';
-    if (/User already registered/i.test(m)) return 'هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.';
-    if (/Password should be at least/i.test(m)) return 'كلمة المرور قصيرة. استخدم 6 أحرف على الأقل.';
-    if (/rate limit|too many/i.test(m)) return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
-    return 'تعذر إكمال الطلب. أعد المحاولة.';
+    if (/banned|Database error querying schema/i.test(m)) return L('هذا الحساب موقوف، تواصل مع الدعم.', 'This account is suspended. Please contact support.');
+    if (/Invalid login credentials/i.test(m)) return L('البريد الإلكتروني أو كلمة المرور غير صحيحة.', 'The email or password is incorrect.');
+    if (/Email not confirmed/i.test(m)) return L('لم يتم تأكيد بريدك بعد. افتح رسالة التأكيد ثم سجّل الدخول.', 'Your email is not confirmed yet. Open the confirmation email, then sign in.');
+    if (/User already registered/i.test(m)) return L('هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.', 'This email is already registered. Sign in instead.');
+    if (/Password should be at least/i.test(m)) return L('كلمة المرور قصيرة. استخدم 6 أحرف على الأقل.', 'The password is too short. Use at least 6 characters.');
+    if (/rate limit|too many/i.test(m)) return L('محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.', 'Too many attempts. Wait a moment, then try again.');
+    return L('تعذر إكمال الطلب. أعد المحاولة.', 'The request could not be completed. Please try again.');
   }
 
   function toast(msg, ok) {
@@ -183,7 +189,7 @@
       var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
       if (!btn) return;
       var t = (btn.textContent || '').trim();
-      var hit = signup ? t.indexOf('ابدأ') > -1 : (t.indexOf('دخول') > -1 || t.indexOf('تسجيل') > -1);
+      var hit = signup ? (t.indexOf('ابدأ') > -1 || t.indexOf('Start') > -1) : (t.indexOf('دخول') > -1 || t.indexOf('تسجيل') > -1 || t.indexOf('Sign in') > -1);
       if (!hit) return;
       var form = btn.closest('form') || document;
       var emailEl = field(form, 'input[type=email]');
@@ -197,16 +203,16 @@
       ev.preventDefault();
       btn.disabled = true;
       var label = btn.textContent;
-      btn.textContent = 'جارٍ...';
+      btn.textContent = L('جارٍ...', 'Working...');
 
       ready(function () {
         var c = sb();
-        if (!c) { btn.disabled = false; btn.textContent = label; toast('تعذر الاتصال بالخدمة. أعد المحاولة.'); return; }
+        if (!c) { btn.disabled = false; btn.textContent = label; toast(L('تعذر الاتصال بالخدمة. أعد المحاولة.', 'Could not reach the service. Please try again.')); return; }
         var nameEl = field(form, 'input[type=text]') || field(form, 'input:not([type])') || field(form, 'input[type=text i]');
         var fullName = nameEl ? (nameEl.value || '').trim() : '';
         if (signup && nameEl && !fullName) {
           btn.disabled = false; btn.textContent = label;
-          toast('اكتب اسمك أو اسم متجرك أولاً.');
+          toast(L('اكتب اسمك أو اسم متجرك أولاً.', 'Enter your name or your store name first.'));
           return;
         }
         var op = signup
@@ -221,7 +227,7 @@
             try { localStorage.setItem(GATE_KEY, JSON.stringify({ via: 'auth', at: Date.now() })); } catch (e) {}
             var demoId = null;
             try { demoId = localStorage.getItem('sadara.demo'); } catch (e) {}
-            var go = function () { location.href = '/app'; };
+            var go = function () { location.href = lp('/app'); };
             if (demoId) {
               c.rpc('claim_demo', { p_session: demoId }).then(function () {
                 try { localStorage.removeItem('sadara.demo'); } catch (e) {}
@@ -229,12 +235,12 @@
               }).catch(go);
             } else { go(); }
           } else {
-            toast('تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.', true);
+            toast(L('تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.', 'Account created. Open the confirmation email, then sign in.'), true);
           }
         }).catch(function () {
           btn.disabled = false;
           btn.textContent = label;
-          formError(form, btn, 'تعذر إكمال الطلب. أعد المحاولة.');
+          formError(form, btn, L('تعذر إكمال الطلب. أعد المحاولة.', 'The request could not be completed. Please try again.'));
         });
       });
     }, true);
@@ -299,7 +305,7 @@
       var t = (el.textContent || '').trim();
       if (!/^[0-9][0-9,]*$/.test(t)) return;
       var ctx = ((el.parentElement && el.parentElement.textContent) || '').trim();
-      if (ctx.indexOf('الرصيد المتبقي') > -1 || ctx.indexOf('الرصيد المتاح') > -1) {
+      if (ctx.indexOf('الرصيد المتبقي') > -1 || ctx.indexOf('الرصيد المتاح') > -1 || ctx.indexOf('Credits left') > -1 || ctx.indexOf('Available credits') > -1) {
         setLeaf(el, n.credits);
       }
     });
@@ -309,6 +315,8 @@
       var t = (el.textContent || '').trim();
       if (/^[0-9]+\s+منتجاً\s+·\s+[0-9]+\s+عارضين$/.test(t)) {
         el.textContent = n.products + ' منتجاً · 4 عارضين';
+      } else if (/^[0-9]+\s+products?\s+·\s+[0-9]+\s+models$/.test(t)) {
+        el.textContent = n.products + (n.products === 1 ? ' product' : ' products') + ' · 4 models';
       }
     });
 
@@ -316,7 +324,7 @@
     [].slice.call(document.querySelectorAll('*')).forEach(function (el) {
       if (el.children.length) return;
       var t = (el.textContent || '').trim();
-      if (t.indexOf('صور هذا الشهر') === -1) return;
+      if (t.indexOf('صور هذا الشهر') === -1 && t.indexOf('Images this month') === -1) return;
       var box = el.parentElement;
       if (!box) return;
       var leaves = [].slice.call(box.querySelectorAll('*')).filter(function (x) {
@@ -332,28 +340,29 @@
     var shootBody = document.querySelector('tbody[data-sync="shoots"]');
     if (shootBody && !shootBody.getAttribute('data-sb-synced')) {
       shootBody.setAttribute('data-sb-synced', '1');
-      var STATUS = { completed: ['مكتملة', 'tag--pine'], done: ['مكتملة', 'tag--pine'], sample: ['عيّنة', ''], processing: ['قيد المعالجة', 'tag--clay'], pending: ['قيد المعالجة', 'tag--clay'], failed: ['فشلت', 'tag--clay'] };
+      var STATUS = { completed: [L('مكتملة', 'Completed'), 'tag--pine'], done: [L('مكتملة', 'Completed'), 'tag--pine'], sample: [L('عيّنة', 'Sample'), ''], processing: [L('قيد المعالجة', 'Processing'), 'tag--clay'], pending: [L('قيد المعالجة', 'Processing'), 'tag--clay'], failed: [L('فشلت', 'Failed'), 'tag--clay'] };
       shootBody.innerHTML = n.sessions.length ? n.sessions.map(function (s) {
         var d = new Date(s.created_at);
-        var date = isNaN(d) ? '' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
-        var who = s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '—';
+        var date = isNaN(d) ? '' : d.toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'short' });
+        var who = s.gender === 'f' ? L('أنثى', 'Female') : s.gender === 'm' ? L('ذكر', 'Male') : '—';
         var st = STATUS[s.status] || [s.status || '—', ''];
         return '<tr>' +
           '<td><div class="dshoot"><span class="dshoot__thumb">' + ico('camera') + '</span>' +
-            '<span class="dshoot__txt"><b>جلسة ' + esc(s.source || 'demo') + '</b><small>' + date + ' · 1 صورة</small></span></div></td>' +
+            '<span class="dshoot__txt"><b>' + L('جلسة ', 'Session ') + esc(s.source || 'demo') + '</b><small>' + date + L(' · 1 صورة', ' · 1 image') + '</small></span></div></td>' +
           '<td class="hide-sm muted small">' + who + '</td>' +
           '<td><span class="tag dot-status ' + st[1] + '">' + esc(st[0]) + '</span></td>' +
-          '<td class="hide-sm" style="text-align:end"><a href="/app/gallery" class="btn btn--ghost btn--sm">عرض التفاصيل</a></td>' +
+          '<td class="hide-sm" style="text-align:end"><a href="' + lp('/app/gallery') + '" class="btn btn--ghost btn--sm">' + L('عرض التفاصيل', 'View details') + '</a></td>' +
         '</tr>';
       }).join('') : '<tr class="table__empty-row"><td colspan="4"><div class="table__empty">' + ico('camera', 'sd-empty-ico') +
-        '<b>لا جلسات بعد</b><span>ابدأ أول جلسة لترى صور منتجك على عارض.</span></div></td></tr>';
+        '<b>' + L('لا جلسات بعد', 'No sessions yet') + '</b><span>' + L('ابدأ أول جلسة لترى صور منتجك على عارض.', 'Start your first session to see your product on a model.') + '</span></div></td></tr>';
     }
 
     // sessions table
     var rows = [].slice.call(document.querySelectorAll('tr'));
     var sessionRows = rows.filter(function (tr) {
       var t = tr.textContent || '';
-      return t.indexOf('مكتملة') > -1 || t.indexOf('قيد المعالجة') > -1 || t.indexOf('فاشلة') > -1;
+      return t.indexOf('مكتملة') > -1 || t.indexOf('قيد المعالجة') > -1 || t.indexOf('فاشلة') > -1 ||
+        t.indexOf('Completed') > -1 || t.indexOf('Processing') > -1 || t.indexOf('Failed') > -1;
     });
     if (sessionRows.length) {
       var tbody = sessionRows[0].parentElement;
@@ -362,14 +371,14 @@
         tbody.setAttribute('data-sb-synced', '1');
         if (!n.sessions.length) {
           tbody.innerHTML = '<tr><td colspan="' + cols + '" style="padding:16px;color:#6B6357;font-size:.85rem">' +
-            'لا جلسات حقيقية بعد. أول تجربة من الصفحة الرئيسية أو أول استيراد يظهر هنا.</td></tr>';
+            L('لا جلسات حقيقية بعد. أول تجربة من الصفحة الرئيسية أو أول استيراد يظهر هنا.', 'No real sessions yet. Your first try from the home page or your first import shows up here.') + '</td></tr>';
         } else {
           tbody.innerHTML = n.sessions.map(function (s) {
             var d = new Date(s.created_at);
-            var date = isNaN(d) ? '' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
-            var who = s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '—';
+            var date = isNaN(d) ? '' : d.toLocaleDateString(isEn() ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'short' });
+            var who = s.gender === 'f' ? L('أنثى', 'Female') : s.gender === 'm' ? L('ذكر', 'Male') : '—';
             return '<tr>' +
-              '<td>جلسة ' + esc(s.source || 'demo') + '</td>' +
+              '<td>' + L('جلسة ', 'Session ') + esc(s.source || 'demo') + '</td>' +
               '<td>' + who + '</td>' +
               '<td class="mono">1</td>' +
               '<td>' + date + '</td>' +
@@ -523,7 +532,8 @@
   function num(n) { return String(n == null ? 0 : n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   /* suspended users cannot use the app */
-  if (location.pathname.indexOf('/app') === 0) {
+  var EN = /^\/en(\/|$)/.test(location.pathname);
+  if (/^(\/en)?\/app(\/|$)/.test(location.pathname)) {
     U.ready(function () {
       var c = U.sb();
       if (!c) return;
@@ -533,7 +543,7 @@
         c.from('profiles').select('status').eq('id', s.user.id).maybeSingle().then(function (res) {
           var p = res.data || {};
           if (p.status === 'suspended') {
-            c.auth.signOut().then(function () { location.href = '/login'; });
+            c.auth.signOut().then(function () { location.href = EN ? '/en/login' : '/login'; });
           }
         });
       });
@@ -588,7 +598,7 @@
   }
   function run() {
     clearInterval(t);
-    if (location.pathname.indexOf('/app') !== 0) return;
+    if (!/^(\/en)?\/app(\/|$)/.test(location.pathname)) return;
     if (admin === null) isAdmin(function (v) { admin = v; show(); });
     var tries = 0;
     t = setInterval(function () {

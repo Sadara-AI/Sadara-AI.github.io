@@ -1,9 +1,11 @@
 // Customer workspace pages that read real data: products, my images and settings.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { looks, plans, products as demoProducts } from '../data'
+import { useLocation } from 'react-router-dom'
+import { looks, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
+import { L, Link, localPath, useLang, useNav, useT, type Lang } from '../i18n'
+import { plansEn } from '../en'
 
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
@@ -14,13 +16,49 @@ import { fmtDate, isHttps, planInfo, readPrefs, readStore, storeDomain, useAccou
 /* shared bits                                                         */
 /* ------------------------------------------------------------------ */
 
+/* Arabic values this file keeps internally (source groups, image titles, ledger reasons, job stages)
+   and shows through tx(); anything not listed falls back to EN_DICT (demo data). */
+const EN: Record<string, string> = {
+  'الكل': 'All', 'شوبيفاي': 'Shopify', 'سلة': 'Salla', 'يدوي': 'Manual', 'تجريبي': 'Demo', 'منتج': 'Product',
+  'صورة عيّنة': 'Sample image', 'صورة مولّدة': 'Generated image', 'عيّنة مجانية': 'Free sample',
+  'رصيد الترحيب': 'Welcome credits', 'رصيد مضاف': 'Credits added', 'رصيد هدية': 'Gift credits',
+  'تعديل من الإدارة': 'Adjusted by admin', 'تجديد الرصيد الشهري': 'Monthly credits renewal', 'استرجاع رصيد': 'Credits refund',
+  'جلسة تصوير': 'Photo session', 'شراء رصيد': 'Credits purchase', 'خصم رصيد': 'Credits used',
+  'تعذّر التوليد': 'Generation failed', 'جاهزة': 'Ready', 'جارٍ إنشاء الإطلالة…': 'Creating the look…',
+}
+/** t() for an internal Arabic value: the local table first, then EN_DICT. */
+function useTx() {
+  const t = useT()
+  return useCallback((s: string) => t(s, EN[s]), [t])
+}
+
+/** Dates: Arabic keeps fmtDate from cloud.ts; English uses day month year. */
+function useFmtDate() {
+  const lang = useLang()
+  return useCallback((iso?: string | null) => {
+    if (lang !== 'en') return fmtDate(iso)
+    if (!iso) return '—'
+    const d = new Date(iso)
+    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  }, [lang])
+}
+
+/** Plan text in the page language: plansEn by id, falling back to the Arabic plan (and its Latin name). */
+function planText(p: Pick<Plan, 'id' | 'name'> & { credits?: string }, lang: Lang) {
+  if (lang !== 'en') return { name: p.name, credits: p.credits || '' }
+  const en = plansEn[p.id]
+  const latin = plans.find((x) => x.id === p.id)?.latin
+  return { name: en?.name || latin || p.name, credits: en?.credits || p.credits || '' }
+}
+
 function SearchBox({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
+  const t = useT()
   return (
     <label className="search">
       <Ico name="search" />
       <span className="sr-only">{label}</span>
       <input className="input" type="search" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-      {value && <button type="button" className="search__clear" onClick={() => onChange('')} aria-label="مسح البحث"><Ico name="x" /></button>}
+      {value && <button type="button" className="search__clear" onClick={() => onChange('')} aria-label={t('مسح البحث', 'Clear search')}><Ico name="x" /></button>}
     </label>
   )
 }
@@ -37,16 +75,18 @@ function Tabs<T extends string>({ value, onChange, items, label }: { value: T; o
   )
 }
 
-/** Arabic count + "product" with the right number form. */
-function nProducts(n: number) {
+/** Arabic count + "product" with the right number form (English: plain plural). */
+function nProducts(n: number, lang: Lang = 'ar') {
+  if (lang === 'en') return n === 0 ? 'No products' : n === 1 ? '1 product' : `${n} products`
   if (n === 0) return 'لا منتجات'
   if (n === 1) return 'منتج واحد'
   if (n === 2) return 'منتجان'
   if (n >= 3 && n <= 10) return `${n} منتجات`
   return `${n} منتجاً`
 }
-/** Arabic count + "image" with the right number form. */
-function nImages(n: number) {
+/** Arabic count + "image" with the right number form (English: plain plural). */
+function nImages(n: number, lang: Lang = 'ar') {
+  if (lang === 'en') return n === 0 ? 'No images' : n === 1 ? '1 image' : `${n} images`
   if (n === 0) return 'لا صور'
   if (n === 1) return 'صورة واحدة'
   if (n === 2) return 'صورتان'
@@ -71,14 +111,16 @@ function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; u
   const [pick, setPick] = useState<Set<string>>(new Set())
   const [domain, setDomain] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  const t = useT()
+  const lang = useLang()
 
   useEffect(() => { input.current?.focus() }, [])
 
   const read = async (e?: React.FormEvent) => {
     e?.preventDefault()
     const d = storeDomain(url)
-    if (!d) { setMsg({ tone: 'err', text: 'الرابط غير صحيح. مثال: https://store.com' }); return }
-    setBusy('read'); setMsg({ tone: '', text: `جارٍ قراءة كتالوج ${d}…` }); setFound([])
+    if (!d) { setMsg({ tone: 'err', text: t('الرابط غير صحيح. مثال: https://store.com', 'That link is not valid. Example: https://store.com') }); return }
+    setBusy('read'); setMsg({ tone: '', text: t(`جارٍ قراءة كتالوج ${d}…`, `Reading the catalog of ${d}…`) }); setFound([])
     try {
       const r = await fetch(`https://${d}/products.json?limit=250`)
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
@@ -90,29 +132,32 @@ function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; u
         sku: String(p.variants?.[0]?.sku ?? '').slice(0, 80),
         img: isHttps(p.images?.[0]?.src) ? (p.images![0].src as string) : '',
       })).filter((p: ShopItem) => p.id)
-      if (!items.length) { setMsg({ tone: 'err', text: 'لم نجد منتجات عامة في هذا المتجر.' }); return }
+      if (!items.length) { setMsg({ tone: 'err', text: t('لم نجد منتجات عامة في هذا المتجر.', 'We found no public products in this store.') }); return }
       setDomain(d)
       setFound(items)
       setPick(new Set(items.filter((p) => !existing.has(p.id)).map((p) => p.id)))
       const dup = items.filter((p) => existing.has(p.id)).length
-      setMsg({ tone: '', text: `وجدنا ${nProducts(items.length)} في ${d}.${dup ? ` ${dup} منها مستورد من قبل.` : ''}` })
+      setMsg({ tone: '', text: t(
+        `وجدنا ${nProducts(items.length)} في ${d}.${dup ? ` ${dup} منها مستورد من قبل.` : ''}`,
+        `We found ${nProducts(items.length, 'en')} in ${d}.${dup ? ` ${dup} of them ${dup === 1 ? 'was' : 'were'} imported before.` : ''}`,
+      ) })
     } catch {
-      setMsg({ tone: 'err', text: 'تعذّر قراءة الكتالوج. تأكد أن المتجر على شوبيفاي وأن الكتالوج العام غير محجوب.' })
+      setMsg({ tone: 'err', text: t('تعذّر قراءة الكتالوج. تأكد أن المتجر على شوبيفاي وأن الكتالوج العام غير محجوب.', 'Could not read the catalog. Make sure the store is on Shopify and its public catalog is not blocked.') })
     } finally {
       setBusy('')
     }
   }
 
   const save = async () => {
-    if (!sb || !uid) { setMsg({ tone: 'err', text: 'سجّل الدخول لحفظ المنتجات في حسابك.' }); return }
+    if (!sb || !uid) { setMsg({ tone: 'err', text: t('سجّل الدخول لحفظ المنتجات في حسابك.', 'Sign in to save products to your account.') }); return }
     const rows = found.filter((p) => pick.has(p.id)).map((p) => ({ user_id: uid, title: p.title, sku: p.sku, source: 'shopify', source_id: p.id, image_url: p.img || null }))
     if (!rows.length) return
     setBusy('save')
     const r = await sb.from('products').insert(rows)
     setBusy('')
-    if (r.error) { setMsg({ tone: 'err', text: 'تعذّر الحفظ. حاول مرة أخرى بعد قليل.' }); return }
+    if (r.error) { setMsg({ tone: 'err', text: t('تعذّر الحفظ. حاول مرة أخرى بعد قليل.', 'Could not save. Please try again in a moment.') }); return }
     writeStore(domain)
-    setMsg({ tone: 'ok', text: `حفظنا ${nProducts(rows.length)} في حسابك.` })
+    setMsg({ tone: 'ok', text: t(`حفظنا ${nProducts(rows.length)} في حسابك.`, `Saved ${nProducts(rows.length, 'en')} to your account.`) })
     setFound([])
     onSaved()
   }
@@ -123,24 +168,24 @@ function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; u
       <div className="panel__head">
         <span className="panel__ico"><Ico name="download" /></span>
         <div>
-          <h2 id="import-h">استيراد من متجر شوبيفاي</h2>
-          <p className="small muted">الصق رابط المتجر. نقرأ الكتالوج العام وتختار ما تحفظه، بدون تركيب أي تطبيق. ربط سلة قريباً من <Link to="/app/settings#integrations" className="underlined">الإعدادات</Link>.</p>
+          <h2 id="import-h">{t('استيراد من متجر شوبيفاي', 'Import from a Shopify store')}</h2>
+          <p className="small muted">{t('الصق رابط المتجر. نقرأ الكتالوج العام وتختار ما تحفظه، بدون تركيب أي تطبيق. ربط سلة قريباً من ', 'Paste your store link. We read the public catalog and you choose what to save, with no app to install. Salla connection is coming soon in ')}<Link to="/app/settings#integrations" className="underlined">{t('الإعدادات', 'Settings')}</Link>.</p>
         </div>
-        <button type="button" className="iconbtn" onClick={onClose} aria-label="إغلاق"><Ico name="x" /></button>
+        <button type="button" className="iconbtn" onClick={onClose} aria-label={t('إغلاق', 'Close')}><Ico name="x" /></button>
       </div>
       <form className="row gap-8 wrapflex" onSubmit={read}>
-        <label className="sr-only" htmlFor="imp-url">رابط المتجر</label>
+        <label className="sr-only" htmlFor="imp-url">{t('رابط المتجر', 'Store link')}</label>
         <input id="imp-url" ref={input} className="input" dir="ltr" inputMode="url" placeholder="https://store.com" value={url} onChange={(e) => setUrl(e.target.value)} style={{ flex: '1 1 260px' }} />
-        <button className="btn btn--clay" disabled={busy !== ''}>{busy === 'read' ? <><span className="spin" />جارٍ القراءة…</> : 'اقرأ الكتالوج'}</button>
+        <button className="btn btn--clay" disabled={busy !== ''}>{busy === 'read' ? <><span className="spin" />{t('جارٍ القراءة…', 'Reading…')}</> : t('اقرأ الكتالوج', 'Read catalog')}</button>
       </form>
       {msg.text && <p className={`panel__msg${msg.tone ? ' is-' + msg.tone : ''}`} role="status">{msg.text}</p>}
       {found.length > 0 && (
         <>
           <div className="filters__meta">
             <button type="button" className="linkbtn" onClick={() => setPick(allOn ? new Set() : new Set(found.filter((p) => !existing.has(p.id)).map((p) => p.id)))}>
-              {allOn ? 'إلغاء تحديد الكل' : 'تحديد الكل'}
+              {allOn ? t('إلغاء تحديد الكل', 'Deselect all') : t('تحديد الكل', 'Select all')}
             </button>
-            <span className="small muted">{pick.size} محدد</span>
+            <span className="small muted">{t(`${pick.size} محدد`, `${pick.size} selected`)}</span>
           </div>
           <div className="imp-grid">
             {found.map((p) => {
@@ -151,15 +196,15 @@ function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; u
                   onClick={() => { const n = new Set(pick); if (on) n.delete(p.id); else n.add(p.id); setPick(n) }}>
                   <span className="imp__img">{p.img ? <img src={p.img} alt="" loading="lazy" /> : <Ico name="image" />}</span>
                   <span className="imp__t">{p.title}</span>
-                  {had ? <span className="pick__badge">مستورد</span> : on && <span className="pick__check"><Ico name="check" /></span>}
+                  {had ? <span className="pick__badge">{t('مستورد', 'Imported')}</span> : on && <span className="pick__check"><Ico name="check" /></span>}
                 </button>
               )
             })}
           </div>
           <div className="wizard__actions">
-            <span className="small muted">تُحفظ المنتجات المحددة في حسابك ويمكنك إنشاء صورها من «جلسة جديدة».</span>
+            <span className="small muted">{t('تُحفظ المنتجات المحددة في حسابك ويمكنك إنشاء صورها من «جلسة جديدة».', 'Selected products are saved to your account, and you can create their images from "New session".')}</span>
             <button type="button" className="btn btn--clay" disabled={!pick.size || busy !== ''} onClick={save}>
-              {busy === 'save' ? <><span className="spin" />جارٍ الحفظ…</> : pick.size ? `احفظ ${nProducts(pick.size)}` : 'اختر منتجات للحفظ'}
+              {busy === 'save' ? <><span className="spin" />{t('جارٍ الحفظ…', 'Saving…')}</> : pick.size ? t(`احفظ ${nProducts(pick.size)}`, `Save ${nProducts(pick.size, lang)}`) : t('اختر منتجات للحفظ', 'Choose products to save')}
             </button>
           </div>
         </>
@@ -179,6 +224,10 @@ export function Products() {
   const [group, setGroup] = useState('الكل')
   const [sort, setSort] = useState('recent')
   const [showImport, setShowImport] = useState(() => new URLSearchParams(loc.search).has('import'))
+  const t = useT()
+  const tx = useTx()
+  const lang = useLang()
+  const fd = useFmtDate()
 
   const load = useCallback(() => {
     if (cl.status !== 'in') return
@@ -207,39 +256,39 @@ export function Products() {
   }, [base])
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const out = base.filter((p) => (group === 'الكل' || p.group === group) && (!s || p.name.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)))
-    if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'ar'))
+    const out = base.filter((p) => (group === 'الكل' || p.group === group) && (!s || p.name.toLowerCase().includes(s) || tx(p.name).toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)))
+    if (sort === 'name') out.sort((a, b) => tx(a.name).localeCompare(tx(b.name), lang))
     else if (tab === 'mine') out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
     return out
-  }, [base, q, group, sort, tab])
+  }, [base, q, group, sort, tab, tx, lang])
   const switchTab = (t: 'mine' | 'demo') => { setTab(t); setGroup('الكل'); setQ('') }
   const filtersOn = !!q || group !== 'الكل'
   const loading = tab === 'mine' && (cl.status === 'loading' || (cl.status === 'in' && rows === null))
 
   return (
-    <AppShell title="المنتجات">
+    <AppShell title={t('المنتجات', 'Products')}>
       {showImport && <ImportPanel sb={cl.sb} uid={cl.user?.id || null} existing={ids} onSaved={() => { setTab('mine'); load() }} onClose={() => setShowImport(false)} />}
 
       <div className="toolbar">
-        <Tabs label="مصدر المنتجات" value={tab} onChange={switchTab} items={[{ id: 'mine', label: 'منتجاتي', n: rows?.length ?? 0 }, { id: 'demo', label: 'منتجات تجريبية', n: demo.length }]} />
-        {!showImport && <button className="btn btn--clay btn--sm toolbar__cta" onClick={() => setShowImport(true)}><Ico name="download" />استيراد من متجر</button>}
+        <Tabs label={t('مصدر المنتجات', 'Product source')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('منتجاتي', 'My products'), n: rows?.length ?? 0 }, { id: 'demo', label: t('منتجات تجريبية', 'Demo products'), n: demo.length }]} />
+        {!showImport && <button className="btn btn--clay btn--sm toolbar__cta" onClick={() => setShowImport(true)}><Ico name="download" />{t('استيراد من متجر', 'Import from a store')}</button>}
         <div className="filters" style={{ flex: '1 1 100%' }}>
-          <SearchBox value={q} onChange={setQ} placeholder="ابحث بالاسم أو الرمز" label="ابحث في المنتجات" />
-          <label className="sr-only" htmlFor="p-sort">الترتيب</label>
+          <SearchBox value={q} onChange={setQ} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} label={t('ابحث في المنتجات', 'Search products')} />
+          <label className="sr-only" htmlFor="p-sort">{t('الترتيب', 'Sort')}</label>
           <select id="p-sort" className="select filters__select" value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="recent">الأحدث</option>
-            <option value="name">الاسم</option>
+            <option value="recent">{t('الأحدث', 'Newest')}</option>
+            <option value="name">{t('الاسم', 'Name')}</option>
           </select>
         </div>
       </div>
       {base.length > 0 && (
         <div className="cats">
-          {groups.map(([g, n]) => <button key={g} className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{g} <span className="chip__n">{n}</span></button>)}
+          {groups.map(([g, n]) => <button key={g} className="chip" aria-pressed={group === g} onClick={() => setGroup(g)}>{tx(g)} <span className="chip__n">{n}</span></button>)}
         </div>
       )}
       <div className="filters__meta">
-        <span className="small muted">{loading ? 'جارٍ التحميل…' : list.length === base.length ? nProducts(base.length) : `${list.length} من ${nProducts(base.length)}`}</span>
-        {filtersOn && <button type="button" className="linkbtn" onClick={() => { setQ(''); setGroup('الكل') }}>مسح الفلاتر</button>}
+        <span className="small muted">{loading ? t('جارٍ التحميل…', 'Loading…') : list.length === base.length ? nProducts(base.length, lang) : t(`${list.length} من ${nProducts(base.length)}`, `${list.length} of ${nProducts(base.length, 'en')}`)}</span>
+        {filtersOn && <button type="button" className="linkbtn" onClick={() => { setQ(''); setGroup('الكل') }}>{t('مسح الفلاتر', 'Clear filters')}</button>}
       </div>
 
       {loading ? (
@@ -247,37 +296,37 @@ export function Products() {
       ) : tab === 'mine' && !base.length ? (
         <div className="emptybox">
           <span className="emptybox__ico"><Ico name="box" /></span>
-          <b>{loadErr ? 'تعذّر تحميل منتجاتك' : cl.status === 'out' ? 'سجّل الدخول لعرض منتجاتك' : 'لا منتجات في حسابك بعد'}</b>
-          <p>{loadErr ? 'تحقق من الاتصال ثم أعد المحاولة.' : 'استورد كتالوج متجرك، أو ابدأ جلسة برفع صورة منتج مباشرة.'}</p>
+          <b>{loadErr ? t('تعذّر تحميل منتجاتك', 'Could not load your products') : cl.status === 'out' ? t('سجّل الدخول لعرض منتجاتك', 'Sign in to see your products') : t('لا منتجات في حسابك بعد', 'No products in your account yet')}</b>
+          <p>{loadErr ? t('تحقق من الاتصال ثم أعد المحاولة.', 'Check your connection, then try again.') : t('استورد كتالوج متجرك، أو ابدأ جلسة برفع صورة منتج مباشرة.', 'Import your store catalog, or start a session by uploading a product photo.')}</p>
           <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
             {loadErr
-              ? <button className="btn btn--ghost btn--sm" onClick={() => { setLoadErr(false); setRows(null); load() }}>أعد المحاولة</button>
+              ? <button className="btn btn--ghost btn--sm" onClick={() => { setLoadErr(false); setRows(null); load() }}>{t('أعد المحاولة', 'Try again')}</button>
               : cl.status === 'out'
-                ? <Link to="/login" className="btn btn--clay btn--sm">تسجيل الدخول</Link>
-                : <button className="btn btn--clay btn--sm" onClick={() => setShowImport(true)}><Ico name="download" />استيراد من متجر</button>}
-            <Link to="/app/studio" className="btn btn--ghost btn--sm"><Ico name="upload" />ارفع صورة منتج</Link>
-            <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>جرّب منتجاً تجريبياً</button>
+                ? <Link to="/login" className="btn btn--clay btn--sm">{t('تسجيل الدخول', 'Sign in')}</Link>
+                : <button className="btn btn--clay btn--sm" onClick={() => setShowImport(true)}><Ico name="download" />{t('استيراد من متجر', 'Import from a store')}</button>}
+            <Link to="/app/studio" className="btn btn--ghost btn--sm"><Ico name="upload" />{t('ارفع صورة منتج', 'Upload a product photo')}</Link>
+            <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('جرّب منتجاً تجريبياً', 'Try a demo product')}</button>
           </div>
         </div>
       ) : !list.length ? (
-        <div className="empty-mini"><Ico name="search" /><b>لا منتجات تطابق البحث</b><button type="button" className="btn btn--ghost btn--sm" onClick={() => { setQ(''); setGroup('الكل') }}>مسح الفلاتر</button></div>
+        <div className="empty-mini"><Ico name="search" /><b>{t('لا منتجات تطابق البحث', 'No products match your search')}</b><button type="button" className="btn btn--ghost btn--sm" onClick={() => { setQ(''); setGroup('الكل') }}>{t('مسح الفلاتر', 'Clear filters')}</button></div>
       ) : (
         <div className="table-wrap">
           <table className="table ptable">
-            <thead><tr><th>المنتج</th><th className="hide-sm">الرمز</th><th className="hide-sm">المصدر</th><th className="hide-sm">أضيف</th><th><span className="sr-only">إجراء</span></th></tr></thead>
+            <thead><tr><th>{t('المنتج', 'Product')}</th><th className="hide-sm">{t('الرمز', 'SKU')}</th><th className="hide-sm">{t('المصدر', 'Source')}</th><th className="hide-sm">{t('أضيف', 'Added')}</th><th><span className="sr-only">{t('إجراء', 'Action')}</span></th></tr></thead>
             <tbody>
               {list.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <div className="dshoot">
                       <span className="dshoot__thumb">{p.img ? <img src={p.img} alt="" loading="lazy" /> : <Ico name="image" />}</span>
-                      <span className="dshoot__txt"><b>{p.name}</b><small>{p.group}{p.sku ? <span className="show-sm"> · <span dir="ltr">{p.sku}</span></span> : null}</small></span>
+                      <span className="dshoot__txt"><b>{tx(p.name)}</b><small>{tx(p.group)}{p.sku ? <span className="show-sm"> · <span dir="ltr">{p.sku}</span></span> : null}</small></span>
                     </div>
                   </td>
                   <td className="hide-sm"><span dir="ltr" className="muted small">{p.sku || '—'}</span></td>
-                  <td className="hide-sm"><span className={`tag${p.demo ? '' : ' tag--pine'}`}>{p.demo ? 'تجريبي' : p.group}</span></td>
-                  <td className="hide-sm muted small">{p.demo ? '—' : fmtDate(p.date)}</td>
-                  <td style={{ textAlign: 'end' }}><Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" />أنشئ صوراً</Link></td>
+                  <td className="hide-sm"><span className={`tag${p.demo ? '' : ' tag--pine'}`}>{p.demo ? t('تجريبي', 'Demo') : tx(p.group)}</span></td>
+                  <td className="hide-sm muted small">{p.demo ? '—' : fd(p.date)}</td>
+                  <td style={{ textAlign: 'end' }}><Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" />{t('أنشئ صوراً', 'Create images')}</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -337,7 +386,8 @@ const extOf = (p: Pic) => {
 }
 
 const extFor = (blob: Blob, fmt: Fmt) => (fmt !== 'orig' ? fmt : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg')
-const kbSize = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} كيلوبايت`
+const kbSize = (n: number, lang: Lang = 'ar') => `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} ${lang === 'en' ? 'KB' : 'كيلوبايت'}`
+const fmtLabel = (f: Fmt, lang: Lang) => (f === 'orig' && lang === 'en' ? 'Original' : FMT_LABEL[f])
 const fileFor = (p: Pic, ext: string) => `sadara-${p.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'image'}.${ext}`
 
 export function MyGallery() {
@@ -354,6 +404,10 @@ export function MyGallery() {
   const [saved, setSaved] = useState<{ file: string; size: string } | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [reload, setReload] = useState(0)
+  const t = useT()
+  const tx = useTx()
+  const lang = useLang()
+  const fd = useFmtDate()
 
   useEffect(() => {
     if (cl.status === 'out') { setMine([]); return }
@@ -436,7 +490,7 @@ export function MyGallery() {
     try {
       const { data: sess } = await cl.sb.auth.getSession()
       const token = sess?.session?.access_token
-      if (!token) { setNote('سجّل الدخول لإعادة المحاولة.'); return }
+      if (!token) { setNote(t('سجّل الدخول لإعادة المحاولة.', 'Sign in to try again.')); return }
       const r = await fetch(SB_URL + '/functions/v1/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + token },
@@ -444,7 +498,7 @@ export function MyGallery() {
         body: JSON.stringify({ retry_job: j.id })
       })
       const out = await r.json()
-      if (!out.ok) { setNote(out.reason === 'credits' ? 'الرصيد لا يكفي لإعادة المحاولة.' : 'تعذّرت إعادة المحاولة.'); return }
+      if (!out.ok) { setNote(out.reason === 'credits' ? t('الرصيد لا يكفي لإعادة المحاولة.', 'Not enough credits to try again.') : t('تعذّرت إعادة المحاولة.', 'Could not try again.')); return }
       // the old failure must stop rendering the moment the retry is accepted: it becomes the running tile
       await cl.sb.rpc('dismiss_job', { p_id: j.id })
       invalidateAccount()
@@ -452,8 +506,8 @@ export function MyGallery() {
         ...prev.filter((x) => x.id !== j.id),
         { ...j, id: String(out.job_id), status: 'queued', stage: 'queued', stage_at: new Date().toISOString(), error: null, cleared: false }
       ])
-      setNote('أُعيد تشغيل الطلب.')
-    } catch { setNote('تعذّرت إعادة المحاولة.') }
+      setNote(t('أُعيد تشغيل الطلب.', 'The request is running again.'))
+    } catch { setNote(t('تعذّرت إعادة المحاولة.', 'Could not try again.')) }
   }
 
   const demo: Pic[] = useMemo(() => looks.map((l) => ({ id: l.id, url: l.img, title: l.garment, sub: l.bg, demo: true })), [])
@@ -469,19 +523,19 @@ export function MyGallery() {
   const setPublic = async (p: Pic) => {
     const next = !p.pub
     const r = await cl.sb.rpc('set_image_public', { p_image: p.id, p_public: next })
-    if (r.error) { setNote('تعذّر تحديث ظهور الصورة. حاول مرة أخرى.'); return }
+    if (r.error) { setNote(t('تعذّر تحديث ظهور الصورة. حاول مرة أخرى.', 'Could not change who can see this image. Please try again.')); return }
     setMine((m) => (m || []).map((x) => (x.id === p.id ? { ...x, pub: next } : x)))
-    setNote(next ? 'الصورة الآن ظاهرة في المعرض العام.' : 'الصورة خاصة مرة أخرى.')
+    setNote(next ? t('الصورة الآن ظاهرة في المعرض العام.', 'The image now shows in the public gallery.') : t('الصورة خاصة مرة أخرى.', 'The image is private again.'))
   }
 
   const download = async (items: Pic[]) => {
     const ok = items.filter((p) => p.url)
     const skipped = items.length - ok.length
-    if (!ok.length) { setNote('العيّنات المحددة بلا ملفات قابلة للتنزيل.'); return }
+    if (!ok.length) { setNote(t('العيّنات المحددة بلا ملفات قابلة للتنزيل.', 'The selected samples have no files to download.')); return }
     if (busy) return
     setBusy(true)
     setSaved(null)
-    setNote(fmt === 'orig' ? 'جارٍ تجهيز الملف…' : `جارٍ تحويل ${nImages(ok.length)} إلى ${FMT_LABEL[fmt]}…`)
+    setNote(fmt === 'orig' ? t('جارٍ تجهيز الملف…', 'Preparing the file…') : t(`جارٍ تحويل ${nImages(ok.length)} إلى ${FMT_LABEL[fmt]}…`, `Converting ${nImages(ok.length, 'en')} to ${FMT_LABEL[fmt]}…`))
     let total = 0
     let done = 0
     let last = ''
@@ -499,10 +553,13 @@ export function MyGallery() {
       }
     }
     setBusy(false)
-    if (!done) { setNote('تعذّر تجهيز الملف. حاول مرة أخرى.'); return }
+    if (!done) { setNote(t('تعذّر تجهيز الملف. حاول مرة أخرى.', 'Could not prepare the file. Please try again.')); return }
     const extNow = (last.split('.').pop() || '').toUpperCase()
-    if (done === 1) { setSaved({ file: last, size: kbSize(total) }); setNote('') }
-    else setNote(`تم تنزيل ${nImages(done)} بصيغة ${fmt === 'orig' ? extNow : FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`)
+    if (done === 1) { setSaved({ file: last, size: kbSize(total, lang) }); setNote('') }
+    else setNote(t(
+      `تم تنزيل ${nImages(done)} بصيغة ${fmt === 'orig' ? extNow : FMT_LABEL[fmt]} (${kbSize(total)}).${skipped ? ` ${skipped} عيّنات بدون ملف تم تخطيها.` : ''}`,
+      `Downloaded ${nImages(done, 'en')} as ${fmt === 'orig' ? extNow : FMT_LABEL[fmt]} (${kbSize(total, 'en')}).${skipped ? ` Skipped ${skipped} ${skipped === 1 ? 'sample' : 'samples'} with no file.` : ''}`,
+    ))
   }
 
   // the phone's back button closes the viewer: opening pushes one history entry, closing consumes it
@@ -519,22 +576,24 @@ export function MyGallery() {
     }
   }, [lbOpen])
 
-  // lightbox keyboard: Esc closes, arrows move (RTL: left = next)
+  // lightbox keyboard: Esc closes, arrows move (RTL: left = next; LTR English: right = next)
   useEffect(() => {
     if (open === null) return
+    const nextKey = lang === 'en' ? 'ArrowRight' : 'ArrowLeft'
+    const prevKey = lang === 'en' ? 'ArrowLeft' : 'ArrowRight'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(null); setNote(''); setSaved(null) }
-      if (e.key === 'ArrowLeft') setOpen((i) => (i === null ? i : Math.min(list.length - 1, i + 1)))
-      if (e.key === 'ArrowRight') setOpen((i) => (i === null ? i : Math.max(0, i - 1)))
+      if (e.key === nextKey) setOpen((i) => (i === null ? i : Math.min(list.length - 1, i + 1)))
+      if (e.key === prevKey) setOpen((i) => (i === null ? i : Math.max(0, i - 1)))
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, list.length])
+  }, [open, list.length, lang])
 
   const cur = open !== null ? list[open] : null
   const picked = list.filter((p) => sel.includes(p.id))
   const pickedExts = [...new Set(picked.map(extOf))]
-  const origLabel = pickedExts.length === 1 ? `الأصلي (${pickedExts[0].toUpperCase()})` : 'الأصلي'
+  const origLabel = pickedExts.length === 1 ? `${fmtLabel('orig', lang)} (${pickedExts[0].toUpperCase()})` : fmtLabel('orig', lang)
   // a format the original already is would only repeat «الأصلي», so it is left out (the viewer, or a selection of one format)
   const ctxExts = cur ? [extOf(cur)] : pickedExts
   const fmtOpts = (Object.keys(FMT_LABEL) as Fmt[]).filter((f) => f === 'orig' || !(ctxExts.length === 1 && ctxExts[0] === f))
@@ -544,38 +603,40 @@ export function MyGallery() {
   const closeLb = () => { setOpen(null); setNote(''); setSaved(null) }
   // the file name is Latin, so it gets its own LTR isolate inside the Arabic sentence
   const noteView = saved
-    ? <>تم تنزيل <bdi dir="ltr">{saved.file}</bdi> ({saved.size}).</>
+    ? (lang === 'en'
+      ? <>Downloaded <bdi dir="ltr">{saved.file}</bdi> ({saved.size}).</>
+      : <>تم تنزيل <bdi dir="ltr">{saved.file}</bdi> ({saved.size}).</>)
     : note
   return (
-    <AppShell title="صوري">
+    <AppShell title={t('صوري', 'My images')}>
       <div className="toolbar">
-        <Tabs label="الصور" value={tab} onChange={switchTab} items={[{ id: 'mine', label: 'صوري', n: mine?.length ?? 0 }, { id: 'demo', label: 'أمثلة من الاستوديو', n: demo.length }]} />
+        <Tabs label={t('الصور', 'Images')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('صوري', 'My images'), n: mine?.length ?? 0 }, { id: 'demo', label: t('أمثلة من الاستوديو', 'Studio examples'), n: demo.length }]} />
       </div>
 
       {list.length > 0 && (
         <div className="selbar">
-          <span className="small muted">{sel.length ? `${nImages(sel.length)} محددة` : nImages(list.length)}</span>
-          <button type="button" className="linkbtn" onClick={() => setSel(sel.length === list.length ? [] : list.map((p) => p.id))}>{sel.length === list.length ? 'إلغاء التحديد' : 'تحديد الكل'}</button>
+          <span className="small muted">{sel.length ? t(`${nImages(sel.length)} محددة`, `${nImages(sel.length, 'en')} selected`) : nImages(list.length, lang)}</span>
+          <button type="button" className="linkbtn" onClick={() => setSel(sel.length === list.length ? [] : list.map((p) => p.id))}>{sel.length === list.length ? t('إلغاء التحديد', 'Deselect all') : t('تحديد الكل', 'Select all')}</button>
           <span className="selbar__end">
             {/* the download action appears only once something is selected: no dead buttons */}
             {sel.length > 0 ? (
               <>
-                <label className="sr-only" htmlFor="g-fmt">صيغة التنزيل</label>
+                <label className="sr-only" htmlFor="g-fmt">{t('صيغة التنزيل', 'Download format')}</label>
                 <select id="g-fmt" className="select selbar__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
                   {fmtOpts.map((f) => (
                     <option key={f} value={f}>{f === 'orig' ? origLabel : FMT_LABEL[f]}</option>
                   ))}
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={busy} onClick={() => download(list.filter((p) => sel.includes(p.id)))}>
-                  <Ico name="download" />{busy ? 'جارٍ التجهيز…' : `تنزيل (${sel.length})`}
+                  <Ico name="download" />{busy ? t('جارٍ التجهيز…', 'Preparing…') : t(`تنزيل (${sel.length})`, `Download (${sel.length})`)}
                 </button>
               </>
             ) : (
               <>
-                <label className="sr-only" htmlFor="g-sort">الترتيب</label>
+                <label className="sr-only" htmlFor="g-sort">{t('الترتيب', 'Sort')}</label>
                 <select id="g-sort" className="select selbar__sort" value={sort} onChange={(e) => setSort(e.target.value)}>
-                  <option value="new">الأحدث أولاً</option>
-                  <option value="old">الأقدم أولاً</option>
+                  <option value="new">{t('الأحدث أولاً', 'Newest first')}</option>
+                  <option value="old">{t('الأقدم أولاً', 'Oldest first')}</option>
                 </select>
               </>
             )}
@@ -590,11 +651,11 @@ export function MyGallery() {
       ) : !list.length ? (
         <div className="emptybox">
           <span className="emptybox__ico"><Ico name="image" /></span>
-          <b>{cl.status === 'out' ? 'سجّل الدخول لعرض صورك' : 'لا صور بعد'}</b>
-          <p>الصور التي تنشئها في الاستوديو تظهر هنا، وتُحفظ 90 يوماً في باقتك الحالية.</p>
+          <b>{cl.status === 'out' ? t('سجّل الدخول لعرض صورك', 'Sign in to see your images') : t('لا صور بعد', 'No images yet')}</b>
+          <p>{t('الصور التي تنشئها في الاستوديو تظهر هنا، وتُحفظ 90 يوماً في باقتك الحالية.', 'Images you create in the studio show up here and are kept for 90 days on your current plan.')}</p>
           <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
-            <Link to="/app/studio" className="btn btn--clay btn--sm"><Ico name="plus" />جلسة تصوير جديدة</Link>
-            <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>شاهد أمثلة</button>
+            <Link to="/app/studio" className="btn btn--clay btn--sm"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
+            <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('شاهد أمثلة', 'See examples')}</button>
           </div>
         </div>
       ) : (
@@ -605,64 +666,64 @@ export function MyGallery() {
                 {j.status === 'failed' ? (
                   <>
                     <Ico name="info" />
-                    <b>تعذّر التوليد</b>
-                    <small className="gal__err">لم تكتمل الصورة، ولم يُخصم رصيد.</small>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryJob(j)}>أعد المحاولة</button>
+                    <b>{t('تعذّر التوليد', 'Generation failed')}</b>
+                    <small className="gal__err">{t('لم تكتمل الصورة، ولم يُخصم رصيد.', 'The image did not finish, and no credits were charged.')}</small>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryJob(j)}>{t('أعد المحاولة', 'Try again')}</button>
                   </>
                 ) : (
                   <>
                     <span className="spin" />
-                    <b>{jobStageLabel(j)}</b>
+                    <b>{tx(jobStageLabel(j))}</b>
                     <small>{jobPct(j)}%</small>
                     <div className="gal__bar"><i style={{ width: `${jobPct(j)}%` }} /></div>
                   </>
                 )}
               </div>
-              <div className="gal__cap"><b>{j.pose || 'إطلالة جديدة'}</b><small>{j.quality || ''}</small></div>
+              <div className="gal__cap"><b>{j.pose ? tx(j.pose) : t('إطلالة جديدة', 'New look')}</b><small>{j.quality || ''}</small></div>
             </div>
           ))}
           {list.map((p, i) => {
             const on = sel.includes(p.id)
             return (
               <div key={p.id} className={`gal__item${on ? ' is-on' : ''}`}>
-                <button type="button" className="gal__open" onClick={() => { setNote(''); setSaved(null); setOpen(i) }} aria-label={`عرض ${p.title}`}>
-                  {p.url ? <img src={p.url} alt="" loading="lazy" /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
+                <button type="button" className="gal__open" onClick={() => { setNote(''); setSaved(null); setOpen(i) }} aria-label={t(`عرض ${p.title}`, `View ${tx(p.title)}`)}>
+                  {p.url ? <img src={p.url} alt="" loading="lazy" /> : <span className="gal__ph"><Ico name="image" /><small>{t('عيّنة بدون ملف', 'Sample with no file')}</small></span>}
                 </button>
-                <button type="button" className="gal__sel" aria-pressed={on} aria-label={on ? 'إلغاء التحديد' : 'تحديد'} onClick={() => toggle(p.id)}>{on && <Ico name="check" />}</button>
+                <button type="button" className="gal__sel" aria-pressed={on} aria-label={on ? t('إلغاء التحديد', 'Deselect') : t('تحديد', 'Select')} onClick={() => toggle(p.id)}>{on && <Ico name="check" />}</button>
                 {!p.demo && (
-                  <button type="button" className={'gal__pub' + (p.pub ? ' is-on' : '')} aria-pressed={!!p.pub} aria-label={p.pub ? 'إخفاء من المعرض العام' : 'إظهار في المعرض العام'} onClick={() => setPublic(p)}>
-                    <small>{p.pub ? 'في المعرض' : 'خاصة'}</small>
+                  <button type="button" className={'gal__pub' + (p.pub ? ' is-on' : '')} aria-pressed={!!p.pub} aria-label={p.pub ? t('إخفاء من المعرض العام', 'Hide from the public gallery') : t('إظهار في المعرض العام', 'Show in the public gallery')} onClick={() => setPublic(p)}>
+                    <small>{p.pub ? t('في المعرض', 'In gallery') : t('خاصة', 'Private')}</small>
                   </button>
                 )}
-                <div className="gal__cap"><b>{p.title}</b><small>{p.demo ? p.sub : `${fmtDate(p.date)}${p.sub ? ' · ' + p.sub : ''}`}</small></div>
+                <div className="gal__cap"><b>{tx(p.title)}</b><small>{p.demo ? tx(p.sub) : `${fd(p.date)}${p.sub ? ' · ' + tx(p.sub) : ''}`}</small></div>
               </div>
             )
           })}
         </div>
       )}
-      <p className="tiny muted" style={{ marginTop: 14 }}>تُحفظ الصور 90 يوماً في باقتك الحالية. {tab === 'demo' && 'الأمثلة للعرض فقط وليست من حسابك.'}</p>
+      <p className="tiny muted" style={{ marginTop: 14 }}>{t('تُحفظ الصور 90 يوماً في باقتك الحالية.', 'Images are kept for 90 days on your current plan.')} {tab === 'demo' && t('الأمثلة للعرض فقط وليست من حسابك.', 'Examples are for display only and are not from your account.')}</p>
 
       {cur && createPortal(
-        <div className="lb" role="dialog" aria-modal="true" aria-label={cur.title} onMouseDown={(e) => { if (e.target === e.currentTarget) { setOpen(null); setNote(''); setSaved(null) } }}>
+        <div className="lb" role="dialog" aria-modal="true" aria-label={tx(cur.title)} onMouseDown={(e) => { if (e.target === e.currentTarget) { setOpen(null); setNote(''); setSaved(null) } }}>
           <div className="lb__box">
             <div className="lb__img">
-              {cur.url ? <img src={cur.full || cur.url} alt={cur.title} /> : <span className="gal__ph"><Ico name="image" /><small>عيّنة بدون ملف</small></span>}
+              {cur.url ? <img src={cur.full || cur.url} alt={tx(cur.title)} /> : <span className="gal__ph"><Ico name="image" /><small>{t('عيّنة بدون ملف', 'Sample with no file')}</small></span>}
             </div>
             {/* the save confirmation has to show where the button was pressed, not behind the overlay */}
             {noteView && <p className="lb__note" role="status">{noteView}</p>}
             <div className="lb__bar">
-              <div><b>{cur.title}</b><small>{cur.demo ? cur.sub : fmtDate(cur.date)}</small></div>
+              <div><b>{tx(cur.title)}</b><small>{cur.demo ? tx(cur.sub) : fd(cur.date)}</small></div>
               <div className="row gap-8">
-                <button type="button" className="iconbtn" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label="السابقة"><Ico name="arrowLeft" className="flip" /></button>
-                <button type="button" className="iconbtn" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label="التالية"><Ico name="arrowLeft" /></button>
-                <label className="sr-only" htmlFor="lb-fmt">صيغة التنزيل</label>
+                <button type="button" className="iconbtn" onClick={() => setOpen(Math.max(0, open! - 1))} disabled={open === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className="flip" /></button>
+                <button type="button" className="iconbtn" onClick={() => setOpen(Math.min(list.length - 1, open! + 1))} disabled={open === list.length - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" /></button>
+                <label className="sr-only" htmlFor="lb-fmt">{t('صيغة التنزيل', 'Download format')}</label>
                 <select id="lb-fmt" className="select lb__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
                   {fmtOpts.map((f) => (
-                    <option key={f} value={f}>{f === 'orig' ? `الأصلي (${extOf(cur).toUpperCase()})` : FMT_LABEL[f]}</option>
+                    <option key={f} value={f}>{f === 'orig' ? `${fmtLabel('orig', lang)} (${extOf(cur).toUpperCase()})` : FMT_LABEL[f]}</option>
                   ))}
                 </select>
-                <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : 'تنزيل'}</button>
-                <button type="button" className="iconbtn" onClick={closeLb} aria-label="إغلاق" autoFocus><Ico name="x" /></button>
+                <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : t('تنزيل', 'Download')}</button>
+                <button type="button" className="iconbtn" onClick={closeLb} aria-label={t('إغلاق', 'Close')} autoFocus><Ico name="x" /></button>
               </div>
             </div>
           </div>
@@ -684,11 +745,11 @@ function Status({ m }: { m: Msg }) {
 }
 
 const SECTIONS = [
-  { id: 'account', label: 'الحساب', icon: 'users' },
-  { id: 'password', label: 'كلمة المرور', icon: 'shield' },
-  { id: 'integrations', label: 'التكاملات', icon: 'plug' },
-  { id: 'studio', label: 'تفضيلات الاستوديو', icon: 'camera' },
-  { id: 'security', label: 'الجلسات والأمان', icon: 'logout' },
+  { id: 'account', label: L('الحساب', 'Account'), icon: 'users' },
+  { id: 'password', label: L('كلمة المرور', 'Password'), icon: 'shield' },
+  { id: 'integrations', label: L('التكاملات', 'Integrations'), icon: 'plug' },
+  { id: 'studio', label: L('تفضيلات الاستوديو', 'Studio defaults'), icon: 'camera' },
+  { id: 'security', label: L('الجلسات والأمان', 'Sessions and security'), icon: 'logout' },
 ]
 
 function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null; email: string }) {
@@ -697,6 +758,8 @@ function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null;
   const [plan, setPlan] = useState('')
   const [nMsg, setNMsg] = useState<Msg>({ tone: '', text: '' })
   const [busy, setBusy] = useState('')
+  const t = useT()
+  const lang = useLang()
 
   useEffect(() => {
     if (!sb || !uid) return
@@ -708,35 +771,37 @@ function AccountSection({ sb, uid, email }: { sb: Sb | null; uid: string | null;
   const saveName = async (e: React.FormEvent) => {
     e.preventDefault()
     const v = name.trim().replace(/\s+/g, ' ')
-    if (v.length < 2 || v.length > 60) { setNMsg({ tone: 'err', text: 'اكتب اسماً من 2 إلى 60 حرفاً.' }); return }
+    if (v.length < 2 || v.length > 60) { setNMsg({ tone: 'err', text: t('اكتب اسماً من 2 إلى 60 حرفاً.', 'Enter a name of 2 to 60 characters.') }); return }
     setBusy('name')
     const r = await sb.rpc('set_my_name', { p_name: v })
     setBusy('')
-    if (r.error) { setNMsg({ tone: 'err', text: 'تعذّر حفظ الاسم. حاول مرة أخرى.' }); return }
+    if (r.error) { setNMsg({ tone: 'err', text: t('تعذّر حفظ الاسم. حاول مرة أخرى.', 'Could not save the name. Please try again.') }); return }
     setSaved(v); setName(v)
     window.dispatchEvent(new CustomEvent('sd:profile', { detail: { name: v } }))
-    setNMsg({ tone: 'ok', text: 'تم حفظ الاسم.' })
+    setNMsg({ tone: 'ok', text: t('تم حفظ الاسم.', 'Name saved.') })
   }
 
-  const PLAN: Record<string, string> = { free: 'المجانية', starter: 'المبتدئة', pro: 'الاحترافية', business: 'الأعمال' }
+  const PLAN: Record<string, string> = lang === 'en'
+    ? { free: 'Free', starter: plansEn.starter?.name || 'Starter', pro: plansEn.pro?.name || 'Pro', business: plansEn.business?.name || 'Business' }
+    : { free: 'المجانية', starter: 'المبتدئة', pro: 'الاحترافية', business: 'الأعمال' }
   return (
     <section className="set" id="account" aria-labelledby="account-h">
-      <header className="set__head"><h2 id="account-h">الحساب</h2><p>الاسم يظهر في قائمة حسابك وفي الفواتير.</p></header>
+      <header className="set__head"><h2 id="account-h">{t('الحساب', 'Account')}</h2><p>{t('الاسم يظهر في قائمة حسابك وفي الفواتير.', 'Your name shows in your account menu and on invoices.')}</p></header>
       <form className="set__body" onSubmit={saveName}>
         <div className="field">
-          <label htmlFor="s-name">الاسم أو اسم المتجر</label>
+          <label htmlFor="s-name">{t('الاسم أو اسم المتجر', 'Your name or store name')}</label>
           <input id="s-name" className="input" autoComplete="name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); setNMsg({ tone: '', text: '' }) }} />
         </div>
         <Status m={nMsg} />
-        <div className="set__foot"><button className="btn btn--clay btn--sm" disabled={busy !== '' || !sb || name.trim() === saved}>{busy === 'name' ? 'جارٍ الحفظ…' : 'حفظ الاسم'}</button></div>
+        <div className="set__foot"><button className="btn btn--clay btn--sm" disabled={busy !== '' || !sb || name.trim() === saved}>{busy === 'name' ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ الاسم', 'Save name')}</button></div>
       </form>
       {/* changing the address is off: the owner removed it, and the auth setting refuses it too */}
       <div className="set__body set__row">
-        <span><b>البريد الإلكتروني</b><small className="muted" dir="ltr">{email || '—'}</small></span>
+        <span><b>{t('البريد الإلكتروني', 'Email')}</b><small className="muted" dir="ltr">{email || '—'}</small></span>
       </div>
       <div className="set__body set__row">
-        <span><b>الباقة</b><small className="muted">{PLAN[plan] || plan || '—'}</small></span>
-        <Link to="/app/billing" className="btn btn--ghost btn--sm">إدارة الاشتراك</Link>
+        <span><b>{t('الباقة', 'Plan')}</b><small className="muted">{PLAN[plan] || plan || '—'}</small></span>
+        <Link to="/app/billing" className="btn btn--ghost btn--sm">{t('إدارة الاشتراك', 'Manage plan')}</Link>
       </div>
     </section>
   )
@@ -759,67 +824,69 @@ function PasswordSection({ sb, email }: { sb: Sb | null; email: string }) {
   const [busy, setBusy] = useState(false)
   const [m, setM] = useState<Msg>({ tone: '', text: '' })
   const s = strength(pw)
-  const LABEL = ['ضعيفة جداً', 'ضعيفة', 'متوسطة', 'جيدة', 'قوية']
+  const t = useT()
+  const LABEL = useLang() === 'en' ? ['Very weak', 'Weak', 'Fair', 'Good', 'Strong'] : ['ضعيفة جداً', 'ضعيفة', 'متوسطة', 'جيدة', 'قوية']
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!cur) { setM({ tone: 'err', text: 'اكتب كلمة المرور الحالية.' }); return }
-    if (pw.length < 8) { setM({ tone: 'err', text: 'كلمة المرور الجديدة 8 أحرف على الأقل.' }); return }
-    if (!(/[a-z]/i.test(pw) && /\d/.test(pw))) { setM({ tone: 'err', text: 'استخدم حروفاً وأرقاماً معاً.' }); return }
-    if (pw !== pw2) { setM({ tone: 'err', text: 'التأكيد لا يطابق كلمة المرور الجديدة.' }); return }
-    if (pw === cur) { setM({ tone: 'err', text: 'اختر كلمة مرور مختلفة عن الحالية.' }); return }
+    if (!cur) { setM({ tone: 'err', text: t('اكتب كلمة المرور الحالية.', 'Enter your current password.') }); return }
+    if (pw.length < 8) { setM({ tone: 'err', text: t('كلمة المرور الجديدة 8 أحرف على الأقل.', 'The new password needs at least 8 characters.') }); return }
+    if (!(/[a-z]/i.test(pw) && /\d/.test(pw))) { setM({ tone: 'err', text: t('استخدم حروفاً وأرقاماً معاً.', 'Use both letters and numbers.') }); return }
+    if (pw !== pw2) { setM({ tone: 'err', text: t('التأكيد لا يطابق كلمة المرور الجديدة.', 'The confirmation does not match the new password.') }); return }
+    if (pw === cur) { setM({ tone: 'err', text: t('اختر كلمة مرور مختلفة عن الحالية.', 'Choose a password different from your current one.') }); return }
     setBusy(true)
     // confirm the current password first, so an unattended open session cannot change it
     const re = await sb.auth.signInWithPassword({ email, password: cur })
-    if (re.error) { setBusy(false); setM({ tone: 'err', text: 'كلمة المرور الحالية غير صحيحة.' }); return }
+    if (re.error) { setBusy(false); setM({ tone: 'err', text: t('كلمة المرور الحالية غير صحيحة.', 'Your current password is not correct.') }); return }
     const r = await sb.auth.updateUser({ password: pw })
     setBusy(false)
-    if (r.error) { setM({ tone: 'err', text: 'تعذّر تغيير كلمة المرور. حاول مرة أخرى.' }); return }
+    if (r.error) { setM({ tone: 'err', text: t('تعذّر تغيير كلمة المرور. حاول مرة أخرى.', 'Could not change the password. Please try again.') }); return }
     setCur(''); setPw(''); setPw2('')
-    setM({ tone: 'ok', text: 'تم تغيير كلمة المرور.' })
+    setM({ tone: 'ok', text: t('تم تغيير كلمة المرور.', 'Password changed.') })
   }
 
   const type = show ? 'text' : 'password'
   return (
     <section className="set" id="password" aria-labelledby="password-h">
-      <header className="set__head"><h2 id="password-h">كلمة المرور</h2><p>8 أحرف على الأقل، بحروف وأرقام.</p></header>
+      <header className="set__head"><h2 id="password-h">{t('كلمة المرور', 'Password')}</h2><p>{t('8 أحرف على الأقل، بحروف وأرقام.', 'At least 8 characters, with letters and numbers.')}</p></header>
       <form className="set__body" onSubmit={submit}>
         {/* hidden username helps password managers attach the new password to the right account */}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
         <div className="field">
-          <label htmlFor="s-cur">كلمة المرور الحالية</label>
+          <label htmlFor="s-cur">{t('كلمة المرور الحالية', 'Current password')}</label>
           <input id="s-cur" className="input" type={type} dir="ltr" autoComplete="current-password" value={cur} onChange={(e) => { setCur(e.target.value); setM({ tone: '', text: '' }) }} />
         </div>
         <div className="grid2">
           <div className="field">
-            <label htmlFor="s-new">كلمة المرور الجديدة</label>
+            <label htmlFor="s-new">{t('كلمة المرور الجديدة', 'New password')}</label>
             <input id="s-new" className="input" type={type} dir="ltr" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setM({ tone: '', text: '' }) }} aria-describedby="s-strength" />
             {pw && <div id="s-strength" className={`pwm pwm--${s}`}><i /><i /><i /><i /><span>{LABEL[s]}</span></div>}
           </div>
           <div className="field">
-            <label htmlFor="s-new2">تأكيد كلمة المرور</label>
+            <label htmlFor="s-new2">{t('تأكيد كلمة المرور', 'Confirm password')}</label>
             <input id="s-new2" className="input" type={type} dir="ltr" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setM({ tone: '', text: '' }) }} />
           </div>
         </div>
-        <label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> إظهار كلمات المرور</label>
+        <label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> {t('إظهار كلمات المرور', 'Show passwords')}</label>
         <Status m={m} />
-        <div className="set__foot"><button className="btn btn--clay btn--sm" disabled={busy || !sb || !email}>{busy ? 'جارٍ التغيير…' : 'تغيير كلمة المرور'}</button></div>
+        <div className="set__foot"><button className="btn btn--clay btn--sm" disabled={busy || !sb || !email}>{busy ? t('جارٍ التغيير…', 'Changing…') : t('تغيير كلمة المرور', 'Change password')}</button></div>
       </form>
     </section>
   )
 }
 
 function IntegrationsSection() {
-  const nav = useNavigate()
+  const nav = useNav()
+  const t = useT()
   const [store, setStore] = useState(readStore())
   const apps = [
-    { id: 'shopify', name: 'شوبيفاي', d: 'استيراد المنتجات من الكتالوج العام لمتجرك عبر رابطه، بدون تركيب تطبيق.', on: true },
-    { id: 'salla', name: 'سلة', d: 'تطبيق داخل لوحة سلة: اختر المنتجات، أنشئ الصور، وأرجعها إلى صفحة المنتج.', on: false },
-    { id: 'api', name: 'واجهة برمجية (API)', d: 'للوكالات والأنظمة: إنشاء الجلسات وإدارة الرصيد عبر REST بمفاتيح لكل فريق.', on: false },
+    { id: 'shopify', name: t('شوبيفاي', 'Shopify'), d: t('استيراد المنتجات من الكتالوج العام لمتجرك عبر رابطه، بدون تركيب تطبيق.', 'Import products from your store\'s public catalog using its link, with no app to install.'), on: true },
+    { id: 'salla', name: t('سلة', 'Salla'), d: t('تطبيق داخل لوحة سلة: اختر المنتجات، أنشئ الصور، وأرجعها إلى صفحة المنتج.', 'An app inside your Salla dashboard: pick products, create images, and send them back to the product page.'), on: false },
+    { id: 'api', name: t('واجهة برمجية (API)', 'API'), d: t('للوكالات والأنظمة: إنشاء الجلسات وإدارة الرصيد عبر REST بمفاتيح لكل فريق.', 'For agencies and systems: create sessions and manage credits over REST, with keys for each team.'), on: false },
   ]
   return (
     <section className="set" id="integrations" aria-labelledby="integrations-h">
-      <header className="set__head"><h2 id="integrations-h">التكاملات</h2><p>اربط متجرك لتستورد المنتجات بدل إدخالها يدوياً.</p></header>
+      <header className="set__head"><h2 id="integrations-h">{t('التكاملات', 'Integrations')}</h2><p>{t('اربط متجرك لتستورد المنتجات بدل إدخالها يدوياً.', 'Connect your store to import products instead of adding them by hand.')}</p></header>
       <div className="set__body">
         <div className="intg">
           {apps.map((a) => (
@@ -827,24 +894,24 @@ function IntegrationsSection() {
               <div className="intg__top">
                 <span className={`intg__logo intg__logo--${a.id}`} aria-hidden="true">{a.id === 'api' ? <Ico name="plug" /> : a.name.slice(0, 1)}</span>
                 <b>{a.name}</b>
-                <span className={`tag${a.on ? (a.id === 'shopify' && store ? ' tag--pine' : '') : ''}`}>{a.on ? (store ? 'متصل' : 'متاح') : 'قريباً'}</span>
+                <span className={`tag${a.on ? (a.id === 'shopify' && store ? ' tag--pine' : '') : ''}`}>{a.on ? (store ? t('متصل', 'Connected') : t('متاح', 'Available')) : t('قريباً', 'Coming soon')}</span>
               </div>
               <p>{a.d}</p>
               {a.id === 'shopify' && store && <div className="intg__store"><Ico name="store" /><span dir="ltr">{store}</span></div>}
               <div className="intg__act">
                 {a.id === 'shopify' ? (
                   <>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => nav('/app/products?import=1')}><Ico name="download" />{store ? 'استيراد مرة أخرى' : 'استيراد المنتجات'}</button>
-                    {store && <button type="button" className="linkbtn" onClick={() => { writeStore(''); setStore('') }}>فصل المتجر</button>}
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => nav('/app/products?import=1')}><Ico name="download" />{store ? t('استيراد مرة أخرى', 'Import again') : t('استيراد المنتجات', 'Import products')}</button>
+                    {store && <button type="button" className="linkbtn" onClick={() => { writeStore(''); setStore('') }}>{t('فصل المتجر', 'Disconnect store')}</button>}
                   </>
                 ) : (
-                  <button type="button" className="btn btn--ghost btn--sm" disabled>قريباً</button>
+                  <button type="button" className="btn btn--ghost btn--sm" disabled>{t('قريباً', 'Coming soon')}</button>
                 )}
               </div>
             </div>
           ))}
         </div>
-        <p className="tiny muted" style={{ marginTop: 10 }}>فصل المتجر يزيله من هذا الجهاز فقط، ولا يحذف المنتجات المستوردة.</p>
+        <p className="tiny muted" style={{ marginTop: 10 }}>{t('فصل المتجر يزيله من هذا الجهاز فقط، ولا يحذف المنتجات المستوردة.', 'Disconnecting removes the store from this device only. It does not delete imported products.')}</p>
       </div>
     </section>
   )
@@ -853,23 +920,24 @@ function IntegrationsSection() {
 function StudioSection() {
   const [p, setP] = useState(readPrefs())
   const [m, setM] = useState<Msg>({ tone: '', text: '' })
-  const set = (k: 'quality' | 'bg', v: string) => { const n = { ...p, [k]: v }; setP(n); writePrefs(n); setM({ tone: 'ok', text: 'تم الحفظ. تُطبَّق في الجلسة القادمة.' }) }
+  const t = useT()
+  const set = (k: 'quality' | 'bg', v: string) => { const n = { ...p, [k]: v }; setP(n); writePrefs(n); setM({ tone: 'ok', text: t('تم الحفظ. تُطبَّق في الجلسة القادمة.', 'Saved. It applies from your next session.') }) }
   return (
     <section className="set" id="studio" aria-labelledby="studio-h">
-      <header className="set__head"><h2 id="studio-h">تفضيلات الاستوديو</h2><p>الاختيارات الافتراضية عند بدء جلسة جديدة. تُحفظ على هذا الجهاز.</p></header>
+      <header className="set__head"><h2 id="studio-h">{t('تفضيلات الاستوديو', 'Studio defaults')}</h2><p>{t('الاختيارات الافتراضية عند بدء جلسة جديدة. تُحفظ على هذا الجهاز.', 'Your default choices when you start a new session. Saved on this device.')}</p></header>
       <div className="set__body grid2">
         <div className="field">
-          <label htmlFor="s-q">الجودة الافتراضية</label>
+          <label htmlFor="s-q">{t('الجودة الافتراضية', 'Default quality')}</label>
           <select id="s-q" className="select" value={p.quality || '2K'} onChange={(e) => set('quality', e.target.value)}>
-            <option value="HD">HD · 30 رصيداً للصورة</option>
-            <option value="2K">2K · 30 رصيداً للصورة</option>
-            <option value="4K">4K · 60 رصيداً للصورة</option>
+            <option value="HD">{t('HD · 30 رصيداً للصورة', 'HD · 30 credits per image')}</option>
+            <option value="2K">{t('2K · 30 رصيداً للصورة', '2K · 30 credits per image')}</option>
+            <option value="4K">{t('4K · 60 رصيداً للصورة', '4K · 60 credits per image')}</option>
           </select>
         </div>
         <div className="field">
-          <label htmlFor="s-bg">الخلفية الافتراضية</label>
+          <label htmlFor="s-bg">{t('الخلفية الافتراضية', 'Default background')}</label>
           <select id="s-bg" className="select" value={p.bg || BGS[0].id} onChange={(e) => set('bg', e.target.value)}>
-            {BGS.map((b) => <option key={b.id} value={b.id}>{b.id} · {b.kind}</option>)}
+            {BGS.map((b) => <option key={b.id} value={b.id}>{t(b.id)} · {t(b.kind)}</option>)}
           </select>
         </div>
       </div>
@@ -880,15 +948,23 @@ function StudioSection() {
 
 
 // the sessions list needs plain words, not a user-agent string
-function deviceOf(ua: string) {
+function deviceOf(ua: string, lang: Lang) {
   const s = ua || ''
-  const browser = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'متصفح'
+  const browser = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : lang === 'en' ? 'Browser' : 'متصفح'
   const os = /iPhone|iPad|iPod/.test(s) ? 'iOS' : /Android/.test(s) ? 'Android' : /Mac OS X/.test(s) ? 'macOS' : /Windows/.test(s) ? 'Windows' : /Linux/.test(s) ? 'Linux' : ''
   return os ? browser + ' · ' + os : browser
 }
 
-function sinceLabel(iso: string) {
+function sinceLabel(iso: string, lang: Lang) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (lang === 'en') {
+    if (m < 1) return 'Just now'
+    if (m < 60) return m === 1 ? '1 minute ago' : `${m} minutes ago`
+    const h = Math.round(m / 60)
+    if (h < 24) return h === 1 ? '1 hour ago' : `${h} hours ago`
+    const d = Math.round(h / 24)
+    return d === 1 ? '1 day ago' : `${d} days ago`
+  }
   if (m < 1) return 'الآن'
   if (m < 60) return `قبل ${m} دقيقة`
   const h = Math.round(m / 60)
@@ -905,6 +981,8 @@ function SecuritySection({ sb }: { sb: Sb | null }) {
   const [m, setM] = useState<Msg>({ tone: '', text: '' })
   const [sessions, setSessions] = useState<Session[] | null>(null)
   const [revoking, setRevoking] = useState('')
+  const t = useT()
+  const lang = useLang()
   useEffect(() => { if (!arm) return; const t = window.setTimeout(() => setArm(false), 5000); return () => window.clearTimeout(t) }, [arm])
 
   const loadSessions = useCallback(async () => {
@@ -918,36 +996,36 @@ function SecuritySection({ sb }: { sb: Sb | null }) {
     setRevoking(id)
     const r = await sb.rpc('revoke_my_session', { p_id: id })
     setRevoking('')
-    if (r.error) { setM({ tone: 'err', text: 'تعذّر إنهاء الجلسة. حاول مرة أخرى.' }); return }
-    setM({ tone: 'ok', text: 'أُنهيت الجلسة.' })
+    if (r.error) { setM({ tone: 'err', text: t('تعذّر إنهاء الجلسة. حاول مرة أخرى.', 'Could not end the session. Please try again.') }); return }
+    setM({ tone: 'ok', text: t('أُنهيت الجلسة.', 'Session ended.') })
     void loadSessions()
   }
   const everywhere = async () => {
     if (!arm) { setArm(true); return }
     setBusy(true)
     const r = await sb.auth.signOut({ scope: 'global' })
-    if (r?.error) { setBusy(false); setArm(false); setM({ tone: 'err', text: 'تعذّر تسجيل الخروج. حاول مرة أخرى.' }); return }
+    if (r?.error) { setBusy(false); setArm(false); setM({ tone: 'err', text: t('تعذّر تسجيل الخروج. حاول مرة أخرى.', 'Could not sign out. Please try again.') }); return }
     try { Object.keys(localStorage).filter((k) => k.startsWith('sadara.')).forEach((k) => localStorage.removeItem(k)) } catch { /* ignore */ }
-    location.replace('/login')
+    location.replace(localPath('/login'))
   }
   return (
     <section className="set" id="security" aria-labelledby="security-h">
-      <header className="set__head"><h2 id="security-h">الجلسات والأمان</h2><p>إن فقدت جهازاً أو شككت في دخول غيرك، سجّل الخروج من كل الأجهزة ثم غيّر كلمة المرور.</p></header>
+      <header className="set__head"><h2 id="security-h">{t('الجلسات والأمان', 'Sessions and security')}</h2><p>{t('إن فقدت جهازاً أو شككت في دخول غيرك، سجّل الخروج من كل الأجهزة ثم غيّر كلمة المرور.', 'If you lose a device or suspect someone else signed in, sign out on all devices, then change your password.')}</p></header>
       <div className="set__body" style={{ display: 'block' }}>
-        <b style={{ display: 'block', marginBottom: 4 }}>الجلسات المفتوحة</b>
-        <small className="muted">كل جهاز مسجّل الدخول بحسابك الآن. أنهِ أي جلسة لا تعرفها.</small>
+        <b style={{ display: 'block', marginBottom: 4 }}>{t('الجلسات المفتوحة', 'Open sessions')}</b>
+        <small className="muted">{t('كل جهاز مسجّل الدخول بحسابك الآن. أنهِ أي جلسة لا تعرفها.', 'Every device signed in to your account right now. End any session you do not recognize.')}</small>
         <div className="sesslist" style={{ marginTop: 10 }}>
           {sessions === null && <span className="skel skel--txt" aria-hidden="true" />}
-          {sessions !== null && sessions.length === 0 && <small className="muted">لا جلسات أخرى.</small>}
+          {sessions !== null && sessions.length === 0 && <small className="muted">{t('لا جلسات أخرى.', 'No other sessions.')}</small>}
           {(sessions || []).map((s) => (
             <div key={s.id} className="sessrow">
               <span className="sessrow__main">
-                <b>{deviceOf(s.user_agent)}{s.is_current && <span className="tag tag--clay" style={{ marginInlineStart: 8 }}>هذا الجهاز</span>}</b>
-                <small className="muted">{sinceLabel(s.updated_at)}{s.ip ? ` · ${s.ip}` : ''}</small>
+                <b>{deviceOf(s.user_agent, lang)}{s.is_current && <span className="tag tag--clay" style={{ marginInlineStart: 8 }}>{t('هذا الجهاز', 'This device')}</span>}</b>
+                <small className="muted">{sinceLabel(s.updated_at, lang)}{s.ip ? ` · ${s.ip}` : ''}</small>
               </span>
               {!s.is_current && (
                 <button type="button" className="btn btn--ghost btn--sm" disabled={revoking === s.id} onClick={() => revoke(s.id)}>
-                  {revoking === s.id ? '…' : 'إنهاء'}
+                  {revoking === s.id ? '…' : t('إنهاء', 'End')}
                 </button>
               )}
             </div>
@@ -955,9 +1033,9 @@ function SecuritySection({ sb }: { sb: Sb | null }) {
         </div>
       </div>
       <div className="set__body set__row">
-        <span><b>تسجيل الخروج من كل الأجهزة</b><small className="muted">ينهي كل الجلسات المفتوحة، بما فيها هذا الجهاز.</small></span>
+        <span><b>{t('تسجيل الخروج من كل الأجهزة', 'Sign out on all devices')}</b><small className="muted">{t('ينهي كل الجلسات المفتوحة، بما فيها هذا الجهاز.', 'Ends every open session, including this device.')}</small></span>
         <button type="button" className={`btn btn--sm ${arm ? 'btn--danger' : 'btn--ghost'}`} disabled={busy || !sb} onClick={everywhere}>
-          {busy ? 'جارٍ الخروج…' : arm ? 'اضغط مرة أخرى للتأكيد' : 'خروج من كل الأجهزة'}
+          {busy ? t('جارٍ الخروج…', 'Signing out…') : arm ? t('اضغط مرة أخرى للتأكيد', 'Press again to confirm') : t('خروج من كل الأجهزة', 'Sign out everywhere')}
         </button>
       </div>
       <div className="set__body"><Status m={m} /></div>
@@ -969,6 +1047,7 @@ export function Settings() {
   const cl = useCloud()
   const loc = useLocation()
   const [active, setActive] = useState('account')
+  const t = useT()
 
   // jump to #section on load (links from the sidebar and products page)
   useEffect(() => {
@@ -991,14 +1070,14 @@ export function Settings() {
   const sb = cl.status === 'in' ? cl.sb : null
   const email = cl.user?.email || ''
   return (
-    <AppShell title="الإعدادات">
-      {cl.status === 'out' && <div className="notice notice--warn" style={{ marginBottom: 16 }}>سجّل الدخول لتعديل بيانات حسابك. <Link to="/login" className="underlined">تسجيل الدخول</Link></div>}
+    <AppShell title={t('الإعدادات', 'Settings')}>
+      {cl.status === 'out' && <div className="notice notice--warn" style={{ marginBottom: 16 }}>{t('سجّل الدخول لتعديل بيانات حسابك.', 'Sign in to edit your account details.')} <Link to="/login" className="underlined">{t('تسجيل الدخول', 'Sign in')}</Link></div>}
       <div className="setwrap">
-        <nav className="setnav" aria-label="أقسام الإعدادات">
+        <nav className="setnav" aria-label={t('أقسام الإعدادات', 'Settings sections')}>
           {SECTIONS.map((s) => (
             <a key={s.id} href={`#${s.id}`} className={active === s.id ? 'is-active' : ''} aria-current={active === s.id ? 'true' : undefined}
               onClick={(e) => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', `#${s.id}`); setActive(s.id) }}>
-              <Ico name={s.icon} />{s.label}
+              <Ico name={s.icon} />{t(s.label)}
             </a>
           ))}
         </nav>
@@ -1037,6 +1116,10 @@ export function Billing() {
   const [moves, setMoves] = useState<Move[] | null>(null)
   const [pick, setPick] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const t = useT()
+  const tx = useTx()
+  const lang = useLang()
+  const fd = useFmtDate()
 
   useEffect(() => {
     if (cl.status === 'out') { setMoves([]); return }
@@ -1060,75 +1143,77 @@ export function Billing() {
   const up = target ? target.monthly > cur.monthly : false
 
   return (
-    <AppShell title="الاشتراك والرصيد">
-      {cl.status === 'out' && <div className="notice notice--warn" style={{ marginBottom: 16 }}>سجّل الدخول لعرض باقتك ورصيدك. <Link to="/login" className="underlined">تسجيل الدخول</Link></div>}
+    <AppShell title={t('الاشتراك والرصيد', 'Plan & credits')}>
+      {cl.status === 'out' && <div className="notice notice--warn" style={{ marginBottom: 16 }}>{t('سجّل الدخول لعرض باقتك ورصيدك.', 'Sign in to see your plan and credits.')} <Link to="/login" className="underlined">{t('تسجيل الدخول', 'Sign in')}</Link></div>}
       <div className="bill">
         <section className="bill__card" aria-labelledby="bill-plan">
           <div className="row between">
-            <h2 id="bill-plan">باقتك</h2>
-            {acct && <span className="tag tag--pine">نشطة</span>}
+            <h2 id="bill-plan">{t('باقتك', 'Your plan')}</h2>
+            {acct && <span className="tag tag--pine">{t('نشطة', 'Active')}</span>}
           </div>
           {!acct ? (
             <div style={{ display: 'grid', gap: 10, marginTop: 14 }}><span className="skel" style={{ width: '50%', height: 22 }} /><span className="skel" style={{ width: '80%' }} /><span className="skel" /></div>
           ) : (
             <>
               <div className="bill__plan">
-                <b>{cur.name}</b>
-                <span>{cur.monthly ? <><span dir="ltr">${cur.monthly}</span> / شهر</> : 'مجاناً'}</span>
+                <b>{planText(cur, lang).name}</b>
+                <span>{cur.monthly ? <><span dir="ltr">${cur.monthly}</span> {t('/ شهر', '/ month')}</> : t('مجاناً', 'Free')}</span>
               </div>
               <div className="bill__bal">
-                <div><small>الرصيد المتبقي</small><b>{credits}</b></div>
-                <div><small>الرصيد الشهري</small><span>{cur.allowance}</span></div>
-                <div><small>مستخدم هذا الشهر</small><span>{moves ? usedMonth : '—'}</span></div>
+                <div><small>{t('الرصيد المتبقي', 'Credits left')}</small><b>{credits}</b></div>
+                <div><small>{t('الرصيد الشهري', 'Monthly credits')}</small><span>{cur.allowance}</span></div>
+                <div><small>{t('مستخدم هذا الشهر', 'Used this month')}</small><span>{moves ? usedMonth : '—'}</span></div>
               </div>
-              <div className="meter" role="img" aria-label={`متبقٍ ${pct}% من الرصيد الشهري`}><i style={{ width: `${pct}%` }} /></div>
+              <div className="meter" role="img" aria-label={t(`متبقٍ ${pct}% من الرصيد الشهري`, `${pct}% of monthly credits left`)}><i style={{ width: `${pct}%` }} /></div>
               <p className="tiny muted" style={{ marginTop: 8 }}>
-                يكفي رصيدك لنحو {Math.floor(credits / 30)} صورة بجودة HD أو 2K، أو {Math.floor(credits / 60)} بدقة 4K.
+                {lang === 'en'
+                  ? `Your credits cover about ${Math.floor(credits / 30)} ${Math.floor(credits / 30) === 1 ? 'image' : 'images'} in HD or 2K, or ${Math.floor(credits / 60)} in 4K.`
+                  : <>يكفي رصيدك لنحو {Math.floor(credits / 30)} صورة بجودة HD أو 2K، أو {Math.floor(credits / 60)} بدقة 4K.</>}
               </p>
             </>
           )}
         </section>
 
         <section className="bill__card" aria-labelledby="bill-change">
-          <h2 id="bill-change">الباقات</h2>
-          <div className="bill__plans" role="radiogroup" aria-label="اختر باقة">
+          <h2 id="bill-change">{t('الباقات', 'Plans')}</h2>
+          <div className="bill__plans" role="radiogroup" aria-label={t('اختر باقة', 'Choose a plan')}>
             {plans.map((p) => {
               const isCur = acct && p.id === cur.id
               const on = (pick ?? cur.id) === p.id
               return (
                 <button key={p.id} type="button" role="radio" aria-checked={on} className={`bill__opt${on ? ' is-on' : ''}`} onClick={() => { setPick(p.id); setNote('') }}>
-                  <span><b>{p.name}</b><small>{p.credits}</small></span>
-                  <span className="bill__price">{p.monthly ? <span dir="ltr">${p.monthly}</span> : 'مجاناً'}{p.monthly ? <small>/ شهر</small> : null}</span>
-                  {isCur && <span className="tag">باقتك</span>}
+                  <span><b>{planText(p, lang).name}</b><small>{planText(p, lang).credits}</small></span>
+                  <span className="bill__price">{p.monthly ? <span dir="ltr">${p.monthly}</span> : t('مجاناً', 'Free')}{p.monthly ? <small>{t('/ شهر', '/ month')}</small> : null}</span>
+                  {isCur && <span className="tag">{t('باقتك', 'Your plan')}</span>}
                 </button>
               )
             })}
           </div>
           {target && (
             <div className="bill__cta">
-              <button type="button" className="btn btn--clay btn--block" onClick={() => setNote('الدفع غير مفعّل بعد. سنفتح تغيير الباقة فور ربط بوابة الدفع، ولن يُخصم منك شيء الآن.')}>
-                {up ? `الترقية إلى ${target.name}` : `التحويل إلى ${target.name}`}
+              <button type="button" className="btn btn--clay btn--block" onClick={() => setNote(t('الدفع غير مفعّل بعد. سنفتح تغيير الباقة فور ربط بوابة الدفع، ولن يُخصم منك شيء الآن.', 'Payments are not live yet. Plan changes open as soon as the payment gateway is connected, and you will not be charged anything now.'))}>
+                {up ? t(`الترقية إلى ${target.name}`, `Upgrade to ${planText(target, 'en').name}`) : t(`التحويل إلى ${target.name}`, `Switch to ${planText(target, 'en').name}`)}
               </button>
             </div>
           )}
-          <p className={note ? 'notice' : 'tiny muted'} style={{ marginTop: 12 }} role="status">{note || 'قارن المزايا كاملة في صفحة الباقات.'} {!note && <Link to="/pricing" className="underlined">عرض الباقات</Link>}</p>
+          <p className={note ? 'notice' : 'tiny muted'} style={{ marginTop: 12 }} role="status">{note || t('قارن المزايا كاملة في صفحة الباقات.', 'Compare every feature on the pricing page.')} {!note && <Link to="/pricing" className="underlined">{t('عرض الباقات', 'See plans')}</Link>}</p>
         </section>
       </div>
 
-      <h2 className="bill__h">حركة الرصيد</h2>
+      <h2 className="bill__h">{t('حركة الرصيد', 'Credit history')}</h2>
       <div className="table-wrap">
         {moves === null ? (
           [0, 1, 2].map((i) => <div key={i} className="skel-row"><span className="skel" style={{ width: '20%' }} /><span className="skel" style={{ width: '40%' }} /><span className="skel" style={{ width: '10%' }} /></div>)
         ) : !moves.length ? (
-          <div className="table__empty"><b>لا حركات رصيد بعد</b><span>كل إضافة أو خصم من رصيدك يظهر هنا.</span></div>
+          <div className="table__empty"><b>{t('لا حركات رصيد بعد', 'No credit activity yet')}</b><span>{t('كل إضافة أو خصم من رصيدك يظهر هنا.', 'Every credit added to or taken from your balance shows here.')}</span></div>
         ) : (
           <table className="table">
-            <thead><tr><th>التاريخ</th><th>البيان</th><th style={{ textAlign: 'end' }}>الرصيد</th></tr></thead>
+            <thead><tr><th>{t('التاريخ', 'Date')}</th><th>{t('البيان', 'Description')}</th><th style={{ textAlign: 'end' }}>{t('الرصيد', 'Credits')}</th></tr></thead>
             <tbody>
               {moves.map((m) => (
                 <tr key={m.id}>
-                  <td className="muted small">{fmtDate(m.date)}</td>
-                  <td>{m.label}</td>
+                  <td className="muted small">{fd(m.date)}</td>
+                  <td>{tx(m.label)}</td>
                   <td style={{ textAlign: 'end' }}><b className={m.delta >= 0 ? 'bill__plus' : 'bill__minus'} dir="ltr">{m.delta > 0 ? '+' : ''}{m.delta}</b></td>
                 </tr>
               ))}
@@ -1137,11 +1222,11 @@ export function Billing() {
         )}
       </div>
 
-      <h2 className="bill__h">الفواتير</h2>
+      <h2 className="bill__h">{t('الفواتير', 'Invoices')}</h2>
       <div className="table-wrap">
         <div className="table__empty">
-          <b>لا فواتير بعد</b>
-          <span>{cur.monthly ? 'ستظهر فواتير اشتراكك هنا.' : 'حسابك على الباقة المجانية، فلا توجد فواتير. أول فاتورة ستظهر هنا بعد أول اشتراك مدفوع.'}</span>
+          <b>{t('لا فواتير بعد', 'No invoices yet')}</b>
+          <span>{cur.monthly ? t('ستظهر فواتير اشتراكك هنا.', 'Your plan invoices will show here.') : t('حسابك على الباقة المجانية، فلا توجد فواتير. أول فاتورة ستظهر هنا بعد أول اشتراك مدفوع.', 'You are on the free plan, so there are no invoices. Your first invoice will show here after your first paid subscription.')}</span>
         </div>
       </div>
     </AppShell>

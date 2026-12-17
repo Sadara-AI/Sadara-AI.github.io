@@ -1,4 +1,4 @@
-// GitHub Pages post-build:
+// Pages post-build:
 // 1. write a real static page for every marketing route, so each URL answers 200
 //    with its own title, description and canonical instead of the SPA 404 fallback
 // 2. keep index.html as the SPA shell and copy it to 404.html
@@ -13,9 +13,22 @@ function esc(v) {
   return v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 }
 
-function page(route, meta) {
-  const url = SITE + (route === '/' ? '/' : route + '/')
+// Arabic at /route/, English at /en/route/ (src/i18n.tsx). Each page names both versions with hreflang.
+const urlOf = (route, lang) => SITE + (lang === 'en' ? (route === '/' ? '/en/' : '/en' + route + '/') : (route === '/' ? '/' : route + '/'))
+
+function page(route, meta, lang) {
+  const url = urlOf(route, lang)
   let html = shell
+  if (lang === 'en') {
+    html = html.replace('<html lang="ar" dir="rtl">', '<html lang="en" dir="ltr">')
+    html = html.replace(/<meta property="og:locale" content="[^"]*"/, '<meta property="og:locale" content="en_US"')
+    html = html.replace(/<meta property="og:site_name" content="[^"]*"/, '<meta property="og:site_name" content="Sadara Studio"')
+    html = html.replace(/<meta name="author" content="[^"]*"/, '<meta name="author" content="Sadara Studio"')
+    html = html.replace(/<meta property="og:image:alt" content="[^"]*"/, '<meta property="og:image:alt" content="A product photo on a generated model in Sadara Studio"')
+  }
+  html = html.replace(/<link rel="alternate" hreflang="ar" href="[^"]*"/, `<link rel="alternate" hreflang="ar" href="${urlOf(route, 'ar')}"`)
+  html = html.replace(/<link rel="alternate" hreflang="en" href="[^"]*"/, `<link rel="alternate" hreflang="en" href="${urlOf(route, 'en')}"`)
+  html = html.replace(/<link rel="alternate" hreflang="x-default" href="[^"]*"/, `<link rel="alternate" hreflang="x-default" href="${urlOf(route, 'ar')}"`)
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(meta.title)}</title>`)
   html = html.replace(/<meta name="description" content="[^"]*"/, `<meta name="description" content="${esc(meta.description)}"`)
   html = html.replace(/<link rel="canonical" href="[^"]*"/, `<link rel="canonical" href="${url}"`)
@@ -29,11 +42,19 @@ function page(route, meta) {
 
 let written = 0
 for (const [route, meta] of Object.entries(routes)) {
-  if (route === '/') continue
-  const dir = join('dist', route)
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'index.html'), page(route, meta))
-  written++
+  // the Arabic home page is the shell itself (dist/index.html)
+  if (route !== '/') {
+    const dir = join('dist', route)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'index.html'), page(route, meta, 'ar'))
+    written++
+  }
+  if (meta.en) {
+    const dir = join('dist', 'en', route)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'index.html'), page(route, meta.en, 'en'))
+    written++
+  }
 }
 
 if (existsSync('dist/index.html')) {

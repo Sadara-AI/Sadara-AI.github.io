@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useT, L, type Bi } from '../i18n'
 import { models } from '../data'
 import { AppShell, Ico } from '../components'
 import { isHttps, useAccount } from '../cloud'
@@ -7,12 +7,14 @@ import { isHttps, useAccount } from '../cloud'
 export { Studio } from './studio'
 export { Products, MyGallery, Settings, Billing } from './workspace'
 
-const SHOOTS = [
-  { name: 'عباية كلوش مطرزة', model: 'ليان', n: 6, when: 'اليوم · 11:20', status: 'مكتملة', img: '/img/look-abaya.jpg' },
-  { name: 'فستان ساتان بحمالات', model: 'دانة', n: 4, when: 'أمس · 19:04', status: 'مكتملة', img: '/img/model-01.jpg' },
-  { name: 'بولو بيكيه كلاسيك', model: 'عمر', n: 5, when: 'أمس · 14:31', status: 'مكتملة', img: '/img/model-06.jpg' },
-  { name: 'ثوب قطني سادة', model: 'فيصل', n: 2, when: '12 ديسمبر', status: 'قيد المعالجة', img: '' },
+// status stays the Arabic value (it picks the tag colour); only its display is translated
+const SHOOTS: { name: Bi; model: string; n: number; when: Bi; status: string; img: string }[] = [
+  { name: L('عباية كلوش مطرزة', 'Embroidered flared abaya'), model: 'ليان', n: 6, when: L('اليوم · 11:20', 'Today · 11:20'), status: 'مكتملة', img: '/img/look-abaya.jpg' },
+  { name: L('فستان ساتان بحمالات', 'Satin slip dress'), model: 'دانة', n: 4, when: L('أمس · 19:04', 'Yesterday · 19:04'), status: 'مكتملة', img: '/img/model-01.jpg' },
+  { name: L('بولو بيكيه كلاسيك', 'Classic piqué polo'), model: 'عمر', n: 5, when: L('أمس · 14:31', 'Yesterday · 14:31'), status: 'مكتملة', img: '/img/model-06.jpg' },
+  { name: L('ثوب قطني سادة', 'Plain cotton thobe'), model: 'فيصل', n: 2, when: L('12 ديسمبر', '12 December'), status: 'قيد المعالجة', img: '' },
 ]
+const STATUS_EN: Record<string, string> = { 'مكتملة': 'Completed', 'قيد المعالجة': 'Processing', 'فاشلة': 'Failed' }
 
 function StatCard({ to, label, value, icon, sync, accent }: { to: string; label: string; value: string; icon: string; sync: string; accent?: boolean }) {
   return (
@@ -41,6 +43,7 @@ function QuickAction({ to, icon, title, body, featured }: { to: string; icon: st
 
 /** The account's own latest generations. Real rows only: skeleton while loading, an empty state when there are none. */
 function RecentImages() {
+  const t = useT()
   const { cl } = useAccount()
   const [items, setItems] = useState<{ id: string; url: string }[] | null>(null)
 
@@ -86,16 +89,16 @@ function RecentImages() {
     return (
       <div className="dimgs__empty">
         <Ico name="image" />
-        <b>لا صور بعد</b>
-        <span>ابدأ جلسة تصوير، وستظهر آخر صورك هنا.</span>
-        <Link to="/app/studio" className="btn btn--clay btn--sm">جلسة تصوير جديدة</Link>
+        <b>{t('لا صور بعد', 'No images yet')}</b>
+        <span>{t('ابدأ جلسة تصوير، وستظهر آخر صورك هنا.', 'Start a photo session and your latest images will show up here.')}</span>
+        <Link to="/app/studio" className="btn btn--clay btn--sm">{t('جلسة تصوير جديدة', 'New session')}</Link>
       </div>
     )
   }
   return (
     <div className="dimgs">
       {items.map((im) => (
-        <Link key={im.id} to="/app/gallery" className="dimgs__item" aria-label="عرض في المعرض">
+        <Link key={im.id} to="/app/gallery" className="dimgs__item" aria-label={t('عرض في المعرض', 'View in gallery')}>
           <img src={im.url} alt="" loading="lazy" />
         </Link>
       ))}
@@ -104,59 +107,60 @@ function RecentImages() {
 }
 
 export function Dashboard() {
+  const t = useT()
   return (
-    <AppShell title="نظرة عامة">
+    <AppShell title={t('نظرة عامة', 'Overview')}>
       <div className="dash">
         <div className="dash__head">
           <div>
-            <h2 className="dash__title">مرحباً بك في استوديو صدارة</h2>
-            <p className="muted small">مساحة عملك لتصوير الأزياء بالذكاء الاصطناعي وإدارة صور الكتالوج.</p>
+            <h2 className="dash__title">{t('مرحباً بك في استوديو صدارة', 'Welcome to Sadara Studio')}</h2>
+            <p className="muted small">{t('مساحة عملك لتصوير الأزياء بالذكاء الاصطناعي وإدارة صور الكتالوج.', 'Your workspace for AI fashion photography and catalog images.')}</p>
           </div>
-          <Link to="/app/studio" className="btn btn--clay"><Ico name="plus" />جلسة تصوير جديدة</Link>
+          <Link to="/app/studio" className="btn btn--clay"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New session')}</Link>
         </div>
 
         <div className="dash__stats">
-          <StatCard to="/app/products" label="إجمالي المنتجات" value="—" icon="shirt" sync="products" />
-          <StatCard to="/app/gallery" label="جلسات التصوير" value="—" icon="camera" sync="sessions" />
-          <StatCard to="/app/gallery" label="الصور المولّدة" value="—" icon="image" sync="images" />
-          <StatCard to="/app/billing" label="الرصيد المتاح" value="—" icon="sparkles" sync="credits" accent />
+          <StatCard to="/app/products" label={t('إجمالي المنتجات', 'Total products')} value="—" icon="shirt" sync="products" />
+          <StatCard to="/app/gallery" label={t('جلسات التصوير', 'Photo sessions')} value="—" icon="camera" sync="sessions" />
+          <StatCard to="/app/gallery" label={t('الصور المولّدة', 'Generated images')} value="—" icon="image" sync="images" />
+          <StatCard to="/app/billing" label={t('الرصيد المتاح', 'Available credits')} value="—" icon="sparkles" sync="credits" accent />
         </div>
 
         <section>
-          <h2 className="dash__h">إجراءات سريعة</h2>
+          <h2 className="dash__h">{t('إجراءات سريعة', 'Quick actions')}</h2>
           <div className="dash__qa">
-            <QuickAction to="/app/products" icon="plusSquare" title="إضافة منتج يدوياً" body="ارفع صور القطعة وأضف تفاصيلها للبدء." />
-            <QuickAction to="/app/products" icon="download" title="استيراد من متجرك" body="اجلب منتجاتك مباشرة من رابط متجر سلة أو شوبيفاي." />
-            <QuickAction to="/app/studio" icon="aperture" title="بدء جلسة تصوير" body="اختر المنتج والعارض والخلفية والكادر." featured />
+            <QuickAction to="/app/products" icon="plusSquare" title={t('إضافة منتج يدوياً', 'Add a product manually')} body={t('ارفع صور القطعة وأضف تفاصيلها للبدء.', 'Upload photos of the piece and add its details to get started.')} />
+            <QuickAction to="/app/products" icon="download" title={t('استيراد من متجرك', 'Import from your store')} body={t('اجلب منتجاتك مباشرة من رابط متجر سلة أو شوبيفاي.', 'Bring in your products straight from a Salla or Shopify store link.')} />
+            <QuickAction to="/app/studio" icon="aperture" title={t('بدء جلسة تصوير', 'Start a photo session')} body={t('اختر المنتج والعارض والخلفية والكادر.', 'Choose the product, model, background and framing.')} featured />
           </div>
         </section>
 
         <div className="dash__grid">
           <section className="dcard dcard--shoots">
             <div className="dcard__head">
-              <h2>أحدث جلسات التصوير</h2>
-              <Link to="/app/gallery" className="dcard__more">عرض الكل</Link>
+              <h2>{t('أحدث جلسات التصوير', 'Latest photo sessions')}</h2>
+              <Link to="/app/gallery" className="dcard__more">{t('عرض الكل', 'View all')}</Link>
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table className="dtable">
                 <thead>
-                  <tr><th>الجلسة</th><th className="hide-sm">العارض</th><th>الحالة</th><th className="hide-sm"><span className="sr-only">إجراء</span></th></tr>
+                  <tr><th>{t('الجلسة', 'Session')}</th><th className="hide-sm">{t('العارض', 'Model')}</th><th>{t('الحالة', 'Status')}</th><th className="hide-sm"><span className="sr-only">{t('إجراء', 'Action')}</span></th></tr>
                 </thead>
                 <tbody data-sync="shoots">
                   {SHOOTS.map((s) => (
-                    <tr key={s.name}>
+                    <tr key={s.name.ar}>
                       <td>
                         <div className="dshoot">
                           <span className="dshoot__thumb">{s.img ? <img src={s.img} alt="" loading="lazy" /> : <Ico name="camera" />}</span>
                           <span className="dshoot__txt">
-                            <b>{s.name}</b>
-                            <small>{s.when} · {s.n} صور</small>
+                            <b>{t(s.name)}</b>
+                            <small>{t(s.when)} · {t(`${s.n} صور`, `${s.n} ${s.n === 1 ? 'image' : 'images'}`)}</small>
                           </span>
                         </div>
                       </td>
-                      <td className="hide-sm muted small">{s.model}</td>
-                      <td><span className={`tag ${s.status === 'مكتملة' ? 'tag--pine' : 'tag--clay'} dot-status`}>{s.status}</span></td>
-                      <td className="hide-sm" style={{ textAlign: 'end' }}><Link to="/app/gallery" className="btn btn--ghost btn--sm">عرض التفاصيل</Link></td>
+                      <td className="hide-sm muted small">{t(s.model)}</td>
+                      <td><span className={`tag ${s.status === 'مكتملة' ? 'tag--pine' : 'tag--clay'} dot-status`}>{t(s.status, STATUS_EN[s.status])}</span></td>
+                      <td className="hide-sm" style={{ textAlign: 'end' }}><Link to="/app/gallery" className="btn btn--ghost btn--sm">{t('عرض التفاصيل', 'View details')}</Link></td>
                     </tr>
                   ))}
                 </tbody>
@@ -166,8 +170,8 @@ export function Dashboard() {
 
           <section className="dcard dcard--images">
             <div className="dcard__head">
-              <h2>أحدث الصور المولّدة</h2>
-              <Link to="/app/gallery" className="dcard__more">عرض الكل</Link>
+              <h2>{t('أحدث الصور المولّدة', 'Latest generated images')}</h2>
+              <Link to="/app/gallery" className="dcard__more">{t('عرض الكل', 'View all')}</Link>
             </div>
             <RecentImages />
           </section>
@@ -179,5 +183,6 @@ export function Dashboard() {
 }
 
 export function TeamHint() {
-  return <div className="small muted">العارضون المتاحون: {models.length}</div>
+  const t = useT()
+  return <div className="small muted">{t('العارضون المتاحون', 'Available models')}: {models.length}</div>
 }

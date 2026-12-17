@@ -57,6 +57,9 @@ src/App.tsx          routes
 src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() + planInfo() (plan and credits,
                      cached 30s, used by the sidebar and billing), local UI prefs (sadara.prefs, sadara.store),
                      storeDomain(), isHttps(), fmtDate()
+src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pairs, tNow(), Link/NavLink/Navigate/useNav
+                     that keep the /en prefix, localPath(), LangSwitch, DocLang (html lang/dir)
+src/en.ts            English for src/data.ts: EN_DICT (Arabic value -> English), faqsEn, postsEn, plansEn, statsEn, whatsNewEn
 src/heic.ts          viewableImage(): a picked HEIC/HEIF photo becomes a JPEG (heic-to, loaded on demand only)
 src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
                      UserMenu, Notifications), Accordion, PageHead
@@ -80,9 +83,11 @@ src/src/             STALE duplicate of src. Do not edit it and do not import fr
 The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrations`, `/studio`, `/about`, `/faq`,
 `/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/app`, `/app/studio`,
 `/app/products`, `/app/gallery`, `/app/billing`, `/app/settings` and `/admin`.
-When you add a public route, also add it to `seo.routes.json` so postbuild writes a static page for it.
+Every route also exists under `/en` (English, left to right); `/admin` is Arabic only.
+When you add a public route, also add it to `seo.routes.json` (with its `en` title and description, and to `META`/`META_EN`
+in `App.tsx`) so postbuild writes a static page for both languages, and add both URLs to `public/sitemap.xml`.
 When you add a signed-in route (`/app/*`, `/admin`, auth pages), add it to `public/_redirects` instead,
-or a direct visit or a refresh on it gets the 404 page.
+and its `/en` twin, or a direct visit or a refresh on it gets the 404 page.
 
 ---
 
@@ -108,6 +113,22 @@ or a direct visit or a refresh on it gets the 404 page.
 ---
 
 ## 3. Identity and copy
+
+### Two languages
+- Arabic at `/`, English under `/en` (same paths after the prefix). Arabic is the source text.
+- **Every visible string needs both:** `const t = useT()` then `t('عربي', 'English')`; module constants use `L('عربي', 'English')`
+  rendered with `t(x)`; code outside components uses `tNow()`. Demo data values (`src/data.ts`) are translated through
+  `EN_DICT` in `src/en.ts`: render `t(model.name)`.
+- **Values are not text:** pose and background keys, garment categories, model ids and statuses stay Arabic because the
+  `generate` function and filters read them. Translate only where they are shown.
+- Import `Link`, `NavLink`, `Navigate` and `useNav` from `src/i18n.tsx`, not from react-router, so links keep the `/en` prefix.
+  Use `localPath()` for plain `<a href>` and `window.location`.
+- `cloud.js` reads some labels in both languages (`Credits left`, `Available credits`, `Images this month`, `Completed`,
+  `Processing`, `Failed`, `Show me the result`, sign-up button containing `Start`, sign-in button containing `Sign in`).
+  Rename one, and update `cloud.js` in the same change.
+- English uses the same glossary every time: look (إطلالة), photo session (جلسة تصوير), credits (رصيد), Start free, Sign in,
+  My images (صوري), Plan & credits.
+- Icons that point the reading direction (`arrowLeft`) are mirrored on English pages by `.sd-ico--dir`; add new ones to `DIRECTIONAL`.
 
 - **Language:** Arabic. The `<html>` element has `dir="rtl"`. Write all UI text in clear Modern Standard Arabic aimed at store owners.
 - **Name:** «استوديو صدارة», or «صدارة» for short. The Latin name is "Sadara Studio". Never invent other brand names.

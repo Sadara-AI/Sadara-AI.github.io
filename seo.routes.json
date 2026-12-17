@@ -1,58 +1,114 @@
 {
   "/": {
     "title": "استوديو صدارة — تصوير أزياء بالذكاء الاصطناعي لكتالوج متجرك",
-    "description": "صورة منتج واحدة تكفي: صور كتالوج على عارضين مولّدين بالذكاء الاصطناعي، بخلفيات وكادرات جاهزة للنشر. لمتاجر سلة وشوبيفاي."
+    "description": "صورة منتج واحدة تكفي: صور كتالوج على عارضين مولّدين بالذكاء الاصطناعي، بخلفيات وكادرات جاهزة للنشر. لمتاجر سلة وشوبيفاي.",
+    "en": {
+      "title": "Sadara Studio — AI fashion photography for your store catalog",
+      "description": "One product photo is enough: catalog images on AI-generated models, with ready backgrounds and framing. For Salla and Shopify stores."
+    }
   },
   "/pricing": {
     "title": "الباقات والأسعار — استوديو صدارة",
-    "description": "باقة مجانية شهرية، ورصيد واضح لكل صورة: 30 رصيداً للصورة القياسية و60 للصورة بدقة 4K. قارن الباقات واختر ما يناسب حجم كتالوجك."
+    "description": "باقة مجانية شهرية، ورصيد واضح لكل صورة: 30 رصيداً للصورة القياسية و60 للصورة بدقة 4K. قارن الباقات واختر ما يناسب حجم كتالوجك.",
+    "en": {
+      "title": "Plans and pricing — Sadara Studio",
+      "description": "A free monthly plan and clear credits per image: 30 credits for a standard image and 60 for 4K. Compare plans and pick the one that fits your catalog."
+    }
   },
   "/models": {
     "title": "العارضون والعارضات — استوديو صدارة",
-    "description": "عارضون وعارضات مولّدون بالكامل، بهوية ثابتة بين الصور، وأوضاعيات وكادرات جاهزة لمتاجر الأزياء العربية."
+    "description": "عارضون وعارضات مولّدون بالكامل، بهوية ثابتة بين الصور، وأوضاعيات وكادرات جاهزة لمتاجر الأزياء العربية.",
+    "en": {
+      "title": "Models — Sadara Studio",
+      "description": "Fully generated male and female models with a consistent identity across images, plus ready poses and framing for Arab fashion stores."
+    }
   },
   "/gallery": {
     "title": "معرض النتائج — استوديو صدارة",
-    "description": "أمثلة نتائج من تشكيلات حقيقية: منتج مسطّح يتحول إلى صورة كتالوج على عارض، بنفس القصة والنسيج واللون."
+    "description": "أمثلة نتائج من تشكيلات حقيقية: منتج مسطّح يتحول إلى صورة كتالوج على عارض، بنفس القصة والنسيج واللون.",
+    "en": {
+      "title": "Results gallery — Sadara Studio",
+      "description": "Examples from real collections: a flat product photo turned into a catalog image on a model, with the same cut, fabric and color."
+    }
   },
   "/use-cases": {
     "title": "حالات الاستخدام — استوديو صدارة",
-    "description": "عبايات وأزياء وأحذية وإكسسوارات: كيف يختصر الاستوديو جلسة التصوير إلى دقائق داخل المتجر."
+    "description": "عبايات وأزياء وأحذية وإكسسوارات: كيف يختصر الاستوديو جلسة التصوير إلى دقائق داخل المتجر.",
+    "en": {
+      "title": "Use cases — Sadara Studio",
+      "description": "Abayas, fashion, shoes and accessories: how the studio turns a photo shoot into minutes inside your store."
+    }
   },
   "/integrations": {
     "title": "التكاملات: سلة وشوبيفاي — استوديو صدارة",
-    "description": "تطبيق صدارة لمتجر سلة، واستيراد كتالوج كامل من رابط متجر شوبيفاي، مع إرجاع الصور إلى المنتجات."
+    "description": "تطبيق صدارة لمتجر سلة، واستيراد كتالوج كامل من رابط متجر شوبيفاي، مع إرجاع الصور إلى المنتجات.",
+    "en": {
+      "title": "Integrations: Salla and Shopify — Sadara Studio",
+      "description": "The Sadara app for Salla stores, and full catalog import from a Shopify store link, with images sent back to your products."
+    }
   },
   "/studio": {
     "title": "كيف يعمل الاستوديو — استوديو صدارة",
-    "description": "من رفع صورة المنتج إلى اختيار العارض والخلفية والكادر، ثم تنزيل الصور جاهزة لصفحة المنتج."
+    "description": "من رفع صورة المنتج إلى اختيار العارض والخلفية والكادر، ثم تنزيل الصور جاهزة لصفحة المنتج.",
+    "en": {
+      "title": "How the studio works — Sadara Studio",
+      "description": "Upload a product photo, choose the model, background and framing, then download images ready for your product page."
+    }
   },
   "/about": {
     "title": "من نحن — استوديو صدارة",
-    "description": "فريق صدارة وسبب بناء استوديو تصوير أزياء عربي يعمل بالذكاء الاصطناعي لمتاجر التجزئة."
+    "description": "فريق صدارة وسبب بناء استوديو تصوير أزياء عربي يعمل بالذكاء الاصطناعي لمتاجر التجزئة.",
+    "en": {
+      "title": "About us — Sadara Studio",
+      "description": "The Sadara team and why we built an AI fashion photography studio for Arab retail stores."
+    }
   },
   "/faq": {
     "title": "الأسئلة الشائعة — استوديو صدارة",
-    "description": "ما تحتاجه للبدء، حساب الرصيد، ملكية الصور، التكاملات، وماذا يحدث إن جاءت الصورة غير دقيقة."
+    "description": "ما تحتاجه للبدء، حساب الرصيد، ملكية الصور، التكاملات، وماذا يحدث إن جاءت الصورة غير دقيقة.",
+    "en": {
+      "title": "FAQ — Sadara Studio",
+      "description": "What you need to start, how credits work, who owns the images, integrations, and what happens if an image is not accurate."
+    }
   },
   "/help": {
     "title": "الدعم والمساعدة — استوديو صدارة",
-    "description": "قنوات التواصل مع فريق صدارة، وأوقات الرد، وما تحتاجه لتسريع حل أي مشكلة."
+    "description": "قنوات التواصل مع فريق صدارة، وأوقات الرد، وما تحتاجه لتسريع حل أي مشكلة.",
+    "en": {
+      "title": "Help and support — Sadara Studio",
+      "description": "How to reach the Sadara team, response times, and what to send so we can solve any issue faster."
+    }
   },
   "/whats-new": {
     "title": "ما الجديد — استوديو صدارة",
-    "description": "آخر تحديثات الاستوديو: هوية المتجر، استيراد الكتالوج، المانيكان الخفي، وجودة 4K."
+    "description": "آخر تحديثات الاستوديو: هوية المتجر، استيراد الكتالوج، المانيكان الخفي، وجودة 4K.",
+    "en": {
+      "title": "What's new — Sadara Studio",
+      "description": "The latest studio updates: store identity, catalog import, invisible mannequin and 4K quality."
+    }
   },
   "/blog": {
     "title": "المدونة — استوديو صدارة",
-    "description": "مقالات عملية عن تصوير المنتجات، تجهيز الصور، ورفع معدل التحويل في متاجر الأزياء."
+    "description": "مقالات عملية عن تصوير المنتجات، تجهيز الصور، ورفع معدل التحويل في متاجر الأزياء.",
+    "en": {
+      "title": "Blog — Sadara Studio",
+      "description": "Practical articles on product photography, preparing images and raising conversion in fashion stores."
+    }
   },
   "/privacy": {
     "title": "سياسة الخصوصية — استوديو صدارة",
-    "description": "كيف نجمع بيانات المتجر والصور ونحفظها ونحذفها في استوديو صدارة."
+    "description": "كيف نجمع بيانات المتجر والصور ونحفظها ونحذفها في استوديو صدارة.",
+    "en": {
+      "title": "Privacy policy — Sadara Studio",
+      "description": "How Sadara Studio collects, stores and deletes store data and images."
+    }
   },
   "/terms": {
     "title": "شروط الخدمة — استوديو صدارة",
-    "description": "شروط استخدام استوديو صدارة، ملكية الصور المولّدة، والالتزامات بين المتجر والمنصة."
+    "description": "شروط استخدام استوديو صدارة، ملكية الصور المولّدة، والالتزامات بين المتجر والمنصة.",
+    "en": {
+      "title": "Terms of service — Sadara Studio",
+      "description": "Terms of use for Sadara Studio, ownership of generated images, and the obligations between the store and the platform."
+    }
   }
 }
