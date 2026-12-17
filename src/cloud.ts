@@ -123,21 +123,80 @@ function cleanPrefs(v: unknown): StudioPrefs {
   if (Array.isArray(o.poses)) out.poses = o.poses.map(str).filter((x): x is string => !!x).slice(0, 12)
   return out
 }
+/** A token the server will accept: refreshed when it is close to expiry, or on demand after a 401. */
+export async function freshToken(force = false): Promise<string | null> {
+  const c = cloud()?.sb()
+  if (!c) return null
+  try {
+    if (force) {
+      const r = await c.auth.refreshSession()
+      return r?.data?.session?.access_token ?? null
+    }
+    const { data } = await c.auth.getSession()
+    const s = data?.session
+    if (!s) return null
+    // refresh one that is about to expire rather than send a token the server may already have dropped
+    if (s.expires_at && s.expires_at * 1000 - Date.now() < 30000) {
+      const r = await c.auth.refreshSession()
+      return r?.data?.session?.access_token ?? s.access_token
+    }
+    return s.access_token
+  } catch { return null }
+}
+
+/** True when the failure is the session itself (gone server-side), not the network or the server's own work. */
+export function authFail(e: unknown): boolean {
+  const err = e as { status?: number; message?: string } | null
+  if (!err) return false
+  if (err.status === 401 || err.status === 403) return true
+  return /session|jwt|token/i.test(String(err.message || ''))
+}
+
+export type FnReply<T> = { status: number; auth: boolean; data: T | null }
+/**
+ * Calls an edge function with the user's token, refreshing once and retrying once when the server rejects it.
+ * A session revoked while the tab sat open used to be sent as-is: the function answered 401 and the caller
+ * showed a generic failure instead of asking the user to sign in again.
+ */
+export async function callFn<T = Record<string, unknown>>(name: string, body: unknown): Promise<FnReply<T>> {
+  const send = (t: string) => fetch(`${SB_URL}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + t },
+    body: JSON.stringify(body)
+  })
+  const token = await freshToken()
+  if (!token) return { status: 401, auth: true, data: null }
+  let res = await send(token)
+  if (res.status === 401) {
+    const fresh = await freshToken(true)
+    if (fresh) res = await send(fresh)
+  }
+  let data: T | null = null
+  try { data = (await res.json()) as T } catch { data = null }
+  return { status: res.status, auth: res.status === 401, data }
+}
+
 /**
  * The store identity belongs to the account (Supabase user metadata, which only that user can write),
- * with a copy on the device so pages can read it at once. Resolves false if the account copy failed to save.
+ * with a copy on the device so pages can read it at once. 'auth' means the session is gone, not the network.
  */
-export async function writePrefs(p: StudioPrefs): Promise<boolean> {
+export async function writePrefs(p: StudioPrefs): Promise<'ok' | 'auth' | 'err'> {
   const clean = cleanPrefs(p)
   cachePrefs(clean)
   const c = cloud()?.sb()
-  if (!c) return true
+  if (!c) return 'ok'
   try {
     const s = await c.auth.getSession()
-    if (!s?.data?.session) return true // signed out (the public demo): the device copy is all there is
-    const r = await c.auth.updateUser({ data: { store_identity: clean } })
-    return !r?.error
-  } catch { return false }
+    if (!s?.data?.session) return 'ok' // signed out (the public demo): the device copy is all there is
+    let r = await c.auth.updateUser({ data: { store_identity: clean } })
+    if (r?.error && authFail(r.error)) {
+      // one refresh, one retry: the same rule the generate call follows
+      const fresh = await freshToken(true)
+      if (fresh) r = await c.auth.updateUser({ data: { store_identity: clean } })
+    }
+    if (!r?.error) return 'ok'
+    return authFail(r.error) ? 'auth' : 'err'
+  } catch { return 'err' }
 }
 let identityMoved = false
 /** On sign-in the account copy wins; an identity set up on this device before it moved to the account goes up once. */
