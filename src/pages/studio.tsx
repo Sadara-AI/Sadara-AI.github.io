@@ -122,6 +122,25 @@ function looksLabel(n: number, lang: Lang = 'ar') {
   return `${n} إطلالة`
 }
 
+/**
+ * How many images of one shoot run at the same time. Decided from what actually limits a shoot: one image takes
+ * 20-40s at the provider, so three at once turns a four-pose shoot from about two minutes into about one, and
+ * three is low enough that the provider does not start answering 429, which would cost an image. The rest wait
+ * their turn. Each image is its own job on the server, so one failure never takes the others down.
+ */
+const CONCURRENCY = 3
+
+/** One image of a shoot: its pose, its own job and stage, and what happened to it. */
+type Tile = {
+  pose: string
+  status: 'wait' | 'run' | 'done' | 'fail'
+  job: Job | null
+  url?: string
+  res?: string
+  err?: string
+  sessionId?: string
+}
+
 /** Reads the balance cloud.js wrote into the header pill, so the wizard can warn before spending. */
 function useBalance() {
   const [bal, setBal] = useState<number | null>(null)
@@ -191,9 +210,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(false)
   const [note, setNote] = useState('')
-  // the job being polled and its place in the run: the bar is computed from these, never from a guess
-  const live = useRef<{ job: Job | null; i: number; n: number }>({ job: null, i: 0, n: 1 })
-  const [runAt, setRunAt] = useState({ i: 0, n: 1 })
+  // every image of the run with its own job and stage: both bars are computed from these, never from a guess
+  const [tiles, setTiles] = useState<Tile[]>([])
+  const tilesRef = useRef<Tile[]>([])
+  // the runner of the last shoot, so a failed image can be retried on its own without re-sending the photo
+  const retryRef = useRef<null | ((tile: Tile) => Promise<void>)>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   // reading a picked photo (a HEIC one is converted first): '' idle, 'busy', or 'err' when it cannot be read
   const [prep, setPrep] = useState<'' | 'busy' | 'err'>('')
@@ -270,11 +291,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     if (!running) return
     setProgress(0)
     if (real) {
-      // real run: images already finished plus the current job's real stage; the bar never moves backwards
+      // real run: every image has its own bar, and the overall bar is their average; it never moves backwards
       const t = setInterval(() => {
-        const { job, i, n } = live.current
-        const overall = Math.round(((i + jobPct(job) / 100) / n) * 100)
-        setProgress((p) => Math.max(p, Math.min(99, overall)))
+        const list = tilesRef.current
+        if (!list.length) return
+        const sum = list.reduce((a, tl) => a + (tl.status === 'done' || tl.status === 'fail' ? 100
+          : tl.status === 'run' ? jobPct(tl.job) : 0), 0)
+        setProgress((p) => Math.max(p, Math.min(99, Math.round(sum / list.length))))
       }, 400)
       return () => clearInterval(t)
     }
@@ -288,53 +311,159 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     return () => clearInterval(t)
   }, [running, real])
 
-  /** Real generation: create the session row, send the chosen image, show the signed URL we get back. */
+  /** Mirrors the tile list into state: every change to a tile goes through here so the screen follows it. */
+  const publishTiles = () => setTiles(tilesRef.current.map((tl) => ({ ...tl })))
+
+  /** The stage wording of one image, in plain words, from the job's real stage. */
+  const tileStatusText = (tl: Tile) => {
+    if (tl.status === 'wait') return t('في الانتظار…', 'Waiting…')
+    if (tl.status === 'fail') return t('تعذّرت', 'Failed')
+    if (tl.status === 'done') return t('تمّت', 'Done')
+    const st = tl.job?.stage
+    if (st === 'sent') return t('جارٍ رسم الصورة…', 'Drawing the image…')
+    if (st === 'downloading') return t('تنزيل الصورة…', 'Downloading…')
+    if (st === 'thumbnail') return t('تجهيز المصغّرة…', 'Making the thumbnail…')
+    if (st === 'saved') return t('تمّت', 'Done')
+    return t('في قائمة المزوّد…', 'Queued at the provider…')
+  }
+
+  /** Why one image failed, in the user's words; the technical reason stays in the jobs table for the admin. */
+  const tileFailText = (why: string) => {
+    if (why === 'credits') return t('الرصيد لا يكفي لهذه الصورة.', 'Not enough credits for this image.')
+    if (why === 'auth') return t('انتهت جلستك.', 'Your session ended.')
+    if (why === 'timeout') return t('استغرقت وقتاً أطول من المتوقع.', 'It took longer than expected.')
+    return t('تعذّر إنشاء هذه الصورة.', 'This image could not be created.')
+  }
+
+  /** Each image of the shoot with its own bar and its own outcome, so one failure is never one line for the batch. */
+  const tileGrid = (list: Tile[]) => (
+    <div className="runGrid">
+      {list.map((tl, i) => (
+        <div key={i} className={`runTile is-${tl.status}`}>
+          <div className="runTile__top">
+            <b>{tv(tl.pose)}</b>
+            <span className="tiny muted">{i + 1}</span>
+          </div>
+          {tl.status === 'done' && tl.url ? (
+            <div className="runTile__img" style={{ aspectRatio: ratio.replace(':', ' / ') }}>
+              <img src={tl.url} alt={t(`إطلالة ${i + 1}`, `Look ${i + 1}`)} loading="lazy" decoding="async" />
+            </div>
+          ) : (
+            <div className="runTile__body">
+              <div className="progress progress--sm">
+                <i style={{ width: `${tl.status === 'run' ? Math.max(5, jobPct(tl.job)) : tl.status === 'fail' ? 100 : 0}%` }} />
+              </div>
+              <span className="tiny muted">{tileStatusText(tl)}</span>
+            </div>
+          )}
+          {tl.status === 'fail' && (
+            <div className="runTile__fail">
+              <span className="tiny">{tileFailText(tl.err || '')}</span>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryTile(tl)} disabled={running}>
+                {t('أعد المحاولة', 'Try again')}
+              </button>
+            </div>
+          )}
+          {tl.status === 'done' && <div className="tiny muted runTile__cap" dir="ltr">{tl.res || quality}</div>}
+        </div>
+      ))}
+    </div>
+  )
+
+  /** Marks one image failed: it keeps its own reason on screen, and its session is closed if no job ever ran. */
+  const failTile = (tile: Tile, e: unknown) => {
+    const why = String((e as Error)?.message ?? e)
+    tile.status = 'fail'
+    tile.err = why
+    publishTiles()
+    // a job that ran already closed its own session inside the function; a session whose request never got a job
+    // would sit as «pending» in the admin forever, so it is closed here
+    if (tile.sessionId && !tile.job && cl.sb) {
+      void Promise.resolve(cl.sb.from('sessions').update({ status: 'failed', error: why.slice(0, 300) || 'failed' }).eq('id', tile.sessionId))
+        .catch(() => { /* the line under the tiles still tells him */ })
+    }
+  }
+
+  /** Puts what the run produced into the result state: the images that landed, and every failure stays visible. */
+  const settle = (list: Tile[]) => {
+    const landed = list.filter((tl) => tl.status === 'done' && tl.url)
+    setResultUrls(landed.map((tl) => tl.url!))
+    const meta = landed.find((tl) => tl.res)?.res || ''
+    if (meta) setResultMeta(meta)
+    setDone(landed.length > 0)
+  }
+
+  /** One image retried on its own: the other images are untouched and nothing else runs while it does. */
+  const retryTile = async (tile: Tile) => {
+    if (running || !retryRef.current) return
+    setRunning(true)
+    setGenErr('')
+    await retryRef.current(tile)
+    setProgress(100)
+    setRunning(false)
+  }
+
+  /** Real generation: one job per pose, CONCURRENCY at a time, each with its own progress and its own failure. */
   const runGenerate = async () => {
     setGenErr('')
     setResultUrls([])
+    setDone(false)
+    tilesRef.current = []
+    setTiles([])
     if (cl.status !== 'in' || !cl.sb || !cl.user) { setReal(false); setRunning(true); return }
     setReal(true)
     setRunning(true)
-    // every session this run opens: a failure has to close them, or they sit as «pending» in the admin forever
-    const opened: string[] = []
+    const sb = cl.sb
+    const uid = cl.user.id
     try {
       const src = upload || product.img
       const blob = await refImage(await (await fetch(src)).blob())
       // the reference goes to storage once so a retry can reuse it without sending the image again
       const ext = blob.type.includes('png') ? 'png' : 'jpg'
-      const refPath = `${cl.user.id}/refs/${crypto.randomUUID()}.${ext}`
-      const up = await cl.sb.storage.from('generated').upload(refPath, blob, { contentType: blob.type || 'image/jpeg', upsert: true })
+      const refPath = `${uid}/refs/${crypto.randomUUID()}.${ext}`
+      const up = await sb.storage.from('generated').upload(refPath, blob, { contentType: blob.type || 'image/jpeg', upsert: true })
       if (up.error) throw new Error('upload')
       // The token comes from the shared helper in cloud.ts: it is refreshed when close to expiry, and the call is
       // retried once after a 401. A session revoked while the tab sat open used to be sent as-is: the function
       // answered 401 and the wizard showed the generic "could not create the image" line.
       let token = await freshToken()
       if (!token) throw new Error('auth')
-      // one image per chosen pose: the estimate shown in the rail is poses x unit
-      const urls: string[] = []
-      live.current = { job: null, i: 0, n: picked.length }
-      setRunAt({ i: 0, n: picked.length })
-      for (const [idx, pose] of picked.entries()) {
-        live.current = { job: null, i: idx, n: picked.length }
-        setRunAt({ i: idx, n: picked.length })
-        const ins = await cl.sb.from('sessions').insert({
-          user_id: cl.user.id,
-          gender: model.gender,
-          model_key: modelId,
-          background_key: bg,
-          pose_key: pose,
-          status: 'pending',
-          source: demoMode ? 'demo' : 'upload'
-        }).select('id').single()
-        if (ins.error || !ins.data) throw new Error('session')
-        opened.push(String(ins.data.id))
+
+      const list: Tile[] = picked.map((pose) => ({ pose, status: 'wait', job: null }))
+      tilesRef.current = list
+      publishTiles()
+
+      /** One pose: its own session, its own job, its own failure. It throws only for this image. */
+      const runOne = async (tile: Tile) => {
+        tile.status = 'run'
+        tile.err = undefined
+        tile.job = null
+        publishTiles()
+        // a retry keeps the session it already opened, so the admin never sees a second row for one pose
+        // the run's token, copied here so this image can refresh it on its own without widening it for the pool
+        let tk = token as string
+        let sid: string = tile.sessionId ?? ''
+        if (!sid) {
+          const ins = await sb.from('sessions').insert({
+            user_id: uid,
+            gender: model.gender,
+            model_key: modelId,
+            background_key: bg,
+            pose_key: tile.pose,
+            status: 'pending',
+            source: demoMode ? 'demo' : 'upload'
+          }).select('id').single()
+          if (ins.error || !ins.data) throw new Error('session')
+          sid = String(ins.data.id)
+          tile.sessionId = sid
+        }
         const post = async (t: string) => {
           const res = await fetch(SB_URL + '/functions/v1/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + t },
             // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
             body: JSON.stringify({
-              session_id: String(ins.data.id), ref_path: refPath, quality, aspect_ratio: ratio,
+              session_id: sid, ref_path: refPath, quality, aspect_ratio: ratio,
               garment: upload ? {} : { name: product.name, category: product.category }
             })
           })
@@ -342,38 +471,70 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           try { out = await res.json() } catch { out = null }
           return { res, out }
         }
-        let { res, out: j } = await post(token)
+        let { res, out: j } = await post(tk)
         if (res.status === 401) {
           // the session was revoked server-side: refresh once, then stop instead of reporting a generic failure
           const fresh = await freshToken(true)
-          if (fresh && fresh !== token) { token = fresh; ({ res, out: j } = await post(fresh)) }
+          if (fresh) {
+            tk = fresh
+            token = fresh
+            const again = await post(fresh)
+            res = again.res
+            j = again.out
+          }
         }
         if (res.status === 401) throw new Error('auth')
         if (!j || !j.ok || !j.job_id) throw new Error(j?.reason || 'failed')
         if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
         // the job runs on the server: poll its real stage instead of guessing with a timer
-        let img: { url: string; res: string } | null = null
-        for (let i = 0; i < 240 && !img; i++) {
-          const { data: job } = await cl.sb.from('jobs').select('*').eq('id', j.job_id).single()
+        for (let i = 0; i < 240; i++) {
+          const { data: job } = await sb.from('jobs').select('*').eq('id', j.job_id).single()
           if (job) {
-            live.current.job = job as Job
+            tile.job = job as Job
+            publishTiles()
             if (job.status === 'failed') throw new Error(String(job.error || 'failed'))
             if (job.status === 'done' && job.image_id) {
-              const im = await cl.sb.from('images').select('url,resolution').eq('id', job.image_id).single()
-              const signed = await cl.sb.storage.from('generated').createSignedUrl(String(im.data?.url || ''), 3600)
+              const im = await sb.from('images').select('url,resolution').eq('id', job.image_id).single()
+              const signed = await sb.storage.from('generated').createSignedUrl(String(im.data?.url || ''), 3600)
               if (!signed.data?.signedUrl) throw new Error('sign')
-              img = { url: signed.data.signedUrl, res: String(im.data?.resolution || '') }
+              tile.status = 'done'
+              tile.url = signed.data.signedUrl
+              tile.res = String(im.data?.resolution || '')
+              publishTiles()
+              return
             }
           }
-          if (!img) await new Promise((x) => window.setTimeout(x, 1500))
+          await new Promise((x) => window.setTimeout(x, 1500))
         }
-        if (!img) throw new Error('timeout')
-        urls.push(img.url)
-        if (!resultMeta && img.res) setResultMeta(img.res)
-        setResultUrls([...urls])
+        throw new Error('timeout')
       }
+      // the retry button on a failed image reuses this runner and the same reference photo
+      retryRef.current = async (tile: Tile) => {
+        try { await runOne(tile) } catch (e) { failTile(tile, e) }
+        settle(tilesRef.current)
+      }
+
+      // Three workers share one queue: a worker keeps its slot until its own image is finished, so at most
+      // CONCURRENCY images are ever in flight and the rest start as slots free up.
+      let dead = false
+      const queue = [...list]
+      const worker = async () => {
+        while (!dead) {
+          const tile = queue.shift()
+          if (!tile) return
+          try {
+            await runOne(tile)
+          } catch (e) {
+            failTile(tile, e)
+            // a revoked session fails every image the same way: stop handing out work instead of repeating it
+            if (String((e as Error)?.message || '') === 'auth') { dead = true; return }
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, list.length) }, worker))
+
       // the header pill is rendered from a profile read that happened on mount: refresh it from the row
-      const fresh = await cl.sb.from('profiles').select('credits').eq('id', cl.user.id).maybeSingle()
+      const fresh = await sb.from('profiles').select('credits').eq('id', uid).maybeSingle()
       const left = fresh?.data?.credits
       if (typeof left === 'number') {
         writeHdr({ credits: left })
@@ -381,20 +542,24 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       }
       setProgress(100)
       setRunning(false)
-      setDone(true)
+      settle(list)
+      if (dead) {
+        // a dead session cannot be repaired from here, and every later action would fail the same way:
+        // clear it so the app goes back to the sign-in form instead of looking alive
+        await endSession()
+        setGenErr(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.'))
+        setReal(false)
+      } else if (!list.some((tl) => tl.status === 'done')) {
+        // nothing landed: each failure is on the tiles, and the line says nothing was charged
+        setGenErr(t('تعذّر إنشاء الصور. لم يُخصم رصيد. حاول مرة أخرى.', 'We could not create the images. No credits were used. Please try again.'))
+        setReal(false)
+      }
     } catch (e) {
       const why = String((e as Error)?.message || '')
       // technical reasons stay in the jobs table for the admin; the user gets plain words
       const lostSession = why === 'auth'
-      // close the sessions this run opened: no job was created, so the server never touched them
-      if (opened.length) {
-        try {
-          await cl.sb.from('sessions').update({ status: 'failed', error: why || 'failed' }).in('id', opened)
-        } catch { /* the row stays pending if even this fails; the message below still tells the user */ }
-      }
       if (lostSession) {
-        // a dead session cannot be repaired from here, and every later action would fail the same way:
-        // clear it so the app goes back to the sign-in form instead of looking alive
+        // a dead session cannot be repaired from here: clear it so the app goes back to the sign-in form
         await endSession()
       }
       setGenErr(lostSession
@@ -410,6 +575,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked(startPoses()); setSavedId(false); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta('') }
   const results = looks.slice(0, Math.max(2, picked.length))
   const shown = resultUrls.length ? resultUrls.map((u, i) => ({ id: 'gen-' + i, img: u })) : results
+  // how many images of the run have settled, and how many failed: both are read off the tiles, never counted ahead
+  const settledCount = tiles.filter((tl) => tl.status === 'done' || tl.status === 'fail').length
+  const failedCount = tiles.filter((tl) => tl.status === 'fail').length
   const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
   const cost = picked.length * unit
   const short = !embedded && balance !== null && cost > balance
@@ -714,12 +882,15 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   : <>رصيدك المتاح ({balance}) أقل من تكلفة الجلسة ({cost}). قلّل الوضعيات أو الجودة، أو <Link to="/app/billing" className="underlined">أضف رصيداً</Link>.</>}
               </div>
             )}
-            {running && (
+            {(running || (real && failedCount > 0)) && (
               <div style={{ marginTop: 18 }}>
                 <div className="progress"><i style={{ width: `${progress}%` }} /></div>
                 <div className="small muted" style={{ marginTop: 8 }} role="status">
-                  {runAt.n > 1 ? t(`جارٍ إنشاء الإطلالة ${runAt.i + 1} من ${runAt.n}…`, `Creating look ${runAt.i + 1} of ${runAt.n}…`) : t('جارٍ إنشاء الإطلالة…', 'Creating your look…')} {progress}%
+                  {tiles.length > 1
+                    ? t(`${settledCount} من ${tiles.length} اكتملت…`, `${settledCount} of ${tiles.length} finished…`)
+                    : t('جارٍ إنشاء الإطلالة…', 'Creating your look…')} {progress}%
                 </div>
+                {tiles.length > 0 && tileGrid(tiles)}
               </div>
             )}
             {/* a failed start has to be visible where the button is, not only on the results screen */}
@@ -739,7 +910,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <div className="row between wrapflex" style={{ marginBottom: 14, gap: 10 }}>
               <div>
-                <h2 style={{ fontSize: '1.4rem' }}>{t('النتيجة', 'Result')} · {looksLabel(shown.length, lang)}</h2>
+                <h2 style={{ fontSize: '1.4rem' }}>{t('النتيجة', 'Result')} · {looksLabel(tiles.length ? tiles.filter((tl) => tl.status === 'done').length : shown.length, lang)}</h2>
                 <p className="small muted" style={{ marginTop: 4 }}>{t(model.name)} · {tv(bg)} · {quality}</p>
               </div>
               <div className="row gap-8">
@@ -758,15 +929,19 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               </div>
             </div>
             <div className="grid g3" style={{ gap: 10 }}>
-              {shown.map((r, i) => (
-                <div key={r.id} className="plate plate--3x4" style={resultUrls.length ? { aspectRatio: ratio.replace(':', ' / ') } : undefined}>
-                  <img src={r.img} alt={t(`إطلالة ${i + 1}`, `Look ${i + 1}`)} loading="lazy" decoding="async" />
-                  <div className="plate__cap"><span>{tv(bg)}</span><span dir="ltr">{resultUrls.length ? resultMeta || quality : quality}</span></div>
-                </div>
-              ))}
+              {tiles.length
+                ? tileGrid(tiles)
+                : shown.map((r, i) => (
+                  <div key={r.id} className="plate plate--3x4" style={resultUrls.length ? { aspectRatio: ratio.replace(':', ' / ') } : undefined}>
+                    <img src={r.img} alt={t(`إطلالة ${i + 1}`, `Look ${i + 1}`)} loading="lazy" decoding="async" />
+                    <div className="plate__cap"><span>{tv(bg)}</span><span dir="ltr">{resultUrls.length ? resultMeta || quality : quality}</span></div>
+                  </div>
+                ))}
             </div>
             <div className="notice" style={{ marginTop: 16 }} role="status">
-              {genErr || note || (resultUrls.length ? t('صورة مولّدة من صورة منتجك، محفوظة في صوري.', 'Created from your product photo and saved in My images.') : t('الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.', 'These images come from a sample gallery. In the full version they are created from your own product photo.'))}
+              {genErr
+                || (failedCount > 0 ? t(`لم تُنشأ ${failedCount} من ${tiles.length} صور، ولم يُخصم رصيدها. تقدر تعيد المحاولة لكل صورة.`, `${failedCount} of ${tiles.length} images were not created, and their credits were not used. You can retry any of them.`) : '')
+                || note || (resultUrls.length ? t('صور مولّدة من صورة منتجك، محفوظة في صوري.', 'Created from your product photo and saved in My images.') : t('الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.', 'These images come from a sample gallery. In the full version they are created from your own product photo.'))}
             </div>
           </div>
         )}
