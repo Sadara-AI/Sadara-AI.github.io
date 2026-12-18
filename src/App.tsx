@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate as RouterNavigate, Route, Routes, useLocation } from 'react-router-dom'
-import { DocLang, Navigate, langOf, stripLang, withLang } from './i18n'
+import { DocLang, Navigate, langOf, stripLang, useT, withLang } from './i18n'
 import { faqsEn } from './en'
 import { SiteFooter, SiteHeader } from './components'
 import { useCloud } from './cloud'
@@ -151,10 +151,12 @@ function Seo() {
 
 function Marketing({ children }: { children: React.ReactNode }) {
   useReveal()
+  const t = useT()
   return (
     <>
+      <a href="#main-content" className="skip-link">{t('تخطي إلى المحتوى', 'Skip to content')}</a>
       <SiteHeader />
-      <main>{children}</main>
+      <main id="main-content" tabIndex={-1}>{children}</main>
       <SiteFooter />
     </>
   )
