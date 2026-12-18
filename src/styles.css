@@ -789,7 +789,7 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 
 /* the products page shows the same list as a grid of cards when he picks that view */
 /* one segmented control: same height as the sort select beside it, two equal halves, the active one filled */
-.viewtoggle { display: inline-flex; flex: 0 0 auto; align-items: stretch; gap: 2px; height: 42px; padding: 3px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
+.viewtoggle { display: inline-flex; flex: 0 0 auto; align-items: stretch; gap: 2px; height: 46px; padding: 3px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
 .viewtoggle__b { display: grid; place-items: center; width: 38px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); cursor: pointer; line-height: 0; }
 .viewtoggle__b .sd-ico { width: 17px; height: 17px; display: block; }
 .viewtoggle__b:hover { background: var(--paper-2); }
