@@ -382,7 +382,8 @@ export function Products() {
         </div>
       )}
 
-      {del && (
+      {/* the prompt goes to the page root: a transformed ancestor would trap a fixed overlay inside the list */}
+      {del && createPortal(
         <div className="confirm" role="dialog" aria-modal="true" aria-label={t('حذف المنتج', 'Delete product')} onMouseDown={(e) => { if (e.target === e.currentTarget && !delBusy) setDel(null) }}>
           <div className="confirm__box">
             <b className="confirm__t">{t('متأكد إنك عايز تحذف المنتج؟', 'Delete this product?')}</b>
@@ -394,7 +395,8 @@ export function Products() {
               <button type="button" className="btn btn--ghost btn--sm" disabled={delBusy} onClick={() => setDel(null)}>{t('إلغاء', 'Cancel')}</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </AppShell>
   )
