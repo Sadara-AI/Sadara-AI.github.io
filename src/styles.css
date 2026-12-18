@@ -788,17 +788,20 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .dshoot__txt small { margin-top: 2px; font-size: .74rem; color: var(--muted); }
 
 /* the products page shows the same list as a grid of cards when he picks that view */
-.viewtoggle { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
-.viewtoggle__b { display: grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
-.viewtoggle__b .sd-ico { width: 16px; height: 16px; }
-.viewtoggle__b[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* one segmented control: same height as the sort select beside it, two equal halves, the active one filled */
+.viewtoggle { display: inline-flex; flex: 0 0 auto; align-items: stretch; gap: 2px; height: 42px; padding: 3px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
+.viewtoggle__b { display: grid; place-items: center; width: 38px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); cursor: pointer; line-height: 0; }
+.viewtoggle__b .sd-ico { width: 17px; height: 17px; display: block; }
+.viewtoggle__b:hover { background: var(--paper-2); }
+.viewtoggle__b[aria-pressed="true"], .viewtoggle__b[aria-pressed="true"]:hover { background: var(--ink); color: var(--paper); }
 .rowacts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 12px; }
-.pcard { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); box-shadow: var(--shadow-card); overflow: hidden; }
-.pcard__img { display: block; aspect-ratio: 1 / 1; background: var(--paper-2); }
-.pcard__img img { width: 100%; height: 100%; object-fit: cover; }
-.pcard__img .sd-ico { display: block; width: 20px; height: 20px; margin: 0 auto; color: var(--muted); }
-.pcard__body { display: flex; flex-direction: column; padding: 9px 12px 4px; min-width: 0; }
+/* every card is the same shape: one photo ratio, then the text, then the actions pinned to the bottom */
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); align-items: stretch; gap: 12px; }
+.pcard { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); box-shadow: var(--shadow-card); overflow: hidden; }
+.pcard__img { display: grid; place-items: center; flex: 0 0 auto; aspect-ratio: 4 / 5; background: var(--paper-2); overflow: hidden; }
+.pcard__img img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.pcard__img .sd-ico { width: 20px; height: 20px; color: var(--muted); }
+.pcard__body { flex: 1 1 auto; display: flex; flex-direction: column; padding: 9px 12px 4px; min-width: 0; }
 .pcard__body b { font-size: .84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcard__body small { margin-top: 2px; font-size: .72rem; color: var(--muted); }
 .pcard__acts { display: flex; align-items: center; gap: 6px; padding: 8px 12px 12px; }
@@ -906,7 +909,7 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 }
 
 /* ---------- studio wizard: filters + pickers ---------- */
-.filters { display: flex; gap: 10px; flex-wrap: wrap; }
+.filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .search { position: relative; flex: 1 1 260px; display: block; }
 .search > .sd-ico { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
 .search .input { padding-inline-start: 38px; padding-inline-end: 36px; height: 42px; padding-block: 0; }
