@@ -591,6 +591,8 @@ a.card:hover { box-shadow: var(--shadow-pop); border-color: var(--line-2); trans
 
 /* The group upload: one control on the products page and in the new-session step, so it reads the same in both. */
 .bulk { display: flex; flex-direction: column; gap: 10px; }
+/* inside the wizard's pose grid the list after the card spans the whole row */
+.bulk__panel { grid-column: 1 / -1; }
 .bulk__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bulk__ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--sand); color: var(--accent); flex: 0 0 auto; }
 .bulk__txt { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; }

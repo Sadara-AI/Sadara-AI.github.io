@@ -2,7 +2,7 @@
 // a product in the account. The same control sits on the products page and on the new-session page, so it looks
 // and behaves the same in both. One image failing never loses the others: every row keeps its own outcome and
 // can be retried on its own.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Ico } from './components'
 import { useLang, useT } from './i18n'
 import { viewableImage } from './heic'
@@ -61,7 +61,11 @@ async function prepared(f: File): Promise<Blob> {
   return out
 }
 
-export function BulkUpload({ sb, uid, onSaved }: { sb: any; uid: string | null; onSaved: (n: number) => void }) {
+/**
+ * The control is the picker: the button opens the file dialog straight away, with nothing in between. The same
+ * label, icon and behaviour in every place it appears; the progress list only shows up once photos are chosen.
+ */
+export function BulkUpload({ sb, uid, onSaved, variant = 'button' }: { sb: any; uid: string | null; onSaved: (n: number) => void; variant?: 'button' | 'card' }) {
   const t = useT()
   const lang = useLang()
   const input = useRef<HTMLInputElement>(null)
@@ -149,30 +153,35 @@ export function BulkUpload({ sb, uid, onSaved }: { sb: any; uid: string | null; 
     void run([row])
   }
 
+  // a button somewhere else on the page (the empty state) opens this same picker instead of a second one
+  useEffect(() => {
+    const open = () => { if (!busy) input.current?.click() }
+    window.addEventListener('sadara:bulk-open', open)
+    return () => window.removeEventListener('sadara:bulk-open', open)
+  }, [busy])
+
   const settled = rows.filter((r) => r.status === 'done' || r.status === 'fail').length
   const doneCount = rows.filter((r) => r.status === 'done').length
   const failedRows = rows.filter((r) => r.status === 'fail')
 
-  return (
-    <div className="bulk">
-      <div className="bulk__head">
-        <span className="bulk__ico"><Ico name="image" /></span>
-        <div className="bulk__txt">
-          <b>{t('صور منتجاتك', 'Your product photos')}</b>
-          <small className="muted">{t(`اختر حتى ${BULK_MAX} صورة مرة واحدة، وكل صورة تصير منتجاً في حسابك.`, `Pick up to ${BULK_MAX} photos at once, and each one becomes a product in your account.`)}</small>
-        </div>
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => input.current?.click()}>
-          <Ico name="upload" />{t('اختر الصور', 'Choose photos')}
-        </button>
-        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={(e) => pick(e.target.files)} />
-      </div>
+  const trigger = variant === 'card' ? (
+    <button type="button" className="pick pick--bulk" onClick={() => input.current?.click()} disabled={busy}>
+      <span className="pick__img"><Ico name="upload" /></span>
+      <span className="pick__meta"><b>{t('ارفع صور منتجاتك', 'Upload your product photos')}</b><small>{t(`حتى ${BULK_MAX} صورة مرة واحدة`, `Up to ${BULK_MAX} photos at once`)}</small></span>
+    </button>
+  ) : (
+    <button type="button" className="btn btn--ghost btn--sm" onClick={() => input.current?.click()} disabled={busy}>
+      <Ico name="upload" />{t('ارفع صور منتجاتك', 'Upload your product photos')}
+    </button>
+  )
 
+  const body = (
+    <>
       {over > 0 && (
         <p className="tiny muted" role="status">
           {t(`اخترت ${over} صورة. نأخذ أول ${BULK_MAX} في المرة، وترفع الباقي بعدها.`, `You picked ${over} photos. We take the first ${BULK_MAX} now; upload the rest after.`)}
         </p>
       )}
-
       {rows.length > 0 && (
         <>
           <div className="bulk__bar">
@@ -204,8 +213,30 @@ export function BulkUpload({ sb, uid, onSaved }: { sb: any; uid: string | null; 
           </ul>
         </>
       )}
-
       {summary && <p className={`panel__msg${failedRows.length ? ' is-err' : ' is-ok'}`} role="status">{summary}</p>}
+    </>
+  )
+
+  const hidden = (
+    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={(e) => pick(e.target.files)} />
+  )
+
+  // in the wizard the trigger is a card in the pose grid, so the list after it spans the whole row
+  if (variant === 'card') {
+    return (
+      <>
+        {trigger}
+        {hidden}
+        {(rows.length > 0 || over > 0 || summary) && <div className="bulk bulk__panel">{body}</div>}
+      </>
+    )
+  }
+
+  return (
+    <div className="bulk">
+      {trigger}
+      {hidden}
+      {body}
     </div>
   )
 }
