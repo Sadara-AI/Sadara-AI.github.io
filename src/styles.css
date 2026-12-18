@@ -916,8 +916,8 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pick__drop small { font-size: .72rem; }
 .pick--upload:not(.is-on):hover .pick__drop .sd-ico { color: var(--clay); }
 /* the upload box stands on its own above the products grid, full width at every size */
-.pickbar { margin-bottom: 14px; }
-.pick--wide { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
+.pickbar { width: 100%; margin-bottom: 14px; }
+.pick--wide { width: 100%; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
 .pick--wide .pick__img { width: 56px; height: 56px; aspect-ratio: auto; flex: 0 0 auto; border: 0; border-radius: 10px; overflow: hidden; background: var(--paper); }
 .pick--wide .pick__meta { flex: 1 1 auto; min-width: 0; border-top: 0; padding: 0; }
 .pick--wide .pick__meta small { text-align: start; }
