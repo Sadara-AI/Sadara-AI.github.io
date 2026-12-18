@@ -187,7 +187,6 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   // the products saved in the account: the wizard offers them first, and the bulk box adds to them
   const [mine, setMine] = useState<{ id: string; name: string; img: string }[]>([])
   const [mineName, setMineName] = useState('')
-  const [showBulk, setShowBulk] = useState(false)
   const cl = useCloud()
   const [real, setReal] = useState(false)
   const [resultUrls, setResultUrls] = useState<string[]>([])
@@ -652,10 +651,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <span className="pick__meta"><b>{upload ? t('صورة من جهازك', 'Photo from your device') : t('منتج جديد', 'New product')}</b><small>{upload ? t('اضغط للتغيير', 'Click to change') : t('JPG أو PNG أو HEIC', 'JPG, PNG or HEIC')}</small></span>
                 {upload && <span className="pick__check"><Ico name="check" /></span>}
               </button>
-              <button type="button" className="pick pick--bulk" onClick={() => setShowBulk((v) => !v)} aria-expanded={showBulk}>
-                <span className="pick__img"><Ico name="image" /></span>
-                <span className="pick__meta"><b>{t('صور منتجاتك', 'Your product photos')}</b><small>{t('حتى 20 صورة مرة واحدة', 'Up to 20 photos at once')}</small></span>
-              </button>
+              <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="card" />
               <input ref={fileRef} type="file" accept="image/*,.heic,.heif" hidden onChange={async (e) => {
                 const f = e.target.files?.[0]
                 e.target.value = '' // picking the same file again still fires
@@ -690,11 +686,6 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 )
               })}
             </div>
-            {showBulk && (
-              <div style={{ marginTop: 14 }}>
-                <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} />
-              </div>
-            )}
             {prep === 'err' && <p className="field__err" role="status" style={{ marginTop: 10 }}>{t('تعذّرت قراءة الصورة. جرّب صورة أخرى بصيغة JPG أو PNG أو HEIC.', 'We could not read that photo. Try another one in JPG, PNG or HEIC.')}</p>}
             {!demoMode && !upload && !mine.length && (
               <div className="empty-mini">
