@@ -2,7 +2,7 @@
 // a product in the account. The same control sits on the products page and on the new-session page, so it looks
 // and behaves the same in both. One image failing never loses the others: every row keeps its own outcome and
 // can be retried on its own.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { Ico } from './components'
 import { useLang, useT } from './i18n'
 import { viewableImage } from './heic'
@@ -65,7 +65,15 @@ async function prepared(f: File): Promise<Blob> {
  * The control is the picker: the button opens the file dialog straight away, with nothing in between. The same
  * label, icon and behaviour in every place it appears; the progress list only shows up once photos are chosen.
  */
-export function BulkUpload({ sb, uid, onSaved, variant = 'button' }: { sb: any; uid: string | null; onSaved: (n: number) => void; variant?: 'button' | 'card' }) {
+export function BulkUpload({ sb, uid, onSaved, variant = 'button', controller }: {
+  sb: any
+  uid: string | null
+  onSaved: (n: number) => void
+  /** 'button' on its own, 'card' as a tile in a grid, 'hidden' when another control opens the picker */
+  variant?: 'button' | 'card' | 'hidden'
+  /** lets a page open this same picker from its own control, so the progress list lives in one place */
+  controller?: MutableRefObject<{ pick: (files: File[]) => void } | null>
+}) {
   const t = useT()
   const lang = useLang()
   const input = useRef<HTMLInputElement>(null)
@@ -131,7 +139,7 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button' }: { sb: any; 
       : t(`حفظنا ${saved} منتجات في حسابك.`, `Saved ${saved} products to your account.`))
   }
 
-  const pick = (files: FileList | null) => {
+  const pick = (files: FileList | File[] | null) => {
     const all = Array.from(files || [])
     const keep = all.slice(0, BULK_MAX)
     setOver(all.length > BULK_MAX ? all.length : 0)
@@ -152,6 +160,15 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button' }: { sb: any; 
     patch(row.key, { status: 'wait', err: undefined })
     void run([row])
   }
+
+  // the studio's own photo box hands its files here, so there is only ever one progress list on the page
+  const pickRef = useRef(pick)
+  pickRef.current = pick
+  useEffect(() => {
+    if (!controller) return
+    controller.current = { pick: (files: File[]) => pickRef.current(files) }
+    return () => { controller.current = null }
+  }, [controller])
 
   // a button somewhere else on the page (the empty state) opens this same picker instead of a second one
   useEffect(() => {
@@ -220,6 +237,16 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button' }: { sb: any; 
   const hidden = (
     <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={(e) => pick(e.target.files)} />
   )
+
+  // the page's own control opens the picker: no trigger of our own, only the list once photos are chosen
+  if (variant === 'hidden') {
+    return (
+      <>
+        {hidden}
+        {(rows.length > 0 || over > 0 || summary) && <div className="bulk bulk__panel">{body}</div>}
+      </>
+    )
+  }
 
   // in the wizard the trigger is a card in the pose grid, so the list after it spans the whole row
   if (variant === 'card') {
