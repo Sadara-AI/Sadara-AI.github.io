@@ -228,6 +228,12 @@ export function Products() {
   const [group, setGroup] = useState('الكل')
   const [sort, setSort] = useState('recent')
   const [showImport, setShowImport] = useState(() => new URLSearchParams(loc.search).has('import'))
+  // the chosen way of showing the products, kept as he moves between pages
+  const [view, setView] = useState<'list' | 'grid'>(() => (localStorage.getItem('sadara:products-view') === 'grid' ? 'grid' : 'list'))
+  const setViewP = (v: 'list' | 'grid') => { setView(v); try { localStorage.setItem('sadara:products-view', v) } catch { /* private mode */ } }
+  const [del, setDel] = useState<Item | null>(null)
+  const [delBusy, setDelBusy] = useState(false)
+  const [delErr, setDelErr] = useState('')
   const t = useT()
   const tx = useTx()
   const lang = useLang()
@@ -266,6 +272,17 @@ export function Products() {
     return out
   }, [base, q, group, sort, tab, tx, lang])
   const switchTab = (t: 'mine' | 'demo') => { setTab(t); setGroup('الكل'); setQ('') }
+  // deleting a product takes two taps: the bin opens this, and only «احذف» removes the row
+  const removeProduct = async () => {
+    if (!del || cl.status !== 'in' || delBusy) return
+    setDelBusy(true); setDelErr('')
+    const { error } = await cl.sb.from('products').delete().eq('id', del.id).eq('user_id', cl.user!.id)
+    if (error) { setDelBusy(false); setDelErr(t('تعذّر الحذف. أعد المحاولة.', 'Could not delete it. Try again.')); return }
+    // the stored photo goes with it; a missing file never blocks the delete
+    const m = /\/storage\/v1\/object\/public\/products\/(.+)$/.exec(del.img || '')
+    if (m) { try { await cl.sb.storage.from('products').remove([decodeURIComponent(m[1])]) } catch { /* best effort */ } }
+    setDelBusy(false); setDel(null); load()
+  }
   const filtersOn = !!q || group !== 'الكل'
   const loading = tab === 'mine' && (cl.status === 'loading' || (cl.status === 'in' && rows === null))
 
@@ -284,6 +301,10 @@ export function Products() {
             <option value="recent">{t('الأحدث', 'Newest')}</option>
             <option value="name">{t('الاسم', 'Name')}</option>
           </select>
+          <div className="viewtoggle" role="group" aria-label={t('طريقة العرض', 'Display')}>
+            <button type="button" className="viewtoggle__b" aria-pressed={view === 'list'} aria-label={t('عرض قائمة', 'List view')} title={t('عرض قائمة', 'List view')} onClick={() => setViewP('list')}><Ico name="list" /></button>
+            <button type="button" className="viewtoggle__b" aria-pressed={view === 'grid'} aria-label={t('عرض شبكة', 'Grid view')} title={t('عرض شبكة', 'Grid view')} onClick={() => setViewP('grid')}><Ico name="grid" /></button>
+          </div>
         </div>
       </div>
       {base.length > 0 && (
@@ -316,6 +337,22 @@ export function Products() {
         </div>
       ) : !list.length ? (
         <div className="empty-mini"><Ico name="search" /><b>{t('لا منتجات تطابق البحث', 'No products match your search')}</b><button type="button" className="btn btn--ghost btn--sm" onClick={() => { setQ(''); setGroup('الكل') }}>{t('مسح الفلاتر', 'Clear filters')}</button></div>
+      ) : view === 'grid' ? (
+        <div className="pgrid">
+          {list.map((p) => (
+            <article key={p.id} className="pcard">
+              <span className="pcard__img">{p.img ? <img src={p.img} alt="" loading="lazy" /> : <Ico name="image" />}</span>
+              <div className="pcard__body">
+                <b>{tx(p.name)}</b>
+                <small>{tx(p.group)}{p.sku ? <span dir="ltr"> · {p.sku}</span> : null}</small>
+              </div>
+              <div className="pcard__acts">
+                <Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" />{t('ابدأ جلسة', 'Start a session')}</Link>
+                {!p.demo && <button type="button" className="iconbtn" onClick={() => { setDel(p); setDelErr('') }} aria-label={t('احذف المنتج', 'Delete product')} title={t('احذف المنتج', 'Delete product')}><Ico name="trash" /></button>}
+              </div>
+            </article>
+          ))}
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="table ptable">
@@ -332,11 +369,31 @@ export function Products() {
                   <td className="hide-sm"><span dir="ltr" className="muted small">{p.sku || '—'}</span></td>
                   <td className="hide-sm"><span className={`tag${p.demo ? '' : ' tag--pine'}`}>{p.demo ? t('تجريبي', 'Demo') : tx(p.group)}</span></td>
                   <td className="hide-sm muted small">{p.demo ? '—' : fd(p.date)}</td>
-                  <td className="ptable__act"><Link to={p.studio} className="btn btn--ghost btn--sm" aria-label={t('أنشئ صوراً', 'Create images')}><Ico name="camera" /><span className="btn__txt">{t('أنشئ صوراً', 'Create images')}</span></Link></td>
+                  <td className="ptable__act">
+                    <div className="rowacts">
+                      <Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" /><span className="btn__txt">{t('ابدأ جلسة', 'Start a session')}</span></Link>
+                      {!p.demo && <button type="button" className="iconbtn" onClick={() => { setDel(p); setDelErr('') }} aria-label={t('احذف المنتج', 'Delete product')} title={t('احذف المنتج', 'Delete product')}><Ico name="trash" /></button>}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {del && (
+        <div className="confirm" role="dialog" aria-modal="true" aria-label={t('حذف المنتج', 'Delete product')} onMouseDown={(e) => { if (e.target === e.currentTarget && !delBusy) setDel(null) }}>
+          <div className="confirm__box">
+            <b className="confirm__t">{t('متأكد إنك عايز تحذف المنتج؟', 'Delete this product?')}</b>
+            <span className="confirm__p">{tx(del.name)}</span>
+            <span className="confirm__p">{t('هيتشال من منتجاتك، وجلسته مش هتتأثر.', 'It leaves your products; its sessions are not affected.')}</span>
+            {delErr && <span className="field__err" role="status">{delErr}</span>}
+            <div className="confirm__acts">
+              <button type="button" className="btn btn--danger btn--sm" disabled={delBusy} onClick={removeProduct}>{delBusy ? t('جارٍ الحذف…', 'Deleting…') : t('احذف', 'Delete')}</button>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={delBusy} onClick={() => setDel(null)}>{t('إلغاء', 'Cancel')}</button>
+            </div>
+          </div>
         </div>
       )}
     </AppShell>
