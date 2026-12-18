@@ -721,8 +721,36 @@
             field(s, 'trial_credits', 'رصيد الترحيب عند إنشاء حساب', 'number', '150', 'يُمنح مرة واحدة لكل حساب جديد. هذا ليس حد التجربة من برة.') +
           '</div></section>' +
         '<div class="a-savebar is-on a-savebar--sticky"><span class="a-muted" id="a-settings-msg">احفظ لتطبيق التغييرات على كل المستخدمين.</span>' +
-          '<div><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الإعدادات</button></div></div>' +
+          '<div><button class="a-btn a-btn--primary" type="submit" disabled>' + ico('check') + 'حفظ الإعدادات</button></div></div>' +
       '</form>';
+  }
+
+  // The save button means "there are changes to save": it starts disabled, turns on the moment a field differs
+  // from the value the page loaded, and goes back off when the field is put back or the settings are saved.
+  function settingsDirtyWatch() {
+    var sf = document.getElementById('a-settings');
+    if (!sf) return;
+    var btn = sf.querySelector('button[type=submit]');
+    if (!btn) return;
+    var keys = ['openrouter_api_key', 'generation_model', 'trial_credits', 'trial_model', 'trial_daily_cap'];
+    var snap = {};
+    keys.forEach(function (k) { var el = sf.elements[k]; if (el) snap[k] = String(el.value == null ? '' : el.value); });
+    var clear = sf.elements['openrouter_api_key__clear'];
+    var clearSnap = clear ? !!clear.checked : false;
+    function check() {
+      var dirty = false;
+      keys.forEach(function (k) {
+        var el = sf.elements[k];
+        if (el && String(el.value == null ? '' : el.value) !== snap[k]) dirty = true;
+      });
+      if (clear && !!clear.checked !== clearSnap) dirty = true;
+      btn.disabled = !dirty;
+      var bar = sf.querySelector('.a-savebar');
+      if (bar) bar.classList.toggle('is-dirty', dirty);
+    }
+    sf.addEventListener('input', check);
+    sf.addEventListener('change', check);
+    check();
   }
 
   function saveSettings(sf) {
@@ -758,6 +786,7 @@
       var err = (res || []).filter(function (r) { return r && r.error; })[0];
       if (err) throw err.error;
       toast('تم حفظ الإعدادات.');
+      btn.disabled = true;
       setTimeout(function () { boot(); }, 600);
     }).catch(function (e) {
       btn.disabled = false;
@@ -781,6 +810,7 @@
   }
 
   function wire() {
+    settingsDirtyWatch();
     var shell = host.querySelector('.a-shell');
     if (!shell || shell.__wired) return;
     shell.__wired = true;
