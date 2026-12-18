@@ -206,6 +206,19 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
   ].join(' ');
 }
 
+/**
+ * A session row is created by the wizard before it asks for an image. When the request is refused, nothing else
+ * would ever touch that row and it would sit as «pending» in the admin forever, so it is closed here with the
+ * reason. The owner check is repeated in the filter: a refused request must never write to someone else's row.
+ */
+async function closeSession(admin: any, sessionId: string | undefined, userId: string, reason: string) {
+  if (!sessionId) return;
+  await admin.from('sessions')
+    .update({ status: 'failed', error: reason.slice(0, 300) })
+    .eq('id', sessionId)
+    .eq('user_id', userId);
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 }
@@ -272,18 +285,28 @@ async function runJob(admin: any, job: any) {
     const refs = refUrl ? [{ type: 'image_url', image_url: { url: refUrl } }] : [];
 
     await stage(admin, jobId, 'sent');
-    const r = await fetch('https://openrouter.ai/api/v1/images', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://studio.sadara-ai.com',
-        'X-Title': 'Sadara Studio'
-      },
-      body: JSON.stringify({ model, prompt, input_references: refs, response_format: 'url', ...sizing })
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data?.error?.message ?? `openrouter_${r.status}`);
+    // Several images of one shoot are in flight at once, and the provider answers 429 when it wants fewer of them:
+    // wait and send again instead of failing the image. A 429 or a 5xx made no image, so a retry never bills twice.
+    let r: Response | null = null;
+    let data: any = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      r = await fetch('https://openrouter.ai/api/v1/images', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://studio.sadara-ai.com',
+          'X-Title': 'Sadara Studio'
+        },
+        body: JSON.stringify({ model, prompt, input_references: refs, response_format: 'url', ...sizing })
+      });
+      try { data = await r.json(); } catch (_) { data = null; }
+      if (r.ok) break;
+      if ((r.status !== 429 && r.status < 500) || attempt === 2) break;
+      await new Promise((x) => setTimeout(x, attempt === 0 ? 2000 : 6000));
+      await stage(admin, jobId, 'sent');
+    }
+    if (!r || !r.ok) throw new Error(data?.error?.message ?? `openrouter_${r?.status}`);
     const mediaUrl: string | null = data?.data?.[0]?.url ?? null;
     const mediaType: string = data?.data?.[0]?.media_type ?? 'image/png';
     if (!mediaUrl) throw new Error('no_image_returned');
@@ -419,7 +442,10 @@ Deno.serve(async (req) => {
     .select('key,value')
     .in('key', ['generation_enabled']);
   const enabled = (settings ?? []).find((s: any) => s.key === 'generation_enabled');
-  if (String(enabled?.value ?? 'true') !== 'true') return json({ ok: false, reason: 'disabled' });
+  if (String(enabled?.value ?? 'true') !== 'true') {
+    await closeSession(admin, sessionId, userId, 'disabled');
+    return json({ ok: false, reason: 'disabled' });
+  }
 
   const { data: session } = await admin
     .from('sessions')
@@ -447,16 +473,28 @@ Deno.serve(async (req) => {
     if (!caps.qualities.includes(quality)) quality = caps.qualities[caps.qualities.length - 1];
   } else {
     // refuse a shape or quality the active model cannot make, before any credit is reserved
-    if (!caps.ratios.includes(ratio)) return json({ ok: false, reason: 'ratio', ratios: caps.ratios }, 400);
-    if (!caps.qualities.includes(quality)) return json({ ok: false, reason: 'quality', qualities: caps.qualities }, 400);
+    if (!caps.ratios.includes(ratio)) {
+      await closeSession(admin, sessionId, userId, 'ratio');
+      return json({ ok: false, reason: 'ratio', ratios: caps.ratios }, 400);
+    }
+    if (!caps.qualities.includes(quality)) {
+      await closeSession(admin, sessionId, userId, 'quality');
+      return json({ ok: false, reason: 'quality', qualities: caps.qualities }, 400);
+    }
   }
   const cost = creditCost(quality);
 
   const reserved = await admin.rpc('reserve_credits', {
     p_user: userId, p_cost: cost, p_session: sessionId
   });
-  if (reserved.error) return json({ ok: false, reason: 'credits', detail: reserved.error.message }, 500);
-  if (reserved.data === null) return json({ ok: false, reason: 'credits' }, 402);
+  if (reserved.error) {
+    await closeSession(admin, sessionId, userId, 'credits');
+    return json({ ok: false, reason: 'credits', detail: reserved.error.message }, 500);
+  }
+  if (reserved.data === null) {
+    await closeSession(admin, sessionId, userId, 'credits');
+    return json({ ok: false, reason: 'credits' }, 402);
+  }
   const creditsLeft = Number(reserved.data);
 
   const { data: job, error: jobErr } = await admin.from('jobs').insert({
@@ -473,6 +511,7 @@ Deno.serve(async (req) => {
   }).select('id').single();
 
   if (jobErr || !job) {
+    await closeSession(admin, sessionId, userId, 'job');
     await admin.rpc('refund_credits', {
       p_user: userId, p_cost: cost, p_session: sessionId, p_reason: 'refund_no_job'
     });
