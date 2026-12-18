@@ -915,6 +915,14 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pick__drop b { font-size: .84rem; color: var(--ink); }
 .pick__drop small { font-size: .72rem; }
 .pick--upload:not(.is-on):hover .pick__drop .sd-ico { color: var(--clay); }
+/* the upload box stands on its own above the products grid, full width at every size */
+.pickbar { margin-bottom: 14px; }
+.pick--wide { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
+.pick--wide .pick__img { width: 56px; height: 56px; aspect-ratio: auto; flex: 0 0 auto; border: 0; border-radius: 10px; overflow: hidden; background: var(--paper); }
+.pick--wide .pick__meta { flex: 1 1 auto; min-width: 0; border-top: 0; padding: 0; }
+.pick--wide .pick__meta small { text-align: start; }
+.pick--wide .pick__check { position: static; margin-inline-start: auto; }
+.pick--wide .pick__drop { flex-direction: row; }
 .empty-mini { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; margin-top: 12px; border: 1px dashed var(--line-2); border-radius: var(--radius); color: var(--muted); text-align: center; }
 .empty-mini .sd-ico { width: 22px; height: 22px; }
 .empty-mini b { color: var(--ink); font-size: .9rem; }
