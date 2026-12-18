@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { looks, models, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
 import { BulkUpload } from '../bulkupload'
+import { ProductCard } from '../productcard'
 import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
 import { plansEn } from '../en'
 
@@ -340,17 +341,15 @@ export function Products() {
       ) : view === 'grid' ? (
         <div className="pgrid">
           {list.map((p) => (
-            <article key={p.id} className="pcard">
-              <span className="pcard__img">{p.img ? <img src={p.img} alt="" loading="lazy" /> : <Ico name="image" />}</span>
-              <div className="pcard__body">
-                <b>{tx(p.name)}</b>
-                <small>{tx(p.group)}{p.sku ? <span dir="ltr"> · {p.sku}</span> : null}</small>
-              </div>
-              <div className="pcard__acts">
-                <Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" />{t('ابدأ جلسة', 'Start a session')}</Link>
-                {!p.demo && <button type="button" className="iconbtn" onClick={() => { setDel(p); setDelErr('') }} aria-label={t('احذف المنتج', 'Delete product')} title={t('احذف المنتج', 'Delete product')}><Ico name="trash" /></button>}
-              </div>
-            </article>
+            <ProductCard
+              key={p.id}
+              img={p.img}
+              name={tx(p.name)}
+              sub={<>{tx(p.group)}{p.sku ? <span dir="ltr"> · {p.sku}</span> : null}</>}
+            >
+              <Link to={p.studio} className="btn btn--ghost btn--sm"><Ico name="camera" />{t('ابدأ جلسة', 'Start a session')}</Link>
+              {!p.demo && <button type="button" className="iconbtn" onClick={() => { setDel(p); setDelErr('') }} aria-label={t('احذف المنتج', 'Delete product')} title={t('احذف المنتج', 'Delete product')}><Ico name="trash" /></button>}
+            </ProductCard>
           ))}
         </div>
       ) : (

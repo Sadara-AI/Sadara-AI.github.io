@@ -9,6 +9,7 @@ const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
 import { BULK_MAX, BulkUpload } from '../bulkupload'
+import { ProductCard } from '../productcard'
 
 /** An image that falls back to a quiet placeholder instead of a broken-image icon. */
 function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
@@ -185,7 +186,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [picked, setPicked] = useState<string[]>(startPoses)
   const [savedId, setSavedId] = useState<false | 'ok' | 'auth' | 'err'>(false)
   // the products saved in the account: the wizard offers them first, and the bulk box adds to them
-  const [mine, setMine] = useState<{ id: string; name: string; img: string }[]>([])
+  const [mine, setMine] = useState<{ id: string; name: string; img: string; src: string; sku: string }[]>([])
+  // the picker's own filters: a name or code search and a source filter, the same pair the products page has
+  const [fq, setFq] = useState('')
+  const [fsrc, setFsrc] = useState<'all' | 'manual' | 'shopify' | 'demo'>('all')
   const [mineName, setMineName] = useState('')
   const cl = useCloud()
   const [real, setReal] = useState(false)
@@ -287,12 +291,15 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     return () => { gone = true }
   }, [cl.status, cl.sb])
   /** The account's own products, so a photo saved on the products page can start a session here. */
+  const fqNorm = fq.trim().toLowerCase()
+  const mineView = useMemo(() => mine.filter((p) => (fsrc === 'all' || fsrc === p.src) && (!fqNorm || (p.name + ' ' + p.sku).toLowerCase().includes(fqNorm))), [mine, fsrc, fqNorm])
+  const demoView = useMemo(() => (!demoMode || (fsrc !== 'all' && fsrc !== 'demo') ? [] : filteredProducts.filter((p) => !fqNorm || (t(p.name) + ' ' + p.sku).toLowerCase().includes(fqNorm)).slice(0, limit)), [demoMode, fsrc, filteredProducts, fqNorm, limit, t])
   const loadMine = () => {
     if (cl.status !== 'in' || !cl.sb) { setMine([]); return }
-    cl.sb.from('products').select('id,title,image_url,created_at').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(200)
-      .then((r: { error?: unknown; data?: { id: string; title?: string; image_url?: string }[] }) => {
+    cl.sb.from('products').select('id,title,image_url,created_at,source,sku').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(200)
+      .then((r: { error?: unknown; data?: { id: string; title?: string; image_url?: string; source?: string; sku?: string }[] }) => {
         if (r.error) return
-        setMine((r.data || []).filter((p) => isHttps(p.image_url)).map((p) => ({ id: String(p.id), name: String(p.title || ''), img: String(p.image_url) })))
+        setMine((r.data || []).filter((p) => isHttps(p.image_url)).map((p) => ({ id: String(p.id), name: String(p.title || ''), img: String(p.image_url), src: p.source === 'shopify' || p.source === 'salla' ? 'shopify' : 'manual', sku: String(p.sku || '') })))
       })
   }
   useEffect(() => { loadMine() }, [cl.status, cl.user?.id])
@@ -673,30 +680,51 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               }} />
             </div>
             <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="hidden" controller={bulkCtl} />
+            <div className="filters picks__filters">
+              <input className="input" type="search" value={fq} onChange={(e) => setFq(e.target.value)} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} aria-label={t('ابحث في المنتجات', 'Search products')} />
+              <label className="sr-only" htmlFor="pick-src">{t('مصدر المنتج', 'Product source')}</label>
+              <select id="pick-src" className="select filters__select" value={fsrc} onChange={(e) => setFsrc(e.target.value as 'all' | 'manual' | 'shopify' | 'demo')}>
+                <option value="all">{t('كل المصادر', 'All sources')}</option>
+                <option value="manual">{t('يدوي', 'Manual')}</option>
+                <option value="shopify">{t('شوبيفاي', 'Shopify')}</option>
+                <option value="demo">{t('منتجات تجريبية', 'Sample products')}</option>
+              </select>
+            </div>
             <div className="picks">
-              {mine.map((p) => {
+              {mineView.map((p) => {
                 const on = chosenId === p.id
                 return (
-                  <button key={p.id} onClick={() => { setUpload(p.img); setChosenId(p.id); setMineName(p.name); setDemoMode(false) }} className={`pick${on ? ' is-on' : ''}`} aria-pressed={on}>
-                    <span className="pick__img"><Photo src={p.img} /></span>
-                    <span className="pick__meta"><b>{p.name || t('منتج', 'Product')}</b><small>{t('من حسابك', 'From your account')}</small></span>
-                    {on && <span className="pick__check"><Ico name="check" /></span>}
-                  </button>
+                  <ProductCard
+                    key={p.id}
+                    img={p.img}
+                    name={p.name || t('منتج', 'Product')}
+                    sub={p.src === 'shopify' ? t('شوبيفاي · من حسابك', 'Shopify · from your account') : t('يدوي · من حسابك', 'Manual · from your account')}
+                    selected={on}
+                    onClick={() => { setUpload(p.img); setChosenId(p.id); setMineName(p.name); setDemoMode(false) }}
+                  />
                 )
               })}
-              {demoMode && filteredProducts.slice(0, limit).map((p) => {
+              {demoView.map((p) => {
                 const on = productId === p.id && !upload
                 return (
-                  <button key={p.id} onClick={() => pickProduct(p.id)} className={`pick${on ? ' is-on' : ''}`} aria-pressed={on}>
-                    <span className="pick__img"><Photo src={p.img} /></span>
-                    <span className="pick__meta"><b>{t(p.name)}</b><small><span>{t(p.category)}</span><span dir="ltr">{p.sku}</span></small></span>
-                    {demoMode && <span className="pick__badge pick__badge--demo">{t('تجريبي', 'Sample')}</span>}
-                    {p.status !== 'جاهز' && <span className="pick__badge">{tv(p.status)}</span>}
-                    {on && <span className="pick__check"><Ico name="check" /></span>}
-                  </button>
+                  <ProductCard
+                    key={p.id}
+                    img={p.img}
+                    name={t(p.name)}
+                    sub={<><span>{t(p.category)}</span><span dir="ltr">{p.sku}</span></>}
+                    badges={<span className="pcard__badge pcard__badge--demo">{t('تجريبي', 'Sample')}</span>}
+                    selected={on}
+                    onClick={() => pickProduct(p.id)}
+                  />
                 )
               })}
             </div>
+            {!mineView.length && !demoView.length && (fq.trim() || fsrc !== 'all') && (
+              <p className="small muted" style={{ marginTop: 10 }}>
+                {t('لا منتجات تطابق هذه الفلاتر.', 'No products match these filters.')}{' '}
+                <button type="button" className="linkbtn" onClick={() => { setFq(''); setFsrc('all') }}>{t('مسح الفلاتر', 'Clear filters')}</button>
+              </p>
+            )}
             {prep === 'err' && <p className="field__err" role="status" style={{ marginTop: 10 }}>{t('تعذّرت قراءة الصورة. جرّب صورة أخرى بصيغة JPG أو PNG أو HEIC.', 'We could not read that photo. Try another one in JPG, PNG or HEIC.')}</p>}
             {!demoMode && !upload && !mine.length && (
               <div className="empty-mini">
