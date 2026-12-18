@@ -1,0 +1,199 @@
+// Uploading a whole group of products at once: pick several product photos, up to twenty, and each one becomes
+// a product in the account. The same control sits on the products page and on the new-session page, so it looks
+// and behaves the same in both. One image failing never loses the others: every row keeps its own outcome and
+// can be retried on its own.
+import { useRef, useState } from 'react'
+import { Ico } from './components'
+import { useLang, useT } from './i18n'
+import { viewableImage } from './heic'
+
+/** The most photos one upload takes, per the owner's rule. */
+export const BULK_MAX = 20
+/** How many photos are in flight at once: enough to be quick, few enough that a phone on mobile data copes. */
+const BULK_CONCURRENCY = 3
+const BUCKET = 'products'
+
+type Row = {
+  key: string
+  file: File
+  name: string
+  status: 'wait' | 'work' | 'done' | 'fail'
+  err?: string
+}
+
+/** A usable product name without typing twenty of them: the file name, cleaned, or «منتج N» when it has none. */
+function nameFromFile(f: File, i: number, ar: boolean) {
+  const base = f.name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_\-.]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+  const useful = base.length > 1 && !/^[\d\s]+$/.test(base) && !/^(img|image|photo|dsc|screenshot)[\s\d]*$/i.test(base)
+  return useful ? base : ar ? `منتج ${i}` : `Product ${i}`
+}
+
+/** A picked photo the storage bucket accepts, redrawn as JPEG when it is HEIC or very large. */
+async function prepared(f: File): Promise<Blob> {
+  const blob = await viewableImage(f)
+  if ((blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp') && blob.size <= 10 * 1024 * 1024) return blob
+  const bmp = await createImageBitmap(blob)
+  const scale = Math.min(1, 3072 / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(bmp.width * scale)
+  c.height = Math.round(bmp.height * scale)
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+  bmp.close()
+  const out = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.92))
+  if (!out) throw new Error('read')
+  return out
+}
+
+export function BulkUpload({ sb, uid, onSaved }: { sb: any; uid: string | null; onSaved: (n: number) => void }) {
+  const t = useT()
+  const lang = useLang()
+  const input = useRef<HTMLInputElement>(null)
+  const [rows, setRows] = useState<Row[]>([])
+  const [busy, setBusy] = useState(false)
+  const [over, setOver] = useState(0)
+  const [summary, setSummary] = useState('')
+
+  const patch = (key: string, next: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...next } : r)))
+
+  /** Saves one row: the photo to the products bucket, then a product row that points at it. */
+  const saveOne = async (row: Row) => {
+    if (!sb || !uid) throw new Error('auth')
+    patch(row.key, { status: 'work', err: undefined })
+    const blob = await prepared(row.file)
+    const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg'
+    const path = `${uid}/${crypto.randomUUID()}.${ext}`
+    const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false })
+    if (up.error) throw new Error('upload')
+    const pub = sb.storage.from(BUCKET).getPublicUrl(path)
+    const url = String(pub?.data?.publicUrl || '')
+    if (!url.startsWith('https://')) throw new Error('url')
+    const ins = await sb.from('products').insert({
+      user_id: uid,
+      title: row.name,
+      sku: '',
+      source: 'manual',
+      source_id: null,
+      image_url: url
+    })
+    if (ins.error) {
+      // the photo is already in storage: drop it so a failed product leaves nothing behind
+      await sb.storage.from(BUCKET).remove([path])
+      throw new Error('save')
+    }
+    patch(row.key, { status: 'done' })
+  }
+
+  /** Runs the rows three at a time; a failure marks only its own row. */
+  const run = async (targets: Row[]) => {
+    setBusy(true)
+    setSummary('')
+    let saved = 0
+    let failed = 0
+    const queue = [...targets]
+    const worker = async () => {
+      for (let row = queue.shift(); row; row = queue.shift()) {
+        try {
+          await saveOne(row)
+          saved += 1
+        } catch (e) {
+          failed += 1
+          patch(row.key, { status: 'fail', err: String((e as Error)?.message || 'failed') })
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, targets.length) }, worker))
+    setBusy(false)
+    if (saved) onSaved(saved)
+    setSummary(failed
+      ? t(`حفظنا ${saved} من ${targets.length} منتجات. ${failed} لم تُحفظ، وتقدر تعيد المحاولة لكل واحدة.`,
+        `Saved ${saved} of ${targets.length} products. ${failed} could not be saved, and you can retry each one.`)
+      : t(`حفظنا ${saved} منتجات في حسابك.`, `Saved ${saved} products to your account.`))
+  }
+
+  const pick = (files: FileList | null) => {
+    const all = Array.from(files || [])
+    const keep = all.slice(0, BULK_MAX)
+    setOver(all.length > BULK_MAX ? all.length : 0)
+    setSummary('')
+    const list: Row[] = keep.map((f, i) => ({
+      key: `${Date.now()}-${i}-${f.name}`,
+      file: f,
+      name: nameFromFile(f, i + 1, lang === 'ar'),
+      status: 'wait'
+    }))
+    setRows(list)
+    if (input.current) input.current.value = ''
+    if (list.length) void run(list)
+  }
+
+  const retry = (row: Row) => {
+    if (busy) return
+    patch(row.key, { status: 'wait', err: undefined })
+    void run([row])
+  }
+
+  const settled = rows.filter((r) => r.status === 'done' || r.status === 'fail').length
+  const doneCount = rows.filter((r) => r.status === 'done').length
+  const failedRows = rows.filter((r) => r.status === 'fail')
+
+  return (
+    <div className="bulk">
+      <div className="bulk__head">
+        <span className="bulk__ico"><Ico name="image" /></span>
+        <div className="bulk__txt">
+          <b>{t('صور منتجاتك', 'Your product photos')}</b>
+          <small className="muted">{t(`اختر حتى ${BULK_MAX} صورة مرة واحدة، وكل صورة تصير منتجاً في حسابك.`, `Pick up to ${BULK_MAX} photos at once, and each one becomes a product in your account.`)}</small>
+        </div>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => input.current?.click()}>
+          <Ico name="upload" />{t('اختر الصور', 'Choose photos')}
+        </button>
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={(e) => pick(e.target.files)} />
+      </div>
+
+      {over > 0 && (
+        <p className="tiny muted" role="status">
+          {t(`اخترت ${over} صورة. نأخذ أول ${BULK_MAX} في المرة، وترفع الباقي بعدها.`, `You picked ${over} photos. We take the first ${BULK_MAX} now; upload the rest after.`)}
+        </p>
+      )}
+
+      {rows.length > 0 && (
+        <>
+          <div className="bulk__bar">
+            <div className="progress progress--sm"><i style={{ width: `${Math.round((settled / rows.length) * 100)}%` }} /></div>
+            <span className="tiny muted" role="status">
+              {busy ? t(`جارٍ الحفظ… ${settled} من ${rows.length}`, `Saving… ${settled} of ${rows.length}`) : t(`${doneCount} من ${rows.length} محفوظة`, `${doneCount} of ${rows.length} saved`)}
+            </span>
+          </div>
+          <ul className="bulk__list">
+            {rows.map((r, i) => (
+              <li key={r.key} className={`bulk__row is-${r.status}`}>
+                <span className="bulk__n">{i + 1}</span>
+                <span className="bulk__name">
+                  <b>{r.name}</b>
+                  <small className="muted">
+                    {r.status === 'wait' ? t('في الانتظار…', 'Waiting…')
+                      : r.status === 'work' ? t('جارٍ الحفظ…', 'Saving…')
+                      : r.status === 'done' ? t('تمّت', 'Saved')
+                      : t('لم تُحفظ', 'Not saved')}
+                  </small>
+                </span>
+                {r.status === 'fail' && (
+                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => retry(r)}>
+                    {t('أعد المحاولة', 'Try again')}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {summary && <p className={`panel__msg${failedRows.length ? ' is-err' : ' is-ok'}`} role="status">{summary}</p>}
+    </div>
+  )
+}

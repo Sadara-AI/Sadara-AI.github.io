@@ -588,6 +588,24 @@ a.card:hover { box-shadow: var(--shadow-pop); border-color: var(--line-2); trans
 .progress--sm { height: 4px; }
 .runTile__fail { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .runTile__cap { text-align: end; }
+
+/* The group upload: one control on the products page and in the new-session step, so it reads the same in both. */
+.bulk { display: flex; flex-direction: column; gap: 10px; }
+.bulk__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bulk__ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--sand); color: var(--accent); flex: 0 0 auto; }
+.bulk__txt { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.bulk__txt small { font-size: .8rem; }
+.bulk__bar { display: flex; align-items: center; gap: 10px; }
+.bulk__bar .progress { flex: 1 1 auto; }
+.bulk__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bulk__row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--white); }
+.bulk__row.is-done { border-color: var(--accent); }
+.bulk__row.is-fail { border-color: var(--clay); background: var(--clay-soft); }
+.bulk__n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--sand); font-size: .72rem; flex: 0 0 auto; }
+.bulk__name { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.bulk__name b { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bulk__name small { font-size: .72rem; }
+.pick--bulk .pick__img { display: grid; place-items: center; color: var(--accent); background: var(--sand); }
 .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: .9rem; border: 1px dashed var(--line-2); border-radius: 12px; }
 
 /* ---------- misc ---------- */
