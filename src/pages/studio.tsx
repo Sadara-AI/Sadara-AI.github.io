@@ -683,7 +683,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             <div className="filters picks__filters">
               <input className="input" type="search" value={fq} onChange={(e) => setFq(e.target.value)} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} aria-label={t('ابحث في المنتجات', 'Search products')} />
               <label className="sr-only" htmlFor="pick-src">{t('مصدر المنتج', 'Product source')}</label>
-              <select id="pick-src" className="select filters__select" value={fsrc} onChange={(e) => setFsrc(e.target.value as 'all' | 'manual' | 'shopify' | 'demo')}>
+              <select id="pick-src" className="select filters__select" value={fsrc} onChange={(e) => { const v = e.target.value as 'all' | 'manual' | 'shopify' | 'demo'; setFsrc(v); if (v === 'demo') setDemoMode(true) }}>
                 <option value="all">{t('كل المصادر', 'All sources')}</option>
                 <option value="manual">{t('يدوي', 'Manual')}</option>
                 <option value="shopify">{t('شوبيفاي', 'Shopify')}</option>
