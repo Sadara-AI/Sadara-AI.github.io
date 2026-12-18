@@ -33,11 +33,23 @@ function nameFromFile(f: File, i: number, ar: boolean) {
   return useful ? base : ar ? `منتج ${i}` : `Product ${i}`
 }
 
-/** A picked photo the storage bucket accepts, redrawn as JPEG when it is HEIC or very large. */
+/**
+ * A picked photo the storage bucket accepts, redrawn as JPEG when it is HEIC or very large. Every file is decoded
+ * first: a file that only claims to be an image would otherwise be stored and saved as a product with a broken
+ * thumbnail, so it fails here instead, on its own row.
+ */
 async function prepared(f: File): Promise<Blob> {
   const blob = await viewableImage(f)
-  if ((blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp') && blob.size <= 10 * 1024 * 1024) return blob
-  const bmp = await createImageBitmap(blob)
+  let bmp: ImageBitmap
+  try {
+    bmp = await createImageBitmap(blob)
+  } catch {
+    throw new Error('read')
+  }
+  if ((blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp') && blob.size <= 10 * 1024 * 1024) {
+    bmp.close()
+    return blob
+  }
   const scale = Math.min(1, 3072 / Math.max(bmp.width, bmp.height))
   const c = document.createElement('canvas')
   c.width = Math.round(bmp.width * scale)
