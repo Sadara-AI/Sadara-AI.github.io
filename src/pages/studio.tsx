@@ -220,6 +220,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   // the runner of the last shoot, so a failed image can be retried on its own without re-sending the photo
   const retryRef = useRef<null | ((tile: Tile) => Promise<void>)>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // the group upload's picker, opened from the one photo box above
+  const bulkCtl = useRef<{ pick: (files: File[]) => void } | null>(null)
   // reading a picked photo (a HEIC one is converted first): '' idle, 'busy', or 'err' when it cannot be read
   const [prep, setPrep] = useState<'' | 'busy' | 'err'>('')
   const balance = useBalance()
@@ -651,16 +653,19 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <span className="pick__meta"><b>{upload ? t('صورة من جهازك', 'Photo from your device') : t('منتج جديد', 'New product')}</b><small>{upload ? t('اضغط للتغيير', 'Click to change') : t('JPG أو PNG أو HEIC', 'JPG, PNG or HEIC')}</small></span>
                 {upload && <span className="pick__check"><Ico name="check" /></span>}
               </button>
-              <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="card" />
-              <input ref={fileRef} type="file" accept="image/*,.heic,.heif" hidden onChange={async (e) => {
-                const f = e.target.files?.[0]
+              <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="hidden" controller={bulkCtl} />
+              <input ref={fileRef} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={async (e) => {
+                const files = Array.from(e.target.files || [])
                 e.target.value = '' // picking the same file again still fires
-                if (!f) return
+                if (!files.length) return
+                // more than one photo is a group to save as products, the same way the products page does it
+                if (files.length > 1) { bulkCtl.current?.pick(files); return }
+                const f = files[0]
                 setPrep('busy')
                 try {
                   // a HEIC photo becomes a JPEG here, so the preview shows in every browser
                   const blob = await viewableImage(f)
-                  setUpload(URL.createObjectURL(blob)); setChosenId(null); setPrep('')
+                  setUpload(URL.createObjectURL(blob)); setChosenId(null); setMineName(''); setPrep('')
                 } catch { setPrep('err') }
               }} />
               {mine.map((p) => {
