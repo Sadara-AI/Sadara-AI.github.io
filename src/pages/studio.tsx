@@ -883,7 +883,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   : <>رصيدك المتاح ({balance}) أقل من تكلفة الجلسة ({cost}). قلّل الوضعيات أو الجودة، أو <Link to="/app/billing" className="underlined">أضف رصيداً</Link>.</>}
               </div>
             )}
-            {(running || (real && failedCount > 0)) && (
+            {(running || tiles.length > 0) && (
               <div style={{ marginTop: 18 }}>
                 <div className="progress"><i style={{ width: `${progress}%` }} /></div>
                 <div className="small muted" style={{ marginTop: 8 }} role="status">
