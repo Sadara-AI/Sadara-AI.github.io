@@ -359,7 +359,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           {tl.status === 'fail' && (
             <div className="runTile__fail">
               <span className="tiny">{tileFailText(tl.err || '')}</span>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryTile(tl)} disabled={running}>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => retryTile(i)} disabled={running}>
                 {t('أعد المحاولة', 'Try again')}
               </button>
             </div>
@@ -376,12 +376,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     tile.status = 'fail'
     tile.err = why
     publishTiles()
-    // a job that ran already closed its own session inside the function; a session whose request never got a job
-    // would sit as «pending» in the admin forever, so it is closed here
-    if (tile.sessionId && !tile.job && cl.sb) {
-      void Promise.resolve(cl.sb.from('sessions').update({ status: 'failed', error: why.slice(0, 300) || 'failed' }).eq('id', tile.sessionId))
-        .catch(() => { /* the line under the tiles still tells him */ })
-    }
+    // The session row is closed by the function itself when it refuses a request (sessions has no UPDATE policy
+    // for the browser, so an update from here would silently touch nothing and leave it «pending» in the admin).
   }
 
   /** Puts what the run produced into the result state: the images that landed, and every failure stays visible. */
@@ -393,9 +389,14 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     setDone(landed.length > 0)
   }
 
-  /** One image retried on its own: the other images are untouched and nothing else runs while it does. */
-  const retryTile = async (tile: Tile) => {
-    if (running || !retryRef.current) return
+  /**
+   * One image retried on its own: the other images are untouched and nothing else runs while it does.
+   * The tile is taken from the ref by its place, because the rendered list holds copies: the runner changes
+   * the ref's own object, and a copy passed in here would show nothing.
+   */
+  const retryTile = async (i: number) => {
+    const tile = tilesRef.current[i]
+    if (!tile || running || !retryRef.current) return
     setRunning(true)
     setGenErr('')
     await retryRef.current(tile)
