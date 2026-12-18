@@ -1366,6 +1366,16 @@ body:has(.lb) { overflow: hidden; }
   /* the row's action keeps its name at phone widths: an icon alone does not say what it does */
   .ptable .btn { padding: 7px 10px; font-size: .76rem; gap: 5px; }
   .ptable .btn .sd-ico { width: 14px; height: 14px; }
+  /* at the narrowest phones the row still fits both actions without a sideways scroll */
+  @media (max-width: 380px) {
+    .ptable td, .ptable th { padding-inline: 8px; }
+    .ptable .btn { padding: 6px 8px; font-size: .72rem; gap: 4px; }
+    .ptable .btn .sd-ico { width: 13px; height: 13px; }
+    .ptable .iconbtn { width: 30px; height: 30px; }
+    .dshoot { gap: 8px; }
+    .dshoot__thumb { width: 36px; height: 46px; }
+    .dshoot__txt b { max-width: none; }
+  }
 }
 
 /* products page views and the delete prompt */
