@@ -793,7 +793,7 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .viewtoggle__b .sd-ico { width: 16px; height: 16px; }
 .viewtoggle__b[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .rowacts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 12px; }
 .pcard { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); box-shadow: var(--shadow-card); overflow: hidden; }
 .pcard__img { display: block; aspect-ratio: 1 / 1; background: var(--paper-2); }
 .pcard__img img { width: 100%; height: 100%; object-fit: cover; }
