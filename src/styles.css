@@ -1417,7 +1417,7 @@ body:has(.lb) { overflow: hidden; }
 .bulk__btn-txt b { font-weight: inherit; }
 .bulk__btn-txt small { display: none; }
 
-/* products page on mobile: dashed full-width upload box, padded select chevron, hide mostly-empty table header */
+/* products page on mobile: dashed full-width upload box, padded select chevron */
 @media (max-width: 640px) {
   .toolbar .bulk { flex: 1 1 100%; width: 100%; }
   .toolbar .bulk__btn {
@@ -1462,6 +1462,4 @@ body:has(.lb) { overflow: hidden; }
     background-position: left 13px center;
   }
   html[dir='ltr'] .toolbar .filters__select { background-position: right 13px center; }
-
-  .ptable thead { display: none; }
 }
