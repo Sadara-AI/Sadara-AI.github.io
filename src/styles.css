@@ -798,8 +798,19 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .rowacts { display: flex; align-items: stretch; justify-content: flex-end; gap: 6px; }
 .rowacts .iconbtn { width: 36px; height: auto; }
 /* every card is the same shape: one photo ratio, then the text, then the actions pinned to the bottom */
+/* the picker's filters sit in one compact row above the grid */
+.picks__filters { margin: 0 0 12px; }
+.picks__filters .input { flex: 1 1 160px; height: 42px; padding-block: 0; }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); align-items: stretch; gap: 12px; }
 .pcard { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); box-shadow: var(--shadow-card); overflow: hidden; }
+.pcard--pick { position: relative; padding: 0; text-align: start; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.pcard--pick:hover { border-color: var(--line-2); }
+.pcard.is-on { border-color: var(--clay); box-shadow: 0 0 0 3px var(--clay-soft); }
+.pcard__check { position: absolute; top: 10px; inset-inline-start: 10px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--clay); color: #fff; box-shadow: 0 0 0 2px #fff; }
+.pcard__check .sd-ico { width: 14px; height: 14px; }
+.pcard__badge { position: absolute; top: 10px; inset-inline-end: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.92); border: 1px solid var(--line); font-size: .68rem; font-weight: 600; color: var(--ink-2); }
+.pcard__badge--demo { top: auto; bottom: 10px; inset-inline-end: 10px; background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.pcard { position: relative; }
 .pcard__img { display: grid; place-items: center; flex: 0 0 auto; aspect-ratio: 4 / 5; background: var(--paper-2); overflow: hidden; }
 .pcard__img img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 .pcard__img .sd-ico { width: 20px; height: 20px; color: var(--muted); }
@@ -807,8 +818,9 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pcard__body b { font-size: .84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcard__body small { margin-top: 2px; font-size: .72rem; color: var(--muted); }
 .pcard__acts { display: flex; align-items: stretch; gap: 8px; padding: 10px 12px 12px; }
-.pcard__acts .btn { flex: 1 1 auto; justify-content: center; }
-.pcard__acts .iconbtn { width: 38px; height: auto; }
+.pcard__acts .btn { flex: 1 1 0; min-width: 0; justify-content: center; padding: 8px; font-size: .78rem; gap: 5px; }
+.pcard__acts .btn .sd-ico { width: 14px; height: 14px; }
+.pcard__acts .iconbtn { flex: 0 0 auto; width: 38px; height: auto; }
 
 /* deleting a product asks first */
 .confirm { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(18, 22, 20, .45); }
