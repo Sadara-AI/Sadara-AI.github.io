@@ -794,7 +794,9 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .viewtoggle__b .sd-ico { width: 17px; height: 17px; display: block; }
 .viewtoggle__b:hover { background: var(--paper-2); }
 .viewtoggle__b[aria-pressed="true"], .viewtoggle__b[aria-pressed="true"]:hover { background: var(--ink); color: var(--paper); }
-.rowacts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+/* the bin is the same height as the button beside it and sits on the same gutter as the card's text */
+.rowacts { display: flex; align-items: stretch; justify-content: flex-end; gap: 6px; }
+.rowacts .iconbtn { width: 36px; height: auto; }
 /* every card is the same shape: one photo ratio, then the text, then the actions pinned to the bottom */
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); align-items: stretch; gap: 12px; }
 .pcard { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); box-shadow: var(--shadow-card); overflow: hidden; }
@@ -804,8 +806,9 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .pcard__body { flex: 1 1 auto; display: flex; flex-direction: column; padding: 9px 12px 4px; min-width: 0; }
 .pcard__body b { font-size: .84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcard__body small { margin-top: 2px; font-size: .72rem; color: var(--muted); }
-.pcard__acts { display: flex; align-items: center; gap: 6px; padding: 8px 12px 12px; }
+.pcard__acts { display: flex; align-items: stretch; gap: 8px; padding: 10px 12px 12px; }
 .pcard__acts .btn { flex: 1 1 auto; justify-content: center; }
+.pcard__acts .iconbtn { width: 38px; height: auto; }
 
 /* deleting a product asks first */
 .confirm { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(18, 22, 20, .45); }
