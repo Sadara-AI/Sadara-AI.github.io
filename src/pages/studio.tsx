@@ -921,9 +921,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               <div style={{ marginTop: 18 }}>
                 <div className="progress"><i style={{ width: `${progress}%` }} /></div>
                 <div className="small muted" style={{ marginTop: 8 }} role="status">
-                  {tiles.length > 1
-                    ? t(`${settledCount} من ${tiles.length} اكتملت…`, `${settledCount} of ${tiles.length} finished…`)
-                    : t('جارٍ إنشاء الإطلالة…', 'Creating your look…')} {progress}%
+                  {running
+                    ? <>{tiles.length > 1
+                      ? t(`${settledCount} من ${tiles.length} اكتملت…`, `${settledCount} of ${tiles.length} finished…`)
+                      : t('جارٍ إنشاء الإطلالة…', 'Creating your look…')} {progress}%</>
+                    : ''}
                 </div>
                 {tiles.length > 0 && tileGrid(tiles)}
               </div>
@@ -945,7 +947,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           <div className="fade-in">
             <div className="row between wrapflex" style={{ marginBottom: 14, gap: 10 }}>
               <div>
-                <h2 style={{ fontSize: '1.4rem' }}>{t('النتيجة', 'Result')} · {looksLabel(tiles.length ? tiles.filter((tl) => tl.status === 'done').length : shown.length, lang)}</h2>
+                <h2 style={{ fontSize: '1.4rem' }}>
+                {t('النتيجة', 'Result')}
+                {(tiles.length ? tiles.filter((tl) => tl.status === 'done').length : shown.length) > 0 &&
+                  <> · {looksLabel(tiles.length ? tiles.filter((tl) => tl.status === 'done').length : shown.length, lang)}</>}
+              </h2>
                 <p className="small muted" style={{ marginTop: 4 }}>{t(model.name)} · {tv(bg)} · {quality}</p>
               </div>
               <div className="row gap-8">
