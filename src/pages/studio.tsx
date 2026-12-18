@@ -8,6 +8,7 @@ const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
+import { BulkUpload } from '../bulkupload'
 
 /** An image that falls back to a quiet placeholder instead of a broken-image icon. */
 function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
@@ -183,6 +184,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const startPoses = () => { const p = (readPrefs().poses || []).filter((x) => poses.includes(x)); return p.length ? p : [poses[0], poses[1]] }
   const [picked, setPicked] = useState<string[]>(startPoses)
   const [savedId, setSavedId] = useState<false | 'ok' | 'auth' | 'err'>(false)
+  // the products saved in the account: the wizard offers them first, and the bulk box adds to them
+  const [mine, setMine] = useState<{ id: string; name: string; img: string }[]>([])
+  const [mineName, setMineName] = useState('')
+  const [showBulk, setShowBulk] = useState(false)
   const cl = useCloud()
   const [real, setReal] = useState(false)
   const [resultUrls, setResultUrls] = useState<string[]>([])
@@ -280,6 +285,16 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     })()
     return () => { gone = true }
   }, [cl.status, cl.sb])
+  /** The account's own products, so a photo saved on the products page can start a session here. */
+  const loadMine = () => {
+    if (cl.status !== 'in' || !cl.sb) { setMine([]); return }
+    cl.sb.from('products').select('id,title,image_url,created_at').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(200)
+      .then((r: { error?: unknown; data?: { id: string; title?: string; image_url?: string }[] }) => {
+        if (r.error) return
+        setMine((r.data || []).filter((p) => isHttps(p.image_url)).map((p) => ({ id: String(p.id), name: String(p.title || ''), img: String(p.image_url) })))
+      })
+  }
+  useEffect(() => { loadMine() }, [cl.status, cl.user?.id])
   // a choice the model cannot make moves to one it can: the first shape, the best quality
   useEffect(() => {
     if (!caps) return
@@ -465,7 +480,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
             body: JSON.stringify({
               session_id: sid, ref_path: refPath, quality, aspect_ratio: ratio,
-              garment: upload ? {} : { name: product.name, category: product.category }
+              garment: upload ? (mineName ? { name: mineName } : {}) : { name: product.name, category: product.category }
             })
           })
           let out: { ok?: boolean; job_id?: string; reason?: string; credits_left?: number } | null = null
@@ -637,6 +652,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <span className="pick__meta"><b>{upload ? t('صورة من جهازك', 'Photo from your device') : t('منتج جديد', 'New product')}</b><small>{upload ? t('اضغط للتغيير', 'Click to change') : t('JPG أو PNG أو HEIC', 'JPG, PNG or HEIC')}</small></span>
                 {upload && <span className="pick__check"><Ico name="check" /></span>}
               </button>
+              <button type="button" className="pick pick--bulk" onClick={() => setShowBulk((v) => !v)} aria-expanded={showBulk}>
+                <span className="pick__img"><Ico name="image" /></span>
+                <span className="pick__meta"><b>{t('صور منتجاتك', 'Your product photos')}</b><small>{t('حتى 20 صورة مرة واحدة', 'Up to 20 photos at once')}</small></span>
+              </button>
               <input ref={fileRef} type="file" accept="image/*,.heic,.heif" hidden onChange={async (e) => {
                 const f = e.target.files?.[0]
                 e.target.value = '' // picking the same file again still fires
@@ -648,6 +667,16 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   setUpload(URL.createObjectURL(blob)); setChosenId(null); setPrep('')
                 } catch { setPrep('err') }
               }} />
+              {mine.map((p) => {
+                const on = chosenId === p.id
+                return (
+                  <button key={p.id} onClick={() => { setUpload(p.img); setChosenId(p.id); setMineName(p.name); setDemoMode(false) }} className={`pick${on ? ' is-on' : ''}`} aria-pressed={on}>
+                    <span className="pick__img"><Photo src={p.img} /></span>
+                    <span className="pick__meta"><b>{p.name || t('منتج', 'Product')}</b><small>{t('من حسابك', 'From your account')}</small></span>
+                    {on && <span className="pick__check"><Ico name="check" /></span>}
+                  </button>
+                )
+              })}
               {demoMode && filteredProducts.slice(0, limit).map((p) => {
                 const on = productId === p.id && !upload
                 return (
@@ -661,8 +690,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 )
               })}
             </div>
+            {showBulk && (
+              <div style={{ marginTop: 14 }}>
+                <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} />
+              </div>
+            )}
             {prep === 'err' && <p className="field__err" role="status" style={{ marginTop: 10 }}>{t('تعذّرت قراءة الصورة. جرّب صورة أخرى بصيغة JPG أو PNG أو HEIC.', 'We could not read that photo. Try another one in JPG, PNG or HEIC.')}</p>}
-            {!demoMode && !upload && (
+            {!demoMode && !upload && !mine.length && (
               <div className="empty-mini">
                 <Ico name="shirt" />
                 <b>{t('لا منتجات في حسابك بعد', 'No products in your account yet')}</b>
@@ -686,7 +720,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               {(upload || chosenId) && (
                 <span className="wizard__sel">
                   <img src={sourceImg} alt="" />
-                  <span><small>{t('المنتج المختار', 'Selected product')}</small><b>{upload ? (uploadName || t('صورة من جهازك', 'Photo from your device')) : t(product.name)}</b>{demoMode && <em className="pick__badge pick__badge--demo">{t('تجريبي', 'Sample')}</em>}</span>
+                  <span><small>{t('المنتج المختار', 'Selected product')}</small><b>{upload ? (uploadName || mineName || t('صورة من جهازك', 'Photo from your device')) : t(product.name)}</b>{demoMode && <em className="pick__badge pick__badge--demo">{t('تجريبي', 'Sample')}</em>}</span>
                 </span>
               )}
               <button className="btn btn--clay" onClick={() => setStep(1)} disabled={!upload && !chosenId}>{t('التالي: العارض', 'Next: model')}<Ico name="arrowLeft" /></button>

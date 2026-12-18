@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { looks, models, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
+import { BulkUpload } from '../bulkupload'
 import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
 import { plansEn } from '../en'
 
@@ -227,6 +228,8 @@ export function Products() {
   const [group, setGroup] = useState('الكل')
   const [sort, setSort] = useState('recent')
   const [showImport, setShowImport] = useState(() => new URLSearchParams(loc.search).has('import'))
+  // the group upload: several product photos at once, each one saved as a product
+  const [showBulk, setShowBulk] = useState(false)
   const t = useT()
   const tx = useTx()
   const lang = useLang()
@@ -271,10 +274,21 @@ export function Products() {
   return (
     <AppShell title={t('المنتجات', 'Products')}>
       {showImport && <ImportPanel sb={cl.sb} uid={cl.user?.id || null} existing={ids} onSaved={() => { setTab('mine'); load() }} onClose={() => setShowImport(false)} />}
+      {showBulk && (
+        <section className="panel">
+          <div className="panel__head">
+            <span className="panel__ico"><Ico name="image" /></span>
+            <div><h2>{t('أضف مجموعة منتجات', 'Add a group of products')}</h2></div>
+            <button type="button" className="iconbtn" onClick={() => setShowBulk(false)} aria-label={t('إغلاق', 'Close')}><Ico name="x" /></button>
+          </div>
+          <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => { setTab('mine'); load() }} />
+        </section>
+      )}
 
       <div className="toolbar">
         <Tabs label={t('مصدر المنتجات', 'Product source')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('منتجاتي', 'My products'), n: rows?.length ?? 0 }, { id: 'demo', label: t('منتجات تجريبية', 'Demo products'), n: demo.length }]} />
         {!showImport && <button className="btn btn--clay btn--sm toolbar__cta" onClick={() => setShowImport(true)}><Ico name="download" />{t('استيراد من متجر', 'Import from a store')}</button>}
+        {!showBulk && <button className="btn btn--ghost btn--sm toolbar__cta" onClick={() => setShowBulk(true)}><Ico name="image" />{t('صور منتجاتك', 'Your product photos')}</button>}
         <div className="filters" style={{ flex: '1 1 100%' }}>
           <SearchBox value={q} onChange={setQ} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} label={t('ابحث في المنتجات', 'Search products')} />
           <label className="sr-only" htmlFor="p-sort">{t('الترتيب', 'Sort')}</label>
@@ -307,7 +321,7 @@ export function Products() {
               : cl.status === 'out'
                 ? <Link to="/login" className="btn btn--clay btn--sm">{t('تسجيل الدخول', 'Sign in')}</Link>
                 : <button className="btn btn--clay btn--sm" onClick={() => setShowImport(true)}><Ico name="download" />{t('استيراد من متجر', 'Import from a store')}</button>}
-            <Link to="/app/studio" className="btn btn--ghost btn--sm"><Ico name="upload" />{t('ارفع صورة منتج', 'Upload a product photo')}</Link>
+            <button className="btn btn--ghost btn--sm" onClick={() => setShowBulk(true)}><Ico name="image" />{t('صور منتجاتك', 'Your product photos')}</button>
             <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('جرّب منتجاً تجريبياً', 'Try a demo product')}</button>
           </div>
         </div>
