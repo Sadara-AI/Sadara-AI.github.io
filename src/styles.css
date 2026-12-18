@@ -1412,3 +1412,56 @@ body:has(.lb) { overflow: hidden; }
 }
 
 /* products page views and the delete prompt */
+.bulk__btn-ico { display: inline-flex; align-items: center; }
+.bulk__btn-txt { display: inline-flex; flex-direction: column; text-align: start; }
+.bulk__btn-txt b { font-weight: inherit; }
+.bulk__btn-txt small { display: none; }
+
+/* products page on mobile: dashed full-width upload box, padded select chevron, hide mostly-empty table header */
+@media (max-width: 640px) {
+  .toolbar .bulk { flex: 1 1 100%; width: 100%; }
+  .toolbar .bulk__btn {
+    --bg: var(--paper); --bd: var(--line-2); --fg: var(--ink);
+    width: 100%;
+    min-height: 64px;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border-style: dashed;
+    border-radius: var(--radius);
+    box-shadow: none;
+    white-space: normal;
+    text-align: start;
+  }
+  .toolbar .bulk__btn:hover:not(:disabled) { --bg: var(--paper); --bd: var(--clay); }
+  .toolbar .bulk__btn:active:not(:disabled) { background-color: var(--clay-soft); border-color: var(--clay); color: var(--ink); }
+  .toolbar .bulk__btn-ico {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    border-radius: 10px;
+    background: var(--paper-2);
+  }
+  .toolbar .bulk__btn svg { width: 20px; height: 20px; color: var(--ink-2); }
+  .toolbar .bulk__btn:hover:not(:disabled) svg { color: var(--clay); }
+  .toolbar .bulk__btn-txt { flex: 1 1 auto; min-width: 0; gap: 2px; }
+  .toolbar .bulk__btn-txt b { font-size: .88rem; font-weight: 600; color: var(--ink); line-height: 1.35; }
+  .toolbar .bulk__btn-txt small { display: block; font-size: .74rem; font-weight: 400; color: var(--muted); line-height: 1.4; }
+
+  .toolbar .filters__select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-block: 0;
+    padding-inline-start: 13px;
+    padding-inline-end: 35px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2378726a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 14px 14px;
+    background-position: left 13px center;
+  }
+  html[dir='ltr'] .toolbar .filters__select { background-position: right 13px center; }
+
+  .ptable thead { display: none; }
+}

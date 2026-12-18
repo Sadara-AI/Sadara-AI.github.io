@@ -187,8 +187,12 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button', controller }:
       <span className="pick__meta"><b>{t('ارفع صور منتجاتك', 'Upload your product photos')}</b><small>{t(`حتى ${BULK_MAX} صورة مرة واحدة`, `Up to ${BULK_MAX} photos at once`)}</small></span>
     </button>
   ) : (
-    <button type="button" className="btn btn--ghost btn--sm" onClick={() => input.current?.click()} disabled={busy}>
-      <Ico name="upload" />{t('ارفع صور منتجاتك', 'Upload your product photos')}
+    <button type="button" className="btn btn--ghost btn--sm bulk__btn" onClick={() => input.current?.click()} disabled={busy}>
+      <span className="bulk__btn-ico"><Ico name="upload" /></span>
+      <span className="bulk__btn-txt">
+        <b>{t('ارفع صور منتجاتك', 'Upload your product photos')}</b>
+        <small>{t(`حتى ${BULK_MAX} صورة مرة واحدة`, `Up to ${BULK_MAX} photos at once`)}</small>
+      </span>
     </button>
   )
 
