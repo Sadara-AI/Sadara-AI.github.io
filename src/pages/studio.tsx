@@ -8,7 +8,7 @@ const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
-import { BulkUpload } from '../bulkupload'
+import { BULK_MAX, BulkUpload } from '../bulkupload'
 
 /** An image that falls back to a quiet placeholder instead of a broken-image icon. */
 function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
@@ -643,17 +643,20 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               {productFiltersOn && <button type="button" className="linkbtn" onClick={clearProductFilters}>{t('مسح الفلاتر', 'Clear filters')}</button>}
             </div>
             </>)}
-            <div className="picks">
-              <button type="button" className={`pick pick--upload${upload ? ' is-on' : ''}`} onClick={() => fileRef.current?.click()} aria-pressed={!!upload} disabled={prep === 'busy'}>
+            {/* the upload box sits on its own above the grid, full width, at every screen size */}
+            <div className="pickbar">
+              <button type="button" className={`pick pick--upload pick--wide${upload ? ' is-on' : ''}`} onClick={() => fileRef.current?.click()} aria-pressed={!!upload} disabled={prep === 'busy'}>
                 <span className="pick__img">
                   {prep === 'busy'
-                    ? <span className="pick__drop"><span className="spin" /><small>{t('جارٍ تجهيز الصورة…', 'Preparing the photo…')}</small></span>
-                    : upload ? <img src={upload} alt={t('الصورة المرفوعة', 'Uploaded photo')} /> : <span className="pick__drop"><Ico name="upload" /><b>{t('ارفع صورة', 'Upload a photo')}</b><small>{t('من جهازك', 'From your device')}</small></span>}
+                    ? <span className="pick__drop"><span className="spin" /></span>
+                    : upload ? <img src={upload} alt={t('الصورة المرفوعة', 'Uploaded photo')} /> : <span className="pick__drop"><Ico name="upload" /></span>}
                 </span>
-                <span className="pick__meta"><b>{upload ? t('صورة من جهازك', 'Photo from your device') : t('منتج جديد', 'New product')}</b><small>{upload ? t('اضغط للتغيير', 'Click to change') : t('JPG أو PNG أو HEIC', 'JPG, PNG or HEIC')}</small></span>
+                <span className="pick__meta">
+                  <b>{upload ? t('صورة من جهازك', 'Photo from your device') : t('ارفع صورة', 'Upload a photo')}</b>
+                  <small>{upload ? t('اضغط للتغيير', 'Click to change') : t(`JPG أو PNG أو HEIC · حتى ${BULK_MAX} صورة مرة واحدة`, `JPG, PNG or HEIC · up to ${BULK_MAX} photos at once`)}</small>
+                </span>
                 {upload && <span className="pick__check"><Ico name="check" /></span>}
               </button>
-              <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="hidden" controller={bulkCtl} />
               <input ref={fileRef} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={async (e) => {
                 const files = Array.from(e.target.files || [])
                 e.target.value = '' // picking the same file again still fires
@@ -668,6 +671,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   setUpload(URL.createObjectURL(blob)); setChosenId(null); setMineName(''); setPrep('')
                 } catch { setPrep('err') }
               }} />
+            </div>
+            <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="hidden" controller={bulkCtl} />
+            <div className="picks">
               {mine.map((p) => {
                 const on = chosenId === p.id
                 return (
