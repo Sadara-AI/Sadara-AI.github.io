@@ -1031,7 +1031,6 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
   .appbar > .row { gap: 6px; }
   .credit-pill { padding: 0 10px; }
 }
-@media (max-width: 380px) { .credit-pill .sd-ico { display: none; } }
 .side__store { color: inherit; transition: border-color .15s; }
 .side__store:hover { border-color: var(--line-2); background: var(--white) !important; color: inherit !important; }
 

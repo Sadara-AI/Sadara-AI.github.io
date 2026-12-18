@@ -1459,7 +1459,7 @@ export function Billing() {
   })()
 
   return (
-    <AppShell title={t('الاشتراك والرصيد', 'Plan & credits')}>
+    <AppShell title={t('الرصيد', 'Plan & credits')}>
       {cl.status === 'out' && <div className="notice notice--warn" style={{ marginBottom: 16 }}>{t('سجّل الدخول لعرض باقتك ورصيدك.', 'Sign in to see your plan and credits.')} <Link to="/login" className="underlined">{t('تسجيل الدخول', 'Sign in')}</Link></div>}
       <div className="bill">
         <section className="bill__card" aria-labelledby="bill-plan">
