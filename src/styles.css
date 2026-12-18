@@ -1360,6 +1360,9 @@ body:has(.lb) { overflow: hidden; }
   .cats { flex-wrap: wrap; overflow: visible; }
   .ptable td, .ptable th { padding-inline: 10px; }
   .ptable__act { white-space: nowrap; }
-  .ptable .btn__txt { display: none; }
-  .ptable .btn { padding: 8px; }
+  /* the row's action keeps its name at phone widths: an icon alone does not say what it does */
+  .ptable .btn { padding: 7px 10px; font-size: .76rem; gap: 5px; }
+  .ptable .btn .sd-ico { width: 14px; height: 14px; }
 }
+
+/* products page views and the delete prompt */
