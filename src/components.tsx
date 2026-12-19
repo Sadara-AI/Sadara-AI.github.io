@@ -311,15 +311,84 @@ const SEEN_KEY = 'sadara.notesSeen'
 function sinceShort(iso: string) {
   if (!iso) return ''
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  // Arabic counts agree with the number: 1 دقيقة, 2 دقيقتين, 3-10 دقائق, 11+ دقيقة (the same for hours and days)
+  const ar = (n: number, one: string, two: string, few: string, many: string) =>
+    n === 1 ? `قبل ${one}` : n === 2 ? `قبل ${two}` : n <= 10 ? `قبل ${n} ${few}` : `قبل ${n} ${many}`
   if (m < 1) return tNow('الآن', 'just now')
-  if (m < 60) return tNow(`قبل ${m} دقيقة`, `${m} min ago`)
+  if (m < 60) return tNow(ar(m, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'), `${m} min ago`)
   const h = Math.round(m / 60)
-  if (h < 24) return tNow(`قبل ${h} ساعة`, h === 1 ? '1 hour ago' : `${h} hours ago`)
+  if (h < 24) return tNow(ar(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة'), h === 1 ? '1 hour ago' : `${h} hours ago`)
   const d = Math.round(h / 24)
-  return d === 1 ? tNow('قبل يوم', '1 day ago') : tNow(`قبل ${d} أيام`, `${d} days ago`)
+  return tNow(ar(d, 'يوم', 'يومين', 'أيام', 'يوماً'), d === 1 ? '1 day ago' : `${d} days ago`)
 }
 
 type Note = { id: string; icon: string; to: string; title: string; sub: string; when: string; isNew: boolean }
+
+/* ---------- one shoot is one session: the bell and the toast speak per shoot, not per image ---------- */
+type FinJob = { id: string; status: string; session_id?: string | null; pose?: string | null; quality?: string | null; seen?: boolean; created_at?: string; stage_at?: string }
+/** Finished jobs grouped by their shoot (session), in first-seen order; a job without a session stands alone. */
+function byShoot<T extends { id: string; session_id?: string | null }>(rows: T[]): T[][] {
+  const m = new Map<string, T[]>()
+  rows.forEach((j) => { const k = j.session_id || `job:${j.id}`; const g = m.get(k); if (g) g.push(j); else m.set(k, [j]) })
+  return [...m.values()]
+}
+/** Count + «إطلالة» with the right Arabic number form (1, 2, 3-10, 11+), or the English plural. */
+function looksN(n: number) {
+  return tNow(n === 1 ? 'إطلالة واحدة' : n === 2 ? 'إطلالتان' : n <= 10 ? `${n} إطلالات` : `${n} إطلالة`, n === 1 ? '1 look' : `${n} looks`)
+}
+/** Count + «صورة» with the right Arabic number form, or the English plural. */
+function imagesN(n: number) {
+  return tNow(n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتان' : n <= 10 ? `${n} صور` : `${n} صورة`, n === 1 ? '1 image' : `${n} images`)
+}
+/** The toast line for what just finished: done and failed images, across the shoots that settled. */
+function shootToast(done: number, failed: number, shoots: number): { msg: string; tone: 'ok' | 'warn' | 'err' } {
+  if (!failed) {
+    if (done === 1) return { msg: tNow('اكتملت صورة جديدة في صوري.', 'A new image is ready in My images.'), tone: 'ok' }
+    return shoots === 1
+      ? { msg: tNow(`اكتملت جلسة التصوير: ${looksN(done)} في صوري.`, `Your photo session is ready: ${looksN(done)} in My images.`), tone: 'ok' }
+      : { msg: tNow(`اكتملت ${looksN(done)} في صوري.`, `${looksN(done)} are ready in My images.`), tone: 'ok' }
+  }
+  if (done) {
+    return { msg: tNow(`اكتملت ${looksN(done)} في صوري، وتعذّر إنشاء ${imagesN(failed)} دون خصم رصيدها.`,
+      `${looksN(done)} ready in My images. ${imagesN(failed)} could not be created and were not charged.`), tone: 'warn' }
+  }
+  return failed === 1
+    ? { msg: tNow('تعذّر إنشاء صورة، ولم يُخصم رصيد. أعد المحاولة من صوري.', 'An image could not be created, and no credits were used. Try again from My images.'), tone: 'err' }
+    : { msg: tNow(`تعذّر إنشاء ${imagesN(failed)}، ولم يُخصم رصيدها. أعد المحاولة من صوري.`, `${imagesN(failed)} could not be created, and no credits were used. Try again from My images.`), tone: 'err' }
+}
+/** One bell row per shoot: a single image keeps its pose line; a shoot says how many looks and failures it has. */
+function shootNote(g: FinJob[], t: (ar: string, en?: string) => string): Note {
+  const done = g.filter((j) => j.status === 'done')
+  const failed = g.length - done.length
+  const first = g[0]
+  const q = first.quality || ''
+  let title: string
+  let sub: string
+  if (g.length === 1) {
+    title = failed ? t('تعذّر توليد صورة', 'An image could not be created') : t('اكتملت صورة جديدة في صوري', 'A new image is ready in My images')
+    sub = failed
+      ? t('لم تكتمل الصورة، ولم يُخصم رصيد.', 'The image was not finished, and no credits were used.')
+      : `${first.pose ? t(first.pose) : t('إطلالة', 'Look')} · ${q}`.replace(/ · $/, '')
+  } else if (!done.length) {
+    title = t('تعذّر إنشاء صور الجلسة', 'A photo session could not be created')
+    sub = t(`لم تكتمل ${imagesN(failed)}، ولم يُخصم رصيدها.`, `${imagesN(failed)} were not finished, and no credits were used.`)
+  } else {
+    title = t('اكتملت جلسة تصوير', 'A photo session is ready')
+    sub = failed
+      ? t(`${looksN(done.length)}، وتعذّرت ${imagesN(failed)} دون خصم رصيدها`, `${looksN(done.length)}; ${imagesN(failed)} failed and were not charged`)
+      : `${looksN(done.length)} · ${q}`.replace(/ · $/, '')
+  }
+  return {
+    id: first.session_id || first.id,
+    icon: done.length ? 'image' : 'info',
+    to: first.session_id ? `/app/gallery?session=${first.session_id}` : '/app/gallery',
+    title,
+    sub,
+    // rows come newest first, so the first job of a group is the shoot's latest finish
+    when: sinceShort(String(first.created_at || first.stage_at || '')),
+    isNew: g.some((j) => !j.seen),
+  }
+}
 
 /** Notification bell in the app header: real studio events, unread until the list is opened. */
 function Notifications() {
@@ -344,20 +413,11 @@ function Notifications() {
       .in('status', ['done', 'failed'])
       .eq('cleared', false)
       .order('created_at', { ascending: false })
-      .limit(20)
+      .limit(80)
+    // one row per shoot (session): the technical reason stays in the jobs table for the admin, the store owner
+    // gets plain words. 80 jobs keep the last shoots whole; the list shows the latest 20 of them.
     const rows = (r.data || []) as Job[]
-    setItems(rows.map((j) => ({
-      id: j.id,
-      icon: j.status === 'failed' ? 'info' : 'image',
-      to: j.session_id ? `/app/gallery?session=${j.session_id}` : '/app/gallery',
-      title: j.status === 'failed' ? t('تعذّر توليد صورة', 'An image could not be created') : t('اكتملت صورة جديدة في صوري', 'A new image is ready in My images'),
-      // the technical reason stays in the jobs table for the admin; the store owner gets plain words
-      sub: j.status === 'failed'
-        ? t('لم تكتمل الصورة، ولم يُخصم رصيد.', 'The image was not finished, and no credits were used.')
-        : `${j.pose ? t(j.pose) : t('إطلالة', 'Look')} · ${j.quality || ''}`.replace(/ · $/, ''),
-      when: sinceShort(String(j.created_at || j.stage_at || '')),
-      isNew: !j.seen,
-    })))
+    setItems(byShoot(rows).slice(0, 20).map((g) => shootNote(g, t)))
   }, [cl, t])
 
   useEffect(() => { void load() }, [load])
@@ -579,6 +639,9 @@ function UserMenu() {
 // finished jobs the toast already knows about; module level, so it survives the shell remounting on each page
 const toastKnown = new Set<string>()
 let toastPrimed = false
+// finished jobs waiting for the rest of their shoot, so one shoot gives one toast; held at most this long
+const toastWait: { job: FinJob; at: number }[] = []
+const TOAST_HOLD = 90000
 
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -594,17 +657,37 @@ export function AppShell({ title, children }: { title: string; children: React.R
     if (cl.status !== 'in' || !cl.sb) return
     let stop = false
     const tick = async () => {
-      const r = await cl.sb.from('jobs').select('id,status').eq('user_id', cl.user!.id).in('status', ['done', 'failed']).eq('seen', false).eq('cleared', false)
+      const uid = cl.user!.id
+      const r = await cl.sb.from('jobs').select('id,status,session_id').eq('user_id', uid).in('status', ['done', 'failed']).eq('seen', false).eq('cleared', false)
       if (stop || r.error) return
-      const rows = (r.data || []) as { id: string; status: string }[]
+      const rows = (r.data || []) as FinJob[]
       // toast only for jobs that finished while the app was open: the first poll after a load just records
       // what is already waiting (the badge shows it), so a reload or a page change never repeats the toast
       const fresh = toastPrimed ? rows.filter((j) => !toastKnown.has(j.id)) : []
       rows.forEach((j) => toastKnown.add(j.id))
       toastPrimed = true
-      if (fresh.some((j) => j.status === 'done')) setToast({ msg: tNow('اكتملت صورة جديدة في صوري.', 'A new image is ready in My images.'), tone: 'ok' })
-      else if (fresh.length) setToast({ msg: tNow('تعذّر إنشاء صورة، ولم يُخصم رصيد. أعد المحاولة من صوري.', 'An image could not be created, and no credits were used. Try again from My images.'), tone: 'err' })
-      jobBadgeStore.set(rows.length)
+      fresh.forEach((job) => toastWait.push({ job, at: Date.now() }))
+      // a shoot is announced once all its images have settled (or after TOAST_HOLD), so its images that finish
+      // across two polls still make one toast that counts them all
+      if (toastWait.length) {
+        const ids = [...new Set(toastWait.map((w) => w.job.session_id).filter((x): x is string => !!x))]
+        const busy = new Set<string>()
+        if (ids.length) {
+          const q = await cl.sb.from('jobs').select('session_id').eq('user_id', uid).in('status', ['queued', 'running']).in('session_id', ids)
+          if (stop) return
+          ;((q.data || []) as { session_id: string }[]).forEach((x) => busy.add(x.session_id))
+        }
+        const ready = toastWait.filter((w) => !w.job.session_id || !busy.has(w.job.session_id) || Date.now() - w.at > TOAST_HOLD)
+        if (ready.length) {
+          const readyKeys = new Set(ready.map((w) => w.job.session_id || w.job.id))
+          const out = toastWait.filter((w) => readyKeys.has(w.job.session_id || w.job.id)).map((w) => w.job)
+          for (let i = toastWait.length - 1; i >= 0; i--) if (readyKeys.has(toastWait[i].job.session_id || toastWait[i].job.id)) toastWait.splice(i, 1)
+          const done = out.filter((j) => j.status === 'done').length
+          setToast(shootToast(done, out.length - done, byShoot(out).length))
+        }
+      }
+      // the «صوري» badge and the bell both count shoots, so they always show the same number
+      jobBadgeStore.set(byShoot(rows).length)
     }
     void tick()
     const t = window.setInterval(tick, 20000)

@@ -366,8 +366,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   }
 
   /** Each image of the shoot with its own bar and its own outcome, so one failure is never one line for the batch. */
-  const tileGrid = (list: Tile[]) => (
-    <div className="runGrid">
+  const tileGrid = (list: Tile[], result = false) => (
+    <div className={`runGrid${result ? ' runGrid--result' : ''}`}>
       {list.map((tl, i) => (
         <div key={i} className={`runTile is-${tl.status}`}>
           <div className="runTile__top">
@@ -980,16 +980,17 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 }}><Ico name="download" />{t('تنزيل الكل', 'Download all')}</button>
               </div>
             </div>
-            <div className="grid g3" style={{ gap: 10 }}>
-              {tiles.length
-                ? tileGrid(tiles)
-                : shown.map((r, i) => (
+            {/* the real tiles are their own grid: inside .g3 the whole list took one third of the row, one per line */}
+            {tiles.length ? tileGrid(tiles, true) : (
+              <div className="grid g3" style={{ gap: 10 }}>
+                {shown.map((r, i) => (
                   <div key={r.id} className="plate plate--3x4" style={resultUrls.length ? { aspectRatio: ratio.replace(':', ' / ') } : undefined}>
                     <img src={r.img} alt={t(`إطلالة ${i + 1}`, `Look ${i + 1}`)} loading="lazy" decoding="async" />
                     <div className="plate__cap"><span>{tv(bg)}</span><span dir="ltr">{resultUrls.length ? resultMeta || quality : quality}</span></div>
                   </div>
                 ))}
-            </div>
+              </div>
+            )}
             <div className="notice" style={{ marginTop: 16 }} role="status">
               {genErr
                 || (failedCount > 0 ? t(`لم تُنشأ ${imagesAr(failedCount)} من أصل ${tiles.length}، ولم يُخصم رصيدها. يمكنك إعادة المحاولة لكل صورة.`, `${failedCount} of ${tiles.length} images were not created, and their credits were not used. You can retry any of them.`) : '')
