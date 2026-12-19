@@ -11,6 +11,7 @@
     { id: 'overview', label: 'نظرة عامة', icon: 'dashboard' },
     { id: 'users', label: 'المستخدمون', icon: 'users' },
     { id: 'sessions', label: 'الجلسات', icon: 'camera' },
+    { id: 'plans', label: 'الخطط', icon: 'receipt' },
     { id: 'settings', label: 'الإعدادات', icon: 'settings' }
   ];
 
@@ -292,6 +293,7 @@
 
   function view() {
     if (S.view === 'users') return viewUsers();
+    if (S.view === 'plans') return viewPlans();
     if (S.view === 'sessions') return viewSessions();
     if (S.view === 'settings') return viewSettings();
     return viewOverview();
@@ -928,6 +930,143 @@
     });
   }
 
+  /* ---------- plans ---------- */
+  // The plans the studio sells, as rows in public.plans. Saving here writes the plan itself: it does not
+  // touch any account's plan or credits (that is still the users page), and the public pricing page reads
+  // the static list in src/data.ts, so nothing a visitor sees changes from this screen yet.
+  var PLAN_EMPTY = { id: '', name: '', latin: '', blurb: '', monthly: 0, yearly: 0, currency: 'USD', credits: 0, featured: false, active: true, sort: 0 };
+
+  function paintMain() {
+    var m = document.getElementById('a-main');
+    if (m) m.innerHTML = '<div class="a-rise">' + view() + '</div>';
+  }
+
+  function loadPlans() {
+    if (!U.sb()) return;
+    return U.sb().rpc('admin_plans_list').then(function (r) {
+      if (r.error) { S.plans = []; S.plansErr = r.error.message; }
+      else { S.plans = r.data || []; S.plansErr = ''; }
+      if (S.view === 'plans') paintMain();
+    });
+  }
+
+  function planSubs(id) {
+    return (S.users || []).filter(function (u) { return u.plan === id; }).length;
+  }
+
+  function planRow(p) {
+    var cur = esc(p.currency || 'USD');
+    return '<tr>' +
+      '<td><b>' + esc(p.name || p.id) + '</b><div class="a-cell-sub">' + esc(p.latin || '') + (p.blurb ? ' · ' + esc(p.blurb) : '') + '</div></td>' +
+      '<td><span class="a-code" dir="ltr">' + esc(p.id) + '</span></td>' +
+      '<td class="num" dir="ltr">' + cur + ' ' + num(p.monthly) + '</td>' +
+      '<td class="num" dir="ltr">' + cur + ' ' + num(p.yearly) + '</td>' +
+      '<td class="num" dir="ltr">' + num(p.credits) + '</td>' +
+      '<td class="num" dir="ltr">' + num(planSubs(p.id)) + '</td>' +
+      '<td>' + (p.active ? badge('مفعّلة', 'ok') : badge('مؤرشفة')) + (p.featured ? ' ' + badge('مميّزة', 'accent') : '') + '</td>' +
+      '<td class="num"><button class="a-btn a-btn--sm a-btn--ghost" data-act="plan-edit" data-id="' + esc(p.id) + '">تعديل</button></td>' +
+    '</tr>';
+  }
+
+  function viewPlans() {
+    var head = pageHead('الخطط',
+      'الباقات التي يبيعها الاستوديو. الحفظ هنا يكتب الخطة نفسها في قاعدة البيانات، ولا يغيّر باقة أي حساب قائم ولا صفحة الأسعار العامة.',
+      '<button class="a-btn a-btn--primary" data-act="plan-new">' + ico('plus') + 'خطة جديدة</button>');
+    if (S.plans === null || S.plans === undefined) { loadPlans(); return head + '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>'; }
+    if (S.plansErr) return head + '<div class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(S.plansErr) + '</span></div>';
+    var list = S.plans.length
+      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>الخطة</th><th>المعرّف</th><th>شهري</th><th>سنوي</th><th>الرصيد الشهري</th><th>المشتركون</th><th>الحالة</th><th></th></tr></thead><tbody>' +
+        S.plans.map(planRow).join('') + '</tbody></table></div>'
+      : empty('receipt', 'لا خطط بعد', 'أضف أول خطة، وستظهر هنا وفي أي شاشة تقرأ الخطط.');
+    return head +
+      '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'الخطط (' + S.plans.length + ')</h2></div>' +
+      '<div class="a-card__flush">' + list + '</div></section>' +
+      (S.planEdit ? planForm(S.planEdit) : '');
+  }
+
+  function inp(key, label, type, ph, hint, val, ltr) {
+    var has = val !== '' && val !== null && val !== undefined;
+    return '<label class="a-field"><span>' + label + '</span>' +
+      '<input class="a-input" type="' + type + '" name="' + key + '"' +
+      (has ? ' value="' + esc(String(val)) + '"' : '') +
+      (ph ? ' placeholder="' + esc(ph) + '"' : '') +
+      (ltr ? ' dir="ltr"' : '') +
+      (type === 'number' ? ' min="0"' : '') +
+      ' autocomplete="off" data-lpignore="true" data-1p-ignore />' +
+      (hint ? '<small>' + hint + '</small>' : '') + '</label>';
+  }
+
+  function planForm(f) {
+    var editing = !!(f && f.id && (S.plans || []).some(function (x) { return x.id === f.id; }));
+    var v = f || PLAN_EMPTY;
+    var box = function (key, label, on) {
+      return '<label class="a-check"><input type="checkbox" name="' + key + '"' + (on ? ' checked' : '') + ' /><span>' + label + '</span></label>';
+    };
+    return '<section class="a-card" id="a-plan-card"><div class="a-card__head"><h2 class="a-h2">' + ico(editing ? 'settings' : 'plus') + (editing ? 'تعديل خطة' : 'خطة جديدة') + '</h2>' +
+        '<button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="plan-cancel">إلغاء</button></div>' +
+      '<form class="a-form a-settings" id="a-plan-form" novalidate>' +
+        '<div class="a-fields">' +
+          inp('id', 'المعرّف', 'text', 'pro', editing ? 'لا يمكن تغييره بعد الإنشاء.' : 'حروف إنجليزية صغيرة بلا مسافات، مثل pro أو business.', v.id, true) +
+          inp('name', 'الاسم بالعربية', 'text', 'الاحترافية', '', v.name) +
+          inp('latin', 'الاسم اللاتيني', 'text', 'Pro', '', v.latin) +
+          inp('blurb', 'سطر الوصف', 'text', 'للمتاجر الصغيرة', '', v.blurb) +
+          inp('monthly', 'السعر الشهري', 'number', '20', '', v.monthly, true) +
+          inp('yearly', 'السعر السنوي', 'number', '15', '', v.yearly, true) +
+          inp('currency', 'العملة', 'text', 'USD', 'ثلاثة أحرف، مثل USD أو EGP أو SAR.', v.currency, true) +
+          inp('credits', 'الرصيد الشهري', 'number', '1200', 'كم رصيداً يحصل عليه المشترك كل شهر.', v.credits, true) +
+          inp('sort', 'الترتيب', 'number', '1', 'الأصغر يظهر أولاً.', v.sort, true) +
+        '</div>' +
+        '<div class="a-fields">' + box('featured', 'خطة مميّزة', v.featured) + box('active', 'مفعّلة للبيع', v.active) + '</div>' +
+        '<div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الخطة</button>' +
+          (editing ? '<button type="button" class="a-btn a-btn--danger-ghost" data-act="plan-delete" data-id="' + esc(v.id) + '">حذف</button>' : '') +
+        '</div>' +
+      '</form></section>';
+  }
+
+  function planArgs(el) {
+    var g = function (k) { return el.elements[k] ? el.elements[k].value.trim() : ''; };
+    return {
+      p_id: g('id'), p_name: g('name'), p_latin: g('latin'), p_blurb: g('blurb'),
+      p_monthly: Number(g('monthly') || 0), p_yearly: Number(g('yearly') || 0),
+      p_currency: (g('currency') || 'USD').toUpperCase(),
+      p_credits: Math.round(Number(g('credits') || 0)),
+      p_features: [],
+      p_featured: !!(el.elements.featured && el.elements.featured.checked),
+      p_active: !!(el.elements.active && el.elements.active.checked),
+      p_sort: Math.round(Number(g('sort') || 0))
+    };
+  }
+
+  function savePlan(el) {
+    var btn = el.querySelector('button[type=submit]');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="a-spin"></span>جارٍ الحفظ...'; }
+    var a = planArgs(el);
+    U.sb().rpc('admin_plan_save', a).then(function (r) {
+      if (btn) { btn.disabled = false; btn.innerHTML = ico('check') + 'حفظ الخطة'; }
+      if (r.error) { toast('تعذّر حفظ الخطة: ' + r.error.message, 'err'); return; }
+      toast('حُفظت الخطة ' + a.p_id);
+      S.planEdit = null;
+      loadPlans();
+    }).catch(function () {
+      if (btn) { btn.disabled = false; btn.innerHTML = ico('check') + 'حفظ الخطة'; }
+      toast('تعذّر حفظ الخطة.', 'err');
+    });
+  }
+
+  function deletePlan(id) {
+    U.sb().rpc('admin_plan_delete', { p_id: id }).then(function (r) {
+      if (r.error) { toast('تعذّر حذف الخطة: ' + r.error.message, 'err'); return; }
+      var d = r.data || {};
+      if (!d.ok) {
+        toast('الخطة عليها ' + d.subscribers + ' مشترك، فلم تُحذف. أرشفها بإيقاف «مفعّلة للبيع».', 'err');
+        return;
+      }
+      toast('حُذفت الخطة ' + id);
+      S.planEdit = null;
+      loadPlans();
+    });
+  }
+
   /* ---------- events ---------- */
   function setDrawer(open) {
     S.drawer = !!open;
@@ -969,6 +1108,14 @@
       else if (act === 'cancel') { S.pending = {}; paintUsers(); }
       else if (act === 'sf-clear') { S.sf = Object.assign({}, SF_EMPTY); paintSessions(true); }
       else if (act === 'save') commit();
+      else if (act === 'plan-new') { S.planEdit = Object.assign({}, PLAN_EMPTY); paintMain(); }
+      else if (act === 'plan-edit') {
+        var pid = t.getAttribute('data-id');
+        S.planEdit = (S.plans || []).filter(function (x) { return x.id === pid; })[0] || null;
+        paintMain();
+      }
+      else if (act === 'plan-cancel') { S.planEdit = null; paintMain(); }
+      else if (act === 'plan-delete') deletePlan(t.getAttribute('data-id'));
     });
     shell.addEventListener('change', function (e) {
       if (e.target.matches('select[data-sf]')) {
@@ -996,6 +1143,7 @@
     });
     shell.addEventListener('submit', function (e) {
       if (e.target.id === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
+      if (e.target.id === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
     });
   }
 
@@ -1011,6 +1159,8 @@
     renderShell();
     window.scrollTo(0, 0);
     if (S.view === 'users' && S.users === null) loadUsers();
+    if (S.view === 'plans' && !S.plans) loadPlans();
+    if (S.view === 'accounts') loadAccounts();
   });
 
   window.addEventListener('beforeunload', function (e) {
