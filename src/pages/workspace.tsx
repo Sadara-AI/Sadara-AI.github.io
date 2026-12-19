@@ -461,6 +461,7 @@ export function MyGallery() {
   const [params, setParams] = useSearchParams()
   const sid = params.get('session') || ''
   const [sess, setSess] = useState<{ created_at: string | null } | null>(null)
+  const [failJob, setFailJob] = useState<Job | null>(null)
   const [flash, setFlash] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const [mine, setMine] = useState<Pic[] | null>(null)
@@ -622,6 +623,21 @@ export function MyGallery() {
       .then((r: { data?: Record<string, unknown> | null }) => {
         if (!alive) return
         setSess(r.data && r.data.created_at ? { created_at: String(r.data.created_at) } : null)
+      })
+    return () => { alive = false }
+  }, [sid, cl])
+
+  // a session that finished with nothing keeps its failed job, so its empty state can offer the retry
+  // instead of being a dead end
+  useEffect(() => {
+    if (!sid || cl.status !== 'in' || !cl.sb) { setFailJob(null); return }
+    let alive = true
+    cl.sb.from('jobs').select('*').eq('user_id', cl.user!.id).eq('session_id', sid)
+      .eq('status', 'failed').order('created_at', { ascending: false }).limit(1)
+      .then((r: { data?: Job[] | null }) => {
+        if (!alive) return
+        const rows = (r.data || []) as Job[]
+        setFailJob(rows.length ? rows[0] : null)
       })
     return () => { alive = false }
   }, [sid, cl])
@@ -826,12 +842,25 @@ export function MyGallery() {
       ) : !list.length ? (
         <div className="emptybox">
           <span className="emptybox__ico"><Ico name="image" /></span>
-          <b>{cl.status === 'out' ? t('سجّل الدخول لعرض صورك', 'Sign in to see your images') : t('لا صور بعد', 'No images yet')}</b>
-          <p>{t('الصور التي تنشئها في الاستوديو تظهر هنا، وتُحفظ 90 يوماً في باقتك الحالية.', 'Images you create in the studio show up here and are kept for 90 days on your current plan.')}</p>
-          <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
-            <Link to="/app/studio" className="btn btn--clay btn--sm"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
-            <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('شاهد أمثلة', 'See examples')}</button>
-          </div>
+          {sid && failJob ? (
+            <>
+              <b>{t('لم تكتمل صور هذه الجلسة', 'This session finished with no images')}</b>
+              <p>{t('لم يُخصم رصيد عن الصور التي فشلت. أعد المحاولة لتبدأ من جديد.', 'No credits were charged for the images that failed. Try again to start over.')}</p>
+              <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
+                <button type="button" className="btn btn--clay btn--sm" onClick={() => retryJob(failJob)}>{t('أعد المحاولة', 'Try again')}</button>
+                <Link to="/app/studio" className="btn btn--ghost btn--sm"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <b>{cl.status === 'out' ? t('سجّل الدخول لعرض صورك', 'Sign in to see your images') : t('لا صور بعد', 'No images yet')}</b>
+              <p>{t('الصور التي تنشئها في الاستوديو تظهر هنا، وتُحفظ 90 يوماً في باقتك الحالية.', 'Images you create in the studio show up here and are kept for 90 days on your current plan.')}</p>
+              <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
+                <Link to="/app/studio" className="btn btn--clay btn--sm"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
+                <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('شاهد أمثلة', 'See examples')}</button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="gal">
