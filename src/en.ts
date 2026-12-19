@@ -113,6 +113,9 @@ export const EN_DICT: Record<string, string> = {
   'التفاف جانبي': 'Side turn',
   'جلوس': 'Seated',
   'كادر قريب': 'Close-up',
+  'سيلفي يغطي الوجه': 'Selfie, face hidden',
+  'سيلفي بجانب الوجه': 'Selfie beside the face',
+  'تصوير الإطلالة بالجوال': 'Outfit photo with phone',
 
   // backgrounds (keys sent to generate; translate only for display)
   'استوديو رمادي': 'Grey studio',

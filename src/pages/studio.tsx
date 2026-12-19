@@ -18,7 +18,8 @@ function Photo({ src, alt = '' }: { src?: string; alt?: string }) {
 }
 
 const steps = [L('المنتج', 'Product'), L('العارض والوضعيات', 'Model and poses'), L('الخلفية والجودة', 'Background and quality'), L('المراجعة والإنشاء', 'Review and create')]
-export const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب']
+export const poses = ['وقفة مسترخية', 'يد على الخصر', 'سير أمامي', 'التفاف جانبي', 'جلوس', 'كادر قريب',
+  'سيلفي يغطي الوجه', 'سيلفي بجانب الوجه', 'تصوير الإطلالة بالجوال']
 /** A small illustration of each pose for the picker. The pose names are what `generate` reads, never rename them. */
 export const POSE_IMG: Record<string, string> = {
   'وقفة مسترخية': '/img/pose-relaxed.jpg',
@@ -27,6 +28,10 @@ export const POSE_IMG: Record<string, string> = {
   'التفاف جانبي': '/img/pose-turn.jpg',
   'جلوس': '/img/pose-seated.jpg',
   'كادر قريب': '/img/pose-close.jpg',
+  // phone poses: drawn by scripts/pose-cards.py
+  'سيلفي يغطي الوجه': '/img/pose-selfie-cover.jpg',
+  'سيلفي بجانب الوجه': '/img/pose-selfie-side.jpg',
+  'تصوير الإطلالة بالجوال': '/img/pose-outfit-check.jpg',
 }
 type Bg = { id: string; kind: 'استوديو' | 'خارجي' | 'داخلي'; img?: string; swatch?: string }
 /**
@@ -61,6 +66,7 @@ export const BGS: Bg[] = [
 const SHOW_EN: Record<string, string> = {
   'وقفة مسترخية': 'Relaxed stance', 'يد على الخصر': 'Hand on hip', 'سير أمامي': 'Walking forward',
   'التفاف جانبي': 'Side turn', 'جلوس': 'Seated', 'كادر قريب': 'Close-up',
+  'سيلفي يغطي الوجه': 'Selfie, face hidden', 'سيلفي بجانب الوجه': 'Selfie beside the face', 'تصوير الإطلالة بالجوال': 'Outfit photo with phone',
   'استوديو رمادي': 'Grey studio', 'أبيض نظيف': 'Clean white', 'استوديو بيج': 'Beige studio',
   'استوديو داكن': 'Dark studio', 'حجر طبيعي': 'Natural stone', 'جدة التاريخية': 'Historic Jeddah',
   'جدار طيني': 'Mud-brick wall', 'العُلا': 'AlUla', 'كثبان رملية': 'Sand dunes', 'كورنيش البحر': 'Seaside corniche',

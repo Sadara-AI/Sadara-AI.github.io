@@ -22,7 +22,18 @@ const POSE: Record<string, string> = {
   'سير أمامي': 'walking toward the camera mid-stride, natural movement in the fabric',
   'التفاف جانبي': 'turned three-quarters to the side, looking back over the shoulder',
   'جلوس': 'seated upright on a simple stool, garment falling naturally',
-  'كادر قريب': 'standing, calm expression'
+  'كادر قريب': 'standing, calm expression',
+  // phone poses (owner request): the phone is an iPhone 18 Pro Max, described by its look so a model that does
+  // not know the name still draws a large flagship phone; never a logo, per the rules at the end of the prompt
+  'سيلفي يغطي الوجه': 'standing, one hand raised holding a large iPhone 18 Pro Max flagship smartphone directly in front of the face ' +
+    'as if taking a mirror selfie; the back of the phone, with its big triple-camera block, faces the camera and hides the face; ' +
+    'the other arm relaxed at the side; no logo on the phone',
+  'سيلفي بجانب الوجه': 'standing, one hand holding a large iPhone 18 Pro Max flagship smartphone up beside the face at cheek height, ' +
+    'taking a selfie; the face fully visible with a natural relaxed expression; the back of the phone, with its big triple-camera ' +
+    'block, toward the camera; the other arm relaxed at the side; no logo on the phone',
+  'تصوير الإطلالة بالجوال': 'standing, holding a large iPhone 18 Pro Max flagship smartphone at chest height with one hand and ' +
+    'looking down at its screen as if photographing their own outfit, head slightly lowered; the other arm relaxed at the side; ' +
+    'the phone never covers the garment\'s key details; no logo on the phone'
 };
 // the close crop is the only pose that is not full body
 const CLOSE_POSE = 'كادر قريب';
