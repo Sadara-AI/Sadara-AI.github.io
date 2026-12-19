@@ -1,7 +1,7 @@
 // Customer workspace pages that read real data: products, my images and settings.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { looks, models, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
 import { BulkUpload } from '../bulkupload'
@@ -405,7 +405,7 @@ export function Products() {
 /* my images                                                           */
 /* ------------------------------------------------------------------ */
 
-type Pic = { id: string; url: string; full?: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean }
+type Pic = { id: string; url: string; full?: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean; sid?: string }
 
 type Fmt = 'orig' | 'jpg' | 'png' | 'webp'
 const FMT_LABEL: Record<Fmt, string> = { orig: 'الأصلي', jpg: 'JPG', png: 'PNG', webp: 'WebP' }
@@ -456,6 +456,13 @@ const fileFor = (p: Pic, ext: string) => `sadara-${p.id.replace(/[^a-zA-Z0-9]/g,
 
 export function MyGallery() {
   const cl = useCloud()
+  // a session row on the overview and a finished-job notification both open this page with ?session=<id>,
+  // so one session is one page: the same grid, viewer and downloads, narrowed to that session's images
+  const [params, setParams] = useSearchParams()
+  const sid = params.get('session') || ''
+  const [sess, setSess] = useState<{ created_at: string | null } | null>(null)
+  const [flash, setFlash] = useState(false)
+  const strip = useRef<HTMLDivElement>(null)
   const [mine, setMine] = useState<Pic[] | null>(null)
   const [tab, setTab] = useState<'mine' | 'demo'>('mine')
   const [sort, setSort] = useState('new')
@@ -540,6 +547,7 @@ export function MyGallery() {
             sub: String(im.resolution || '').toUpperCase() === 'SAMPLE' ? 'عيّنة مجانية' : String(im.resolution || ''),
             date: (im.created_at as string) || null,
             demo: false,
+            sid: String(im.session_id || ''),
           }
         }))
       })
@@ -606,12 +614,40 @@ export function MyGallery() {
     } catch { setNote(t('تعذّرت إعادة المحاولة.', 'Could not try again.')) }
   }
 
+  // the strip takes its date from the session's own row, not from whichever image happens to be first
+  useEffect(() => {
+    if (!sid || cl.status !== 'in' || !cl.sb) { setSess(null); return }
+    let alive = true
+    cl.sb.from('sessions').select('id,created_at').eq('id', sid).maybeSingle()
+      .then((r: { data?: Record<string, unknown> | null }) => {
+        if (!alive) return
+        setSess(r.data && r.data.created_at ? { created_at: String(r.data.created_at) } : null)
+      })
+    return () => { alive = false }
+  }, [sid, cl])
+
+  // arriving on a session marks it twice and then leaves: no banner to dismiss, nothing left on screen
+  useEffect(() => {
+    if (!sid) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setFlash(true)
+    // with reduced motion the mark is a steady ring that clears itself, never a flash
+    const id = window.setTimeout(() => setFlash(false), reduce ? 2600 : 2400)
+    return () => { window.clearTimeout(id) }
+  }, [sid])
+
+  useEffect(() => {
+    if (!sid || !strip.current) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    strip.current.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+  }, [sid, mine])
+
   const demo: Pic[] = useMemo(() => looks.map((l) => ({ id: l.id, url: l.img, title: l.garment, sub: l.bg, demo: true })), [])
   const list = useMemo(() => {
     const b = [...(tab === 'mine' ? mine || [] : demo)]
     if (sort === 'old') b.reverse()
-    return b
-  }, [tab, mine, demo, sort])
+    return sid ? b.filter((p) => p.sid === sid) : b
+  }, [tab, mine, demo, sort, sid])
   const loading = tab === 'mine' && mine === null
   const switchTab = (t: 'mine' | 'demo') => { setTab(t); setSel([]); setNote('') }
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
@@ -725,6 +761,17 @@ export function MyGallery() {
               </span>
             )}
           </div>
+        </div>
+      )}
+
+      {sid && (
+        <div ref={strip} className={'sessbar' + (flash ? ' is-flash' : '')}>
+          <span className="sessbar__ico"><Ico name="camera" /></span>
+          <span className="sessbar__txt">
+            <b>{t('جلسة تصوير', 'Photo session')}</b>
+            <small>{sess ? <><bdi>{fd(sess.created_at)}</bdi>{' · '}</> : null}{loading ? '' : nImages(list.length, lang)}</small>
+          </span>
+          <button type="button" className="linkbtn" onClick={() => setParams({})}>{t('عرض كل الصور', 'Show all images')}</button>
         </div>
       )}
 

@@ -339,7 +339,7 @@ function Notifications() {
   const load = useCallback(async () => {
     if (cl.status !== 'in' || !cl.sb) { setItems([]); return }
     const r = await cl.sb.from('jobs')
-      .select('id,status,error,pose,quality,seen,created_at,stage_at')
+      .select('id,status,error,pose,quality,seen,created_at,stage_at,session_id')
       .eq('user_id', cl.user!.id)
       .in('status', ['done', 'failed'])
       .eq('cleared', false)
@@ -349,7 +349,7 @@ function Notifications() {
     setItems(rows.map((j) => ({
       id: j.id,
       icon: j.status === 'failed' ? 'info' : 'image',
-      to: '/app/gallery',
+      to: j.session_id ? `/app/gallery?session=${j.session_id}` : '/app/gallery',
       title: j.status === 'failed' ? t('تعذّر توليد صورة', 'An image could not be created') : t('اكتملت صورة جديدة في صوري', 'A new image is ready in My images'),
       // the technical reason stays in the jobs table for the admin; the store owner gets plain words
       sub: j.status === 'failed'

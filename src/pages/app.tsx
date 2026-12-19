@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useLang, useT } from '../i18n'
+import { Link, useLang, useNav, useT } from '../i18n'
 import { models } from '../data'
 import { AppShell, Ico } from '../components'
 import { fmtDate, isHttps, useAccount } from '../cloud'
@@ -54,6 +54,7 @@ function QuickAction({ to, icon, title, body, featured }: { to: string; icon: st
 function RecentSessions() {
   const t = useT()
   const lang = useLang()
+  const nav = useNav()
   const { cl } = useAccount()
   const [rows, setRows] = useState<{ id: string; model: string | null; status: string | null; source: string | null; created_at: string | null; images: number }[] | null>(null)
 
@@ -126,20 +127,21 @@ function RecentSessions() {
       {rows.map((s) => {
         const st = SESSION_STATUS[String(s.status ?? '')] ?? { ar: String(s.status ?? '—'), en: String(s.status ?? '—'), tag: '' }
         const who = models.find((m) => m.id === s.model)
+        const href = `/app/gallery?session=${s.id}`
         return (
-          <tr key={s.id}>
+          <tr key={s.id} className="dshoot-row" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) nav(href) }}>
             <td>
               <div className="dshoot">
                 <span className="dshoot__thumb"><Ico name="camera" /></span>
                 <span className="dshoot__txt">
-                  <b>{t(sessionTitle(s.source))}</b>
+                  <b><Link to={href} className="dshoot__link">{t(sessionTitle(s.source))}</Link></b>
                   <small style={{ whiteSpace: 'nowrap' }}><bdi>{date(s.created_at)}</bdi> · {nImages(s.images, lang)}</small>
                 </span>
               </div>
             </td>
             <td className="hide-sm muted small">{who ? t(who.name) : '—'}</td>
             <td><span className={`tag ${st.tag} dot-status`}>{t(st.ar, st.en)}</span></td>
-            <td className="hide-sm" style={{ textAlign: 'end' }}><Link to="/app/gallery" className="btn btn--ghost btn--sm">{t('عرض التفاصيل', 'View details')}</Link></td>
+            <td className="hide-sm" style={{ textAlign: 'end' }}><Link to={href} className="btn btn--ghost btn--sm">{t('عرض التفاصيل', 'View details')}</Link></td>
           </tr>
         )
       })}
