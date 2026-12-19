@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { L, LangSwitch, Link, NavLink, localPath, tNow, useT, type Bi } from './i18n'
-import { jobBadgeStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
+import { jobBadgeStore, jobBusyStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
 
 /** The one public contact address (forwarded to the team inbox by Cloudflare Email Routing). */
 export const CONTACT_EMAIL = 'support@sadara-ai.com'
@@ -652,6 +652,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const { acct } = useAccount()
   const cl = useCloud()
   const [badge, setBadge] = useState(jobBadgeStore.get())
+  const [busy, setBusy] = useState(jobBusyStore.get())
+  useEffect(() => jobBusyStore.sub(setBusy), [])
   // tone sets the colour and icon: ok = pine with a check, warn = clay-soft, err = dark clay with an alert
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'warn' | 'err' } | null>(null)
   useEffect(() => jobBadgeStore.sub(setBadge), [])
@@ -691,10 +693,19 @@ export function AppShell({ title, children }: { title: string; children: React.R
       }
       // the «صوري» badge and the bell both count new images (a 3-pose shoot is 3), so they show the same number
       jobBadgeStore.set(rows.length)
+      // images still being made keep the spinner on «صوري»; a job older than 30 minutes is stuck, not working
+      const since = new Date(Date.now() - 30 * 60000).toISOString()
+      const w = await cl.sb.from('jobs').select('id', { count: 'exact', head: true }).eq('user_id', uid).in('status', ['queued', 'running']).gte('created_at', since)
+      if (stop) return
+      if (!w.error) jobBusyStore.server((w.count || 0) > 0)
     }
-    void tick()
-    const t = window.setInterval(tick, 20000)
-    return () => { stop = true; window.clearInterval(t) }
+    // every 20 seconds, or every 5 while images are being made, so the spinner and the badge change soon after
+    let t = 0
+    const loop = async () => { await tick(); if (!stop) t = window.setTimeout(loop, jobBusyStore.get() ? 5000 : 20000) }
+    void loop()
+    // the wizard's run just ended: look now, so the spinner hands over to the badge without waiting a whole round
+    const off = jobBusyStore.sub((b) => { if (!b && !stop) { window.clearTimeout(t); void loop() } })
+    return () => { stop = true; window.clearTimeout(t); off() }
   }, [cl])
   useEffect(() => {
     if (!toast) return
@@ -741,6 +752,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end as boolean | undefined} aria-label={n.label} className={({ isActive }) => (isActive ? 'is-active' : '')}>
             <Ico name={n.icon} /> <span className="lbl-full" aria-hidden="true">{n.label}</span><span className="lbl-short" aria-hidden="true">{n.short || n.label}</span>
+            {n.to === '/app/gallery' && busy && <span className="spin side__spin" role="status" aria-label={t('جارٍ إنشاء الصور', 'Creating images')} />}
             {n.to === '/app/gallery' && badge > 0 && <b className="side__badge" aria-label={t(`${badge} صورة جديدة`, badge === 1 ? '1 new image' : `${badge} new images`)}>{badge}</b>}
           </NavLink>
         ))}

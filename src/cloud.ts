@@ -377,3 +377,15 @@ export const jobBadgeStore = {
   },
   sub: (f: (n: number) => void) => { badgeSubs.add(f); return () => { badgeSubs.delete(f) } }
 }
+// whether images are being made right now, for the spinner on «صوري» in the sidebar: true from the click in the
+// wizard (local) and while the server still has queued or running jobs (server), so it survives a page change
+let busyLocal = false
+let busyServer = false
+const busySubs = new Set<(b: boolean) => void>()
+const busyEmit = () => { const b = busyLocal || busyServer; busySubs.forEach((f) => f(b)) }
+export const jobBusyStore = {
+  get: () => busyLocal || busyServer,
+  local: (b: boolean) => { if (b !== busyLocal) { busyLocal = b; busyEmit() } },
+  server: (b: boolean) => { if (b !== busyServer) { busyServer = b; busyEmit() } },
+  sub: (f: (b: boolean) => void) => { busySubs.add(f); return () => { busySubs.delete(f) } }
+}

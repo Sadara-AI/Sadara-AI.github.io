@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, invalidateAccount, jobPct, type Job } from '../cloud'
+import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -441,6 +441,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     setProgress(100)
     setRunning(false)
   }
+
+  // from the click until the run ends, «صوري» in the sidebar spins; leaving the page hands it to the server poll
+  useEffect(() => {
+    if (!running || !real) return
+    jobBusyStore.local(true)
+    return () => jobBusyStore.local(false)
+  }, [running, real])
 
   /** Real generation: one job per pose, CONCURRENCY at a time, each with its own progress and its own failure. */
   const runGenerate = async () => {
