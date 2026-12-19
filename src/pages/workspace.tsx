@@ -665,6 +665,8 @@ export function MyGallery() {
     return sid ? b.filter((p) => p.sid === sid) : b
   }, [tab, mine, demo, sort, sid])
   const loading = tab === 'mine' && mine === null
+  // a session page shows only that session's running tiles: another session's work does not belong here
+  const visJobs = sid ? jobs.filter((j) => String(j.session_id || '') === sid) : jobs
   const switchTab = (t: 'mine' | 'demo') => { setTab(t); setSel([]); setNote('') }
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   // gallery is opt-in: an image stays private until its owner publishes it
@@ -839,16 +841,19 @@ export function MyGallery() {
 
       {loading ? (
         <div className="gal">{[0, 1, 2, 3].map((i) => <div key={i} className="gal__item"><span className="skel" style={{ position: 'absolute', inset: 0, borderRadius: 0 }} /></div>)}</div>
-      ) : !list.length ? (
+      ) : !list.length && !visJobs.length ? (
         <div className="emptybox">
           <span className="emptybox__ico"><Ico name="image" /></span>
-          {sid && failJob ? (
+          {sid ? (
             <>
-              <b>{t('لم تكتمل صور هذه الجلسة', 'This session finished with no images')}</b>
-              <p>{t('لم يُخصم رصيد عن الصور التي فشلت. أعد المحاولة لتبدأ من جديد.', 'No credits were charged for the images that failed. Try again to start over.')}</p>
+              <b>{failJob ? t('لم تكتمل صور هذه الجلسة', 'This session finished with no images') : t('لا صور في هذه الجلسة', 'No images in this session')}</b>
+              <p>{failJob
+                ? t('لم يُخصم رصيد عن الصور التي فشلت. أعد المحاولة لتبدأ من جديد.', 'No credits were charged for the images that failed. Try again to start over.')
+                : t('لم تُنتج هذه الجلسة صوراً. ابدأ جلسة جديدة، أو ارجع لكل صورك.', 'This session produced no images. Start a new session, or go back to all your images.')}</p>
               <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
-                <button type="button" className="btn btn--clay btn--sm" onClick={() => retryJob(failJob)}>{t('أعد المحاولة', 'Try again')}</button>
-                <Link to="/app/studio" className="btn btn--ghost btn--sm"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
+                {failJob && <button type="button" className="btn btn--clay btn--sm" onClick={() => retryJob(failJob)}>{t('أعد المحاولة', 'Try again')}</button>}
+                <Link to="/app/studio" className={`btn btn--sm ${failJob ? 'btn--ghost' : 'btn--clay'}`}><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
+                <button type="button" className="linkbtn" onClick={() => setParams({})}>{t('عرض كل الصور', 'Show all images')}</button>
               </div>
             </>
           ) : (
@@ -864,7 +869,7 @@ export function MyGallery() {
         </div>
       ) : (
         <div className="gal">
-          {jobs.map((j) => (
+          {visJobs.map((j) => (
             <div key={j.id} className={`gal__item gal__job${j.status === 'failed' ? ' is-failed' : ''}`}>
               <div className="gal__jobbox">
                 {j.status === 'failed' ? (
