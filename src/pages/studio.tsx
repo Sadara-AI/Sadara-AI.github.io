@@ -293,7 +293,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   /** The account's own products, so a photo saved on the products page can start a session here. */
   const fqNorm = fq.trim().toLowerCase()
   const mineView = useMemo(() => mine.filter((p) => (fsrc === 'all' || fsrc === p.src) && (!fqNorm || (p.name + ' ' + p.sku).toLowerCase().includes(fqNorm))), [mine, fsrc, fqNorm])
-  const demoView = useMemo(() => (!demoMode || (fsrc !== 'all' && fsrc !== 'demo') ? [] : filteredProducts.filter((p) => !fqNorm || (t(p.name) + ' ' + p.sku).toLowerCase().includes(fqNorm)).slice(0, limit)), [demoMode, fsrc, filteredProducts, fqNorm, limit, t])
+  // the sample rows carry their own search (pq); the account search box is hidden while they are on screen,
+  // so one search box filters one list and a query typed for the account cannot silently hide the samples
+  const demoView = useMemo(() => (!demoMode || (fsrc !== 'all' && fsrc !== 'demo') ? [] : filteredProducts.slice(0, limit)), [demoMode, fsrc, filteredProducts, limit])
   const loadMine = () => {
     if (cl.status !== 'in' || !cl.sb) { setMine([]); return }
     cl.sb.from('products').select('id,title,image_url,created_at,source,sku').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(200)
@@ -681,9 +683,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => loadMine()} variant="hidden" controller={bulkCtl} />
             <div className="filters picks__filters">
-              <input className="input" type="search" value={fq} onChange={(e) => setFq(e.target.value)} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} aria-label={t('ابحث في المنتجات', 'Search products')} />
+              {!demoMode && (
+                <input className="input" type="search" value={fq} onChange={(e) => setFq(e.target.value)} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} aria-label={t('ابحث في المنتجات', 'Search products')} />
+              )}
               <label className="sr-only" htmlFor="pick-src">{t('مصدر المنتج', 'Product source')}</label>
-              <select id="pick-src" className="select filters__select" value={fsrc} onChange={(e) => { const v = e.target.value as 'all' | 'manual' | 'shopify' | 'demo'; setFsrc(v); if (v === 'demo') setDemoMode(true) }}>
+              <select id="pick-src" className="select filters__select" value={fsrc} onChange={(e) => { const v = e.target.value as 'all' | 'manual' | 'shopify' | 'demo'; setFsrc(v); if (v === 'demo') { setDemoMode(true); setFq('') } }}>
                 <option value="all">{t('كل المصادر', 'All sources')}</option>
                 <option value="manual">{t('يدوي', 'Manual')}</option>
                 <option value="shopify">{t('شوبيفاي', 'Shopify')}</option>
@@ -719,7 +723,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 )
               })}
             </div>
-            {!mineView.length && !demoView.length && (fq.trim() || fsrc !== 'all') && (
+            {!demoMode && !mineView.length && !demoView.length && (fq.trim() || fsrc !== 'all') && (
               <p className="small muted" style={{ marginTop: 10 }}>
                 {t('لا منتجات تطابق هذه الفلاتر.', 'No products match these filters.')}{' '}
                 <button type="button" className="linkbtn" onClick={() => { setFq(''); setFsrc('all') }}>{t('مسح الفلاتر', 'Clear filters')}</button>
@@ -731,7 +735,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <Ico name="shirt" />
                 <b>{t('لا منتجات في حسابك بعد', 'No products in your account yet')}</b>
                 <span>{t('ارفع صورة منتج لتبدأ، أو جرّب الخطوات بمنتج تجريبي.', 'Upload a product photo to begin, or try the steps with a sample product.')}</span>
-                <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setDemoMode(true); pickProduct(products[0].id) }}>{t('جرّب بمنتج تجريبي', 'Try a sample product')}</button>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setDemoMode(true); setFq(''); pickProduct(products[0].id) }}>{t('جرّب بمنتج تجريبي', 'Try a sample product')}</button>
               </div>
             )}
             {demoMode && !filteredProducts.length && (
