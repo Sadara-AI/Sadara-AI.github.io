@@ -842,6 +842,7 @@
         '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('sparkles') + 'التوليد</h2></div>' +
           '<div class="a-fields">' +
             modelSelect(s) +
+            modelSelect(s, 'phone_model', 'موديل وضعيات الجوال', 'لوضعيات الجوال الثلاث وحدها. إن كان «بدون اختيار» تستخدم موديل التوليد مثل باقي الوضعيات.') +
             modelSelect(s, 'trial_model', 'موديل التجربة من برة', 'لتجربة الصفحة الرئيسية وحدها، منفصل عن موديل التطبيق. إن كان «بدون اختيار» تبقى التجربة مغلقة.') +
             field(s, 'trial_daily_cap', 'سقف التجربة اليومي (صورة في اليوم)', 'number', '30', 'أقصى عدد صور تجربة في اليوم لكل الموقع. 0 يعني إيقاف التجربة، والحد الأقصى 500.') +
             '<p class="a-muted a-trialcount">' + trialToday(s) + '</p>' +
@@ -863,7 +864,7 @@
     if (!sf) return;
     var btn = sf.querySelector('button[type=submit]');
     if (!btn) return;
-    var keys = ['openrouter_api_key', 'generation_model', 'trial_credits', 'trial_model', 'trial_daily_cap'];
+    var keys = ['openrouter_api_key', 'generation_model', 'phone_model', 'trial_credits', 'trial_model', 'trial_daily_cap'];
     var snap = {};
     keys.forEach(function (k) { var el = sf.elements[k]; if (el) snap[k] = String(el.value == null ? '' : el.value); });
     var clear = sf.elements['openrouter_api_key__clear'];
@@ -888,7 +889,7 @@
     var c = U.sb();
     if (!c) return;
     var msg = document.getElementById('a-settings-msg');
-    var fields = ['openrouter_api_key', 'generation_model', 'trial_credits', 'trial_model', 'trial_daily_cap'];
+    var fields = ['openrouter_api_key', 'generation_model', 'phone_model', 'trial_credits', 'trial_model', 'trial_daily_cap'];
     var calls = [];
     var bad = '';
     fields.forEach(function (k) {
@@ -900,7 +901,7 @@
       if (clear && clear.checked) { calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: '' })); return; }
       var v = String(el.value == null ? '' : el.value).trim();
       // the model pickers save an empty value on purpose: "no model" is a real state for the trial
-      if (v === '' && (k === 'trial_model' || k === 'generation_model')) { calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: '' })); return; }
+      if (v === '' && (k === 'trial_model' || k === 'generation_model' || k === 'phone_model')) { calls.push(c.rpc('admin_set_setting', { p_key: k, p_value: '' })); return; }
       if (v === '') return;
       if (k === 'trial_daily_cap') {
         var n = Number(v);

@@ -330,12 +330,16 @@ async function runJob(admin: any, job: any) {
     const { data: settings } = await admin
       .from('app_settings')
       .select('key,value')
-      .in('key', ['openrouter_api_key', 'generation_model']);
+      .in('key', ['openrouter_api_key', 'generation_model', 'phone_model']);
     const map: Record<string, string> = {};
     (settings ?? []).forEach((s: any) => { map[s.key] = s.value; });
     const apiKey = (map.openrouter_api_key ?? '').trim();
     if (!apiKey) throw new Error('no_key');
-    const model = (map.generation_model ?? '').trim() || DEFAULT_MODEL;
+    // the pose belongs to the job: one session holds every pose of a shoot (older sessions held one, on the row)
+    const poseKey = String(job.pose ?? session.pose_key ?? '');
+    // the phone poses can have their own model in admin settings; unset, they use the app model like the rest
+    const phoneModel = isPhonePose(poseKey) ? (map.phone_model ?? '').trim() : '';
+    const model = phoneModel || (map.generation_model ?? '').trim() || DEFAULT_MODEL;
 
     const cast = CAST[String(session.model_key ?? '')] ?? null;
     const quality = String(job.quality ?? 'HD');
@@ -347,8 +351,6 @@ async function runJob(admin: any, job: any) {
     // OpenAI image models take an exact WIDTHxHEIGHT (they reject "2K"); the others take a tier plus aspect_ratio
     const pixels = takesPixels(model);
     const sizing = pixels ? { size: pixelSize(ratio, q) } : { size: TIER[q], aspect_ratio: ratio };
-    // the pose belongs to the job: one session holds every pose of a shoot (older sessions held one, on the row)
-    const poseKey = String(job.pose ?? session.pose_key ?? '');
     // a phone pose sends Apple's picture of the phone after the garment, when it can be read
     const phonePicUrl = isPhonePose(poseKey) ? await phoneRef(admin) : null;
     // the reference image is stored once at session creation, so a retry never has to re-send it
