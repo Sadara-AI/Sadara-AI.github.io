@@ -506,7 +506,8 @@
     var all = (S.stats || {}).recent_sessions || [];
     var statuses = uniq(all.map(function (s) { return STATUS_LABEL[s.status] || s.status; }));
     var sources = uniq(all.map(function (s) { return s.source || 'demo'; }));
-    var models = uniq([].concat.apply([], all.map(sessionModels)));
+    // every model in the settings list, even before it has made an image, then any other model the costs name
+    var models = uniq(GEN_MODELS.map(function (m) { return m.id; }).concat([].concat.apply([], all.map(sessionModels))));
     // the fashion models in the order of the casting list, then any key the list does not know
     var keys = uniq(all.map(function (s) { return s.model_key; }));
     var cast = Object.keys(CAST).filter(function (k) { return keys.indexOf(k) >= 0; })
