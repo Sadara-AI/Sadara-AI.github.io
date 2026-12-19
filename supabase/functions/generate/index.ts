@@ -37,17 +37,20 @@ const POSE: Record<string, string> = {
 
 /**
  * The phone in the phone poses: an iPhone 18 Pro Max in burgundy (owner request; silver removed). The shape is
- * described from the owner's reference picture, so a model that does not know the name still draws it right.
- * The prompt's own rules keep logos and text off it.
+ * described from Apple's product picture, which the owner sent, so a model that does not know the name still draws
+ * it right. The first real images drew an older iPhone (a small square camera island, small lenses, two flashes):
+ * each of those is ruled out by name below. The prompt's own rules keep logos and text off it.
  */
 function phoneLook(): string {
-  return 'an Apple iPhone 18 Pro Max in deep burgundy (a dark wine-red anodised aluminium with a soft matte finish): ' +
-    'a large 6.9-inch phone, flat aluminium sides and gently rounded corners, the same burgundy on the body, the back ' +
-    'and the camera bar. On the back, a raised camera plateau with rounded corners spans the full width from edge to ' +
-    'edge across the top quarter of the phone. On the left of the plateau, three large dark camera lenses with ' +
-    'burgundy rings: two stacked one above the other along the left edge and the third to their right, set between ' +
-    'them. On the right of the plateau, a small round flash at the top and a small round dark sensor below it. ' +
-    'The rest of the back is smooth and plain';
+  return 'an Apple iPhone 18 Pro Max in deep burgundy (a dark wine-red anodised aluminium): a large 6.9-inch phone ' +
+    'with flat aluminium sides and gently rounded corners. Its back has two parts. At the top, one wide raised camera ' +
+    'plateau in burgundy aluminium spans the full width from edge to edge and covers about the top quarter of the back; ' +
+    'it is one single flat slab, with no smaller square camera island on it. On the left of the plateau, three very ' +
+    'large camera lenses that clearly protrude, each in a thick burgundy metal ring, set close together: one top left, ' +
+    'one bottom left, and the third to their right, halfway between them; together they fill most of the plateau\'s ' +
+    'height. On the right of the plateau, only one round white flash near the top, a tiny microphone hole below it and ' +
+    'one round black sensor near the bottom. Below the plateau, the rest of the back is a smooth, slightly lighter ' +
+    'burgundy matte frosted-glass panel set inside a thin burgundy metal border';
 }
 // the close crop is the only pose that is not full body
 const CLOSE_POSE = 'كادر قريب';
