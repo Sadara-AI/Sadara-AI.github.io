@@ -25,9 +25,8 @@ HAIR = '#1f1c1a'
 CLAY = '#c4492c'
 CLAY_D = '#a93e25'
 SANDAL = '#eadbc6'
-# iPhone 18 Pro Max finishes the generate function picks from: burgundy and silver
-BURGUNDY = ('#5e1f2b', '#74303c')
-SILVER = ('#d9dade', '#c3c5ca')
+# the iPhone 18 Pro Max in burgundy, the one colour the generate function asks for (body, camera plateau)
+BURGUNDY = ('#5e1f2b', '#6b2733')
 LENS = '#141317'
 
 
@@ -77,7 +76,7 @@ def tunic():
 
 def phone(cx, cy, w=38, h=76, rot=0, finish=BURGUNDY):
     """An iPhone 18 Pro Max from the back: a camera plateau across almost the full width near the top, in the body
-    colour, three lenses in a triangle on the left and a small flash on the right."""
+    colour, three lenses on the left (two stacked, one between them) and a flash over a dark sensor on the right."""
     body, plateau = finish
     x, y = cx - w / 2, cy - h / 2
     px, py, pw, ph = x + 2.5, y + 3, w - 5, 23
@@ -88,7 +87,8 @@ def phone(cx, cy, w=38, h=76, rot=0, finish=BURGUNDY):
             f'<circle cx="{lx + 5}" cy="{ly + 5}" r="3.6" fill="{LENS}"/>'
             f'<circle cx="{lx + 5}" cy="{ly + 14}" r="3.6" fill="{LENS}"/>'
             f'<circle cx="{lx + 13.5}" cy="{ly + 9.5}" r="3.6" fill="{LENS}"/>'
-            f'<circle cx="{px + pw - 5}" cy="{py + 7}" r="1.8" fill="#f1e6c8" stroke="{INK}" stroke-width=".4"/>'
+            f'<circle cx="{px + pw - 5}" cy="{py + 6}" r="1.8" fill="#f1e6c8" stroke="{INK}" stroke-width=".4"/>'
+            f'<circle cx="{px + pw - 5}" cy="{py + 15}" r="2.2" fill="{LENS}"/>'
             '</g>')
 
 
@@ -111,7 +111,7 @@ CARDS = {
     'pose-selfie-side': svg(
         body() + LEFT_DOWN + head(tilt=4) + tunic()
         + arm([(206, 128), (228, 188), (226, 114)])
-        + phone(228, 82, rot=8, finish=SILVER) + hand(225, 110)
+        + phone(228, 82, rot=8) + hand(225, 110)
     ),
     # the phone at chest height, head lowered to the screen: photographing her own outfit
     'pose-outfit-check': svg(

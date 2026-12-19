@@ -24,7 +24,7 @@ const POSE: Record<string, string> = {
   'جلوس': 'seated upright on a simple stool, garment falling naturally',
   'كادر قريب': 'standing, calm expression',
   // phone poses (owner request): the model holds an iPhone 18 Pro Max. {phone} becomes «the phone», and phoneLook() then
-  // describes its real shape (so a model that does not know the name still draws it) in burgundy or silver
+  // describes its real shape (so a model that does not know the name still draws it) in burgundy
   'سيلفي يغطي الوجه': 'standing, one hand raised holding {phone} directly in front of the face as if taking a mirror selfie; ' +
     'the back of the phone, with its camera plateau, faces the camera and hides the face; the other arm relaxed at the side',
   'سيلفي بجانب الوجه': 'standing, one hand holding {phone} up beside the face at cheek height, taking a selfie; the face fully ' +
@@ -36,21 +36,18 @@ const POSE: Record<string, string> = {
 };
 
 /**
- * The phone in the phone poses: an iPhone 18 Pro Max, burgundy or silver at random for each image (owner request).
- * The shape follows the real phone: an aluminium body with flat sides and rounded corners, and a raised camera
- * plateau across almost the whole width of the back near the top, in the body colour, with three large lenses on
- * the left. The prompt's own rules keep logos and text off it.
+ * The phone in the phone poses: an iPhone 18 Pro Max in burgundy (owner request; silver removed). The shape is
+ * described from the owner's reference picture, so a model that does not know the name still draws it right.
+ * The prompt's own rules keep logos and text off it.
  */
-const PHONE_COLOURS = [
-  'deep burgundy (a dark wine-red anodised aluminium)',
-  'silver (a light, bright silver anodised aluminium)'
-];
 function phoneLook(): string {
-  const colour = PHONE_COLOURS[Math.floor(Math.random() * PHONE_COLOURS.length)];
-  return `an Apple iPhone 18 Pro Max in ${colour}: a large 6.9-inch phone with an aluminium unibody, flat sides and ` +
-    'gently rounded corners; on the back, a raised camera plateau runs across almost the full width near the top, the same ' +
-    'colour as the body, holding three large camera lenses in a triangle on the left and a small flash and sensor on the right; ' +
-    'the rest of the back is smooth and plain';
+  return 'an Apple iPhone 18 Pro Max in deep burgundy (a dark wine-red anodised aluminium with a soft matte finish): ' +
+    'a large 6.9-inch phone, flat aluminium sides and gently rounded corners, the same burgundy on the body, the back ' +
+    'and the camera bar. On the back, a raised camera plateau with rounded corners spans the full width from edge to ' +
+    'edge across the top quarter of the phone. On the left of the plateau, three large dark camera lenses with ' +
+    'burgundy rings: two stacked one above the other along the left edge and the third to their right, set between ' +
+    'them. On the right of the plateau, a small round flash at the top and a small round dark sensor below it. ' +
+    'The rest of the back is smooth and plain';
 }
 // the close crop is the only pose that is not full body
 const CLOSE_POSE = 'كادر قريب';
