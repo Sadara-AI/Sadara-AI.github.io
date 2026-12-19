@@ -18,6 +18,7 @@ revoke all on public.job_costs from anon, authenticated;
 
 -- admin_stats(): the same as before, plus the generation cost (all time and this week) and, on each recent
 -- session, its image count, total cost and model(s). Images made before this table existed have no cost row.
+-- recent_sessions holds the latest 300 (was 25), so the sessions page can filter and sum them.
 create or replace function public.admin_stats()
  returns jsonb
  language plpgsql
@@ -51,7 +52,7 @@ left join lateral (
          string_agg(distinct jc.model, ', ') as models
   from public.job_costs jc where jc.session_id = s.id
 ) c on true
-order by s.created_at desc limit 25) t),
+order by s.created_at desc limit 300) t),
 'recent_users', (select coalesce(jsonb_agg(t), '[]'::jsonb) from (
 select id, email, plan, credits, role, created_at from public.profiles order by created_at desc limit 25) t),
 'recent_orders', (select coalesce(jsonb_agg(t), '[]'::jsonb) from (

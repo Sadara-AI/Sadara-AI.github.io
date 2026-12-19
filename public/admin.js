@@ -22,6 +22,8 @@
 
   var S = {
     session: null,
+    // sessions page filters (kept while moving between pages)
+    sf: { q: '', qRaw: '', cast: '', status: '', source: '', model: '', period: '' },
     email: (readHdr().email || ''),
     stats: null,
     latency: 0,
@@ -310,6 +312,9 @@
     '</div>';
   }
 
+  // the studio's fashion models: sessions store the id (model_key). Keep in step with `models` in src/data.ts
+  var CAST = { m1: 'ليان', m2: 'مريم', m3: 'هيا', m4: 'دانة', m5: 'نور', m6: 'فيصل', m7: 'عمر', m8: 'جنى', m9: 'يوسف', m10: 'خالد', m11: 'سارة', m12: 'أمل' };
+  function castName(key) { return key ? (CAST[key] || String(key)) : ''; }
   // a model id from OpenRouter, shown by its name from the settings list when it has one
   function modelName(id) {
     var m = GEN_MODELS.filter(function (x) { return x.id === id; })[0];
@@ -334,11 +339,12 @@
     var rows = (list || []).slice(0, limit || 999);
     if (!rows.length) return empty('camera', 'لا جلسات بعد', 'أول تجربة من الصفحة الرئيسية تظهر هنا.');
     return '<div class="a-tablewrap"><table class="a-table">' +
-      '<thead><tr><th>المستخدم</th><th>العارض</th><th>المصدر</th><th>الموديل</th><th>التاريخ</th><th>الحالة</th><th class="num">الصور</th><th class="num">الرصيد</th><th class="num">التكلفة</th></tr></thead><tbody>' +
+      '<thead><tr><th>المستخدم</th><th>العارض</th><th>المصدر</th><th>موديل التوليد</th><th>التاريخ</th><th>الحالة</th><th class="num">الصور</th><th class="num">الرصيد</th><th class="num">التكلفة</th></tr></thead><tbody>' +
       rows.map(function (s) {
         return '<tr>' +
           '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(s.email || 'زائر')) + '</span><b dir="ltr">' + esc(s.email || 'زائر') + '</b></span></td>' +
-          '<td>' + (s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '<span class="a-dim">بدون اختيار</span>') + '</td>' +
+          '<td>' + (s.model_key ? '<b>' + esc(castName(s.model_key)) + '</b><small class="a-cell-sub">' + (s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '') + '</small>'
+            : s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '<span class="a-dim">بدون اختيار</span>') + '</td>' +
           '<td><span class="a-code">' + esc(s.source || 'demo') + '</span></td>' +
           '<td>' + modelCell(s.models) + '</td>' +
           '<td class="a-dim">' + when(s.created_at) + '</td>' +
@@ -460,10 +466,104 @@
   }
 
   /* ---------- sessions ---------- */
+  // the filters of the sessions page; the boxes above the table add up whatever the filters leave
+  var SF_EMPTY = { q: '', qRaw: '', cast: '', status: '', source: '', model: '', period: '' };
+  var PERIODS = [{ id: '', label: 'كل الفترات' }, { id: '1', label: 'اليوم' }, { id: '7', label: 'آخر 7 أيام' }, { id: '30', label: 'آخر 30 يوماً' }];
+  // Arabic number agreement: 1 and 2 have their own words, 3 to 10 take the plural, 11 and up the singular
+  function arCount(n, one, two, few, many) {
+    n = Number(n || 0);
+    if (n === 1) return one;
+    if (n === 2) return two;
+    return num(n) + ' ' + (n % 100 >= 3 && n % 100 <= 10 ? few : many);
+  }
+  function arSessions(n) { return arCount(n, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'); }
+  function arImages(n) { return arCount(n, 'صورة واحدة', 'صورتان', 'صور', 'صورة'); }
+  function sessionModels(s) { return s.models ? String(s.models).split(', ') : []; }
+  function filteredSessions() {
+    var f = S.sf;
+    var since = f.period ? Date.now() - Number(f.period) * 86400000 : 0;
+    return ((S.stats || {}).recent_sessions || []).filter(function (s) {
+      if (f.q && String(s.email || 'زائر').toLowerCase().indexOf(f.q) < 0) return false;
+      if (f.cast && (s.model_key || '') !== f.cast) return false;
+      if (f.status && (STATUS_LABEL[s.status] || s.status) !== f.status) return false;
+      if (f.source && (s.source || 'demo') !== f.source) return false;
+      if (f.model === '-' && sessionModels(s).length) return false;
+      if (f.model && f.model !== '-' && sessionModels(s).indexOf(f.model) < 0) return false;
+      if (since && new Date(s.created_at).getTime() < since) return false;
+      return true;
+    });
+  }
+  // one select per filter; its options come from the sessions themselves, so nothing offered is ever empty
+  function sfSelect(key, label, all, opts) {
+    return '<select class="a-select" data-sf="' + key + '" aria-label="' + label + '">' +
+      '<option value="">' + all + '</option>' +
+      opts.map(function (o) {
+        return '<option value="' + esc(o.id) + '"' + (S.sf[key] === o.id ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+  }
+  function uniq(list) { return list.filter(function (x, i) { return x && list.indexOf(x) === i; }); }
+  function sessionsToolbar() {
+    var all = (S.stats || {}).recent_sessions || [];
+    var statuses = uniq(all.map(function (s) { return STATUS_LABEL[s.status] || s.status; }));
+    var sources = uniq(all.map(function (s) { return s.source || 'demo'; }));
+    var models = uniq([].concat.apply([], all.map(sessionModels)));
+    // the fashion models in the order of the casting list, then any key the list does not know
+    var keys = uniq(all.map(function (s) { return s.model_key; }));
+    var cast = Object.keys(CAST).filter(function (k) { return keys.indexOf(k) >= 0; })
+      .concat(keys.filter(function (k) { return !CAST[k]; }));
+    var any = S.sf.q || S.sf.cast || S.sf.status || S.sf.source || S.sf.model || S.sf.period;
+    return '<div class="a-toolbar a-toolbar--filters">' +
+      '<label class="a-search">' + ico('search') + '<input id="a-sq" type="search" placeholder="ابحث بالبريد" value="' + esc(S.sf.qRaw || '') + '" aria-label="بحث بالبريد" /></label>' +
+      '<div class="a-filters">' +
+        sfSelect('cast', 'العارض', 'كل العارضين', cast.map(function (k) { return { id: k, label: castName(k) }; })) +
+        sfSelect('status', 'الحالة', 'كل الحالات', statuses.map(function (x) { return { id: x, label: x }; })) +
+        sfSelect('source', 'المصدر', 'كل المصادر', sources.map(function (x) { return { id: x, label: x }; })) +
+        sfSelect('model', 'موديل التوليد', 'كل موديلات التوليد', models.map(function (x) { return { id: x, label: modelName(x) }; })
+          .concat([{ id: '-', label: 'بدون تكلفة مسجّلة' }])) +
+        '<select class="a-select" data-sf="period" aria-label="الفترة">' + PERIODS.map(function (p) {
+          return '<option value="' + p.id + '"' + (S.sf.period === p.id ? ' selected' : '') + '>' + p.label + '</option>';
+        }).join('') + '</select>' +
+        (any ? '<button type="button" class="a-btn a-btn--ghost a-btn--sm" data-act="sf-clear">' + ico('x') + 'مسح</button>' : '') +
+      '</div>' +
+    '</div>';
+  }
+  function sessionsBoxes(list) {
+    var done = 0, failed = 0, images = 0, credits = 0, cost = 0, priced = 0;
+    list.forEach(function (s) {
+      if (STATUS_TONE[s.status] === 'ok') done++;
+      if (STATUS_TONE[s.status] === 'err') failed++;
+      images += Number(s.images || 0);
+      credits += Number(s.credits_spent || 0);
+      if (s.cost_usd != null) { cost += Number(s.cost_usd); priced += Number(s.priced || 0); }
+    });
+    var rate = list.length ? Math.round((failed / list.length) * 100) : 0;
+    return '<section class="a-stats a-stats--5">' +
+      stat('الجلسات', num(list.length), num(done) + ' مكتملة · ' + num(failed) + ' فشلت', 'camera') +
+      stat('الصور', num(images), list.length ? (images / list.length).toFixed(1) + ' للجلسة' : '', 'image') +
+      stat('الرصيد المستهلك', num(credits), images ? Math.round(credits / images) + ' للصورة' : '', 'coins') +
+      stat('التكلفة', usd(cost), priced ? '<span dir="ltr">' + usd4(cost / priced) + '</span> للصورة · ' + arImages(priced) + ' مسعّرة' : 'لا صور مسعّرة', 'receipt') +
+      stat('نسبة الفشل', rate + '%', num(failed) + ' من ' + num(list.length), 'activity') +
+    '</section>';
+  }
+  function sessionsSub(list) {
+    var all = ((S.stats || {}).recent_sessions || []).length;
+    return list.length === all ? 'آخر ' + arSessions(all) + ' من الصفحة الرئيسية والتطبيق.' : 'يطابق التصفية ' + num(list.length) + ' من آخر ' + arSessions(all) + '.';
+  }
   function viewSessions() {
-    var st = S.stats || {};
-    return pageHead('الجلسات', 'آخر جلسات التصوير من الصفحة الرئيسية والتطبيق.') +
-      '<div class="a-card a-card--flush">' + sessionsTable(st.recent_sessions) + '</div>';
+    var list = filteredSessions();
+    return pageHead('الجلسات', sessionsSub(list)) +
+      '<div id="a-sess-boxes">' + sessionsBoxes(list) + '</div>' +
+      '<div class="a-card a-card--flush">' + sessionsToolbar() +
+        '<div id="a-sess-table">' + (list.length ? sessionsTable(list) : empty('search', 'لا جلسات تطابق التصفية', 'غيّر التصفية أو امسحها.')) + '</div>' +
+      '</div>';
+  }
+  // a filter change repaints the boxes and the table only, so the search box keeps its focus while typing
+  function paintSessions(full) {
+    if (full) { var m = document.querySelector('.a-main'); if (m) { m.innerHTML = view(); return; } }
+    var list = filteredSessions();
+    var b = document.getElementById('a-sess-boxes'); if (b) b.innerHTML = sessionsBoxes(list);
+    var t = document.getElementById('a-sess-table'); if (t) t.innerHTML = list.length ? sessionsTable(list) : empty('search', 'لا جلسات تطابق التصفية', 'غيّر التصفية أو امسحها.');
+    var sub = document.getElementById('a-sub'); if (sub) sub.textContent = sessionsSub(list);
   }
 
   /* ---------- users ---------- */
@@ -865,12 +965,27 @@
       }
       else if (act === 'credits' || act === 'status') stage(t);
       else if (act === 'cancel') { S.pending = {}; paintUsers(); }
+      else if (act === 'sf-clear') { S.sf = Object.assign({}, SF_EMPTY); paintSessions(true); }
       else if (act === 'save') commit();
     });
     shell.addEventListener('change', function (e) {
+      if (e.target.matches('select[data-sf]')) {
+        S.sf[e.target.getAttribute('data-sf')] = e.target.value;
+        // the clear button appears or goes with the first and last filter, so the toolbar is redrawn then too
+        paintSessions(true);
+        var again = document.querySelector('select[data-sf="' + e.target.getAttribute('data-sf') + '"]');
+        if (again) again.focus({ preventScroll: true });
+        return;
+      }
       if (e.target.matches('select[data-act="plan"]')) stage(e.target);
     });
     shell.addEventListener('input', function (e) {
+      if (e.target.id === 'a-sq') {
+        S.sf.qRaw = e.target.value;
+        S.sf.q = e.target.value.trim().toLowerCase();
+        paintSessions(false);
+        return;
+      }
       if (e.target.id === 'a-q') {
         S.q = e.target.value.trim().toLowerCase();
         var b = document.getElementById('a-users');
