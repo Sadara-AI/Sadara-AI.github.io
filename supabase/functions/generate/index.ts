@@ -42,7 +42,7 @@ const POSE: Record<string, string> = {
  * each of those is ruled out by name below. The prompt's own rules keep logos and text off it.
  */
 function phoneLook(): string {
-  return 'an Apple iPhone 18 Pro Max in deep burgundy (a dark wine-red anodised aluminium): a large 6.9-inch phone ' +
+  return 'an Apple iPhone 18 Pro Max in deep burgundy (a dark wine-burgundy with a hint of purple, never a bright or cherry red): a large 6.9-inch phone ' +
     'with flat aluminium sides and gently rounded corners. Its back has two parts. At the top, one wide raised camera ' +
     'plateau in burgundy aluminium spans the full width from edge to edge and covers about the top quarter of the back; ' +
     'it is one single flat slab, with no smaller square camera island on it. On the left of the plateau, three very ' +
@@ -52,6 +52,30 @@ function phoneLook(): string {
     'one round black sensor near the bottom. Below the plateau, the rest of the back is a smooth, slightly lighter ' +
     'burgundy matte frosted-glass panel set inside a thin burgundy metal border';
 }
+/**
+ * Apple's picture of the phone's back (logo removed), stored privately in the bucket. Words alone drew an older iPhone
+ * or a cherry-red one, so phone poses send this picture as a second reference and the prompt takes only the phone
+ * from it. Loaded once per function instance; when it is missing the text description above is used alone.
+ */
+const PHONE_REF_PATH = '_assets/iphone-18-pro-max-burgundy-back.jpg';
+let phoneRefUrl: string | null = null;
+async function phoneRef(admin: any): Promise<string | null> {
+  if (phoneRefUrl) return phoneRefUrl;
+  const dl = await admin.storage.from(BUCKET).download(PHONE_REF_PATH);
+  if (dl.error || !dl.data) return null;
+  phoneRefUrl = toDataUrl(new Uint8Array(await dl.data.arrayBuffer()), 'image/jpeg');
+  return phoneRefUrl;
+}
+function toDataUrl(buf: Uint8Array, mime: string): string {
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) {
+    bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  }
+  return `data:${mime};base64,${btoa(bin)}`;
+}
+/** whether a pose shows the phone */
+function isPhonePose(poseKey: string): boolean { return (POSE[poseKey] ?? '').includes('{phone}'); }
+
 // the close crop is the only pose that is not full body
 const CLOSE_POSE = 'كادر قريب';
 
@@ -180,7 +204,7 @@ function cleanText(v: unknown, max = 80) {
 
 /** Everything the image model is told. One template for every model and session. */
 function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, poseKey: string,
-  garment: { name?: string; category?: string } = {}, ratio = DEFAULT_RATIO) {
+  garment: { name?: string; category?: string } = {}, ratio = DEFAULT_RATIO, phonePic = false) {
   const kid = !!cast && cast.age < 13;
   const teen = !!cast && cast.age >= 13 && cast.age < 18;
   const who = cast
@@ -195,11 +219,17 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
       ? ` Square ${ratio} frame with the model centred.`
       : ` Vertical ${ratio} frame.`;
   const framing = (close ? 'framed from the waist up' : 'full body in frame, head to feet, with a little space around') + '.' + shape;
-  // a phone pose names the phone briefly in the pose and describes it in its own sentence, colour picked per image
+  // a phone pose names the phone briefly in the pose and describes it in its own sentence; with the phone picture
+  // attached, the sentence points at it and keeps it apart from the garment reference
   const rawPose = POSE[poseKey] || POSE['وقفة مسترخية'];
-  const pose = rawPose.includes('{phone}')
-    ? `${rawPose.replace('{phone}', 'the phone')}. The phone is ${phoneLook()}`
-    : rawPose;
+  const pose = !rawPose.includes('{phone}')
+    ? rawPose
+    : phonePic
+      ? `${rawPose.replace('{phone}', 'the phone')}. The phone is the Apple iPhone 18 Pro Max shown in the second reference ` +
+        'image: draw it exactly like that picture, with the same body shape, the same full-width camera plateau, the same three ' +
+        'large lenses, flash and sensor, and the same dark wine-burgundy colour. Take only the phone from the second image; ' +
+        'the garment comes from the first reference image only'
+      : `${rawPose.replace('{phone}', 'the phone')}. The phone is ${phoneLook()}`;
   const background = BACKGROUND[bgKey] || DEFAULT_BACKGROUND;
 
   const rules: string[] = [];
@@ -226,7 +256,7 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
 
   return [
     `Professional e-commerce fashion catalogue photo. The model is ${who}.`,
-    `The model wears the garment shown in the reference image. ${what} Pose: ${pose}. ${framing}`,
+    `The model wears the garment shown in the ${phonePic ? 'first ' : ''}reference image. ${what} Pose: ${pose}. ${framing}`,
     `Setting: ${background}. The model is really there: light, shadows and perspective match the setting, ` +
       'feet grounded on the floor, the background slightly softer than the model. ' +
       'True-to-life garment colour even in warm or dim light; sharp fabric texture; realistic skin.',
@@ -318,23 +348,24 @@ async function runJob(admin: any, job: any) {
     const pixels = takesPixels(model);
     const sizing = pixels ? { size: pixelSize(ratio, q) } : { size: TIER[q], aspect_ratio: ratio };
     // the pose belongs to the job: one session holds every pose of a shoot (older sessions held one, on the row)
-    const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(job.pose ?? session.pose_key ?? ''),
-      job.garment ?? {}, ratio);
+    const poseKey = String(job.pose ?? session.pose_key ?? '');
+    // a phone pose sends Apple's picture of the phone after the garment, when it can be read
+    const phonePicUrl = isPhonePose(poseKey) ? await phoneRef(admin) : null;
     // the reference image is stored once at session creation, so a retry never has to re-send it
     let refUrl: string | null = null;
     if (job.ref_path) {
       const dl = await admin.storage.from(BUCKET).download(String(job.ref_path));
       if (!dl.error && dl.data) {
-        const buf = new Uint8Array(await dl.data.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < buf.length; i += 0x8000) {
-          bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-        }
         const mime = String(job.ref_path).endsWith('.png') ? 'image/png' : 'image/jpeg';
-        refUrl = `data:${mime};base64,${btoa(bin)}`;
+        refUrl = toDataUrl(new Uint8Array(await dl.data.arrayBuffer()), mime);
       }
     }
+    // the garment always comes first: the prompt calls the phone picture «the second reference image»
     const refs = refUrl ? [{ type: 'image_url', image_url: { url: refUrl } }] : [];
+    if (refs.length && phonePicUrl) refs.push({ type: 'image_url', image_url: { url: phonePicUrl } });
+    // built after the downloads, so the prompt names a second reference only when one is really sent
+    const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), poseKey,
+      job.garment ?? {}, ratio, refs.length === 2);
 
     await stage(admin, jobId, 'sent');
     // Several images of one shoot are in flight at once, and the provider answers 429 when it wants fewer of them:
