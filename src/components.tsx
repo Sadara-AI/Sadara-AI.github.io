@@ -615,7 +615,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
     const t = window.setTimeout(() => setToast(null), toast.tone === 'ok' ? 6000 : 9000)
     return () => window.clearTimeout(t)
   }, [toast])
-  useEffect(() => { if (acct) writeHdr({ credits: acct.credits }) }, [acct])
+  useEffect(() => { if (acct) writeHdr({ credits: acct.credits, plan: acct.plan }) }, [acct])
   const plan = planInfo(acct?.plan || 'free')
   const [store, setStore] = useState(readStore())
   useEffect(() => {

@@ -45,7 +45,7 @@ export function googleEnabled(): Promise<boolean> {
 let accountCache: { at: number; uid: string; v: { plan: string; credits: number } } | null = null
 
 /* ---------- last-known header values: first paint matches the loaded state ---------- */
-export type Hdr = { email?: string; name?: string; credits?: number }
+export type Hdr = { email?: string; name?: string; credits?: number; plan?: string }
 const HDR = 'sadara.hdr'
 export function readHdr(): Hdr {
   try { return JSON.parse(localStorage.getItem(HDR) || '{}') as Hdr } catch { return {} }
@@ -293,7 +293,10 @@ export type Account = { plan: string; credits: number }
 /** The signed-in user's plan and credit balance (cached for 30s across pages). */
 export function useAccount(): { cl: CloudState; acct: Account | null; reload: () => void } {
   const cl = useCloud()
-  const [acct, setAcct] = useState<Account | null>(null)
+  const [acct, setAcct] = useState<Account | null>(() => {
+    const h = readHdr()
+    return typeof h.credits === 'number' ? { plan: h.plan || 'free', credits: h.credits } : null
+  })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const on = () => setTick((t) => t + 1)
@@ -301,7 +304,8 @@ export function useAccount(): { cl: CloudState; acct: Account | null; reload: ()
     return () => window.removeEventListener('sd:account', on)
   }, [])
   useEffect(() => {
-    if (cl.status !== 'in') { setAcct(null); return }
+    if (cl.status === 'out') { setAcct(null); return }
+    if (cl.status !== 'in') return
     const uid = cl.user!.id
     if (!tick && accountCache && accountCache.uid === uid && Date.now() - accountCache.at < 30000) { setAcct(accountCache.v); return }
     let alive = true

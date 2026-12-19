@@ -498,6 +498,7 @@ a.card:hover { box-shadow: var(--shadow-pop); border-color: var(--line-2); trans
 .credit-pill:hover { background: var(--paper-2); }
 .credit-pill svg { width: 15px; height: 15px; color: var(--accent); }
 .credit-pill b { color: var(--ink); font-size: .86rem; }
+.credit-pill .skel--num { width: 26px; }
 .side__credits { margin-top: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px; }
 .side__credits b { font-family: var(--display); font-size: 1.15rem; }
 .meter { height: 5px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 8px; }
