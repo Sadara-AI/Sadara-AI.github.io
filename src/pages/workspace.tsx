@@ -769,7 +769,7 @@ export function MyGallery() {
           <span className="sessbar__ico"><Ico name="camera" /></span>
           <span className="sessbar__txt">
             <b>{t('جلسة تصوير', 'Photo session')}</b>
-            <small>{sess ? <><bdi>{fd(sess.created_at)}</bdi>{' · '}</> : null}{loading ? '' : nImages(list.length, lang)}</small>
+            <small>{sess ? <span className="sessbar__date"><bdi>{fd(sess.created_at)}</bdi>{' · '}</span> : null}{loading ? '' : nImages(list.length, lang)}</small>
           </span>
           <button type="button" className="linkbtn" onClick={() => setParams({})}>{t('عرض كل الصور', 'Show all images')}</button>
         </div>
