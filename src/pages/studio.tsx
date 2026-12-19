@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, writeHdr, jobPct, type Job } from '../cloud'
+import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, invalidateAccount, jobPct, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
-const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
-const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { looks, models, products } from '../data'
 import { AppShell, Ico } from '../components'
-import { BULK_MAX, BulkUpload } from '../bulkupload'
+import { BULK_MAX, BulkUpload, type BulkController } from '../bulkupload'
 import { ProductCard } from '../productcard'
 
 /** An image that falls back to a quiet placeholder instead of a broken-image icon. */
@@ -225,7 +223,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const retryRef = useRef<null | ((tile: Tile) => Promise<void>)>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   // the group upload's picker, opened from the one photo box above
-  const bulkCtl = useRef<{ pick: (files: File[]) => void } | null>(null)
+  const bulkCtl = useRef<BulkController | null>(null)
   // reading a picked photo (a HEIC one is converted first): '' idle, 'busy', or 'err' when it cannot be read
   const [prep, setPrep] = useState<'' | 'busy' | 'err'>('')
   const balance = useBalance()
@@ -449,11 +447,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       const refPath = `${uid}/refs/${crypto.randomUUID()}.${ext}`
       const up = await sb.storage.from('generated').upload(refPath, blob, { contentType: blob.type || 'image/jpeg', upsert: true })
       if (up.error) throw new Error('upload')
-      // The token comes from the shared helper in cloud.ts: it is refreshed when close to expiry, and the call is
-      // retried once after a 401. A session revoked while the tab sat open used to be sent as-is: the function
-      // answered 401 and the wizard showed the generic "could not create the image" line.
-      let token = await freshToken()
-      if (!token) throw new Error('auth')
+      // no session at all: stop before any session row is written. Each call below goes through callFn() in
+      // cloud.ts, which refreshes the token when close to expiry and retries once after a 401.
+      if (!(await freshToken())) throw new Error('auth')
 
       const list: Tile[] = picked.map((pose) => ({ pose, status: 'wait', job: null }))
       tilesRef.current = list
@@ -466,8 +462,6 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         tile.job = null
         publishTiles()
         // a retry keeps the session it already opened, so the admin never sees a second row for one pose
-        // the run's token, copied here so this image can refresh it on its own without widening it for the pool
-        let tk = token as string
         let sid: string = tile.sessionId ?? ''
         if (!sid) {
           const ins = await sb.from('sessions').insert({
@@ -483,35 +477,17 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
           sid = String(ins.data.id)
           tile.sessionId = sid
         }
-        const post = async (t: string) => {
-          const res = await fetch(SB_URL + '/functions/v1/generate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + t },
-            // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
-            body: JSON.stringify({
-              session_id: sid, ref_path: refPath, quality, aspect_ratio: ratio,
-              garment: upload ? (mineName ? { name: mineName } : {}) : { name: product.name, category: product.category }
-            })
-          })
-          let out: { ok?: boolean; job_id?: string; reason?: string; credits_left?: number } | null = null
-          try { out = await res.json() } catch { out = null }
-          return { res, out }
-        }
-        let { res, out: j } = await post(tk)
-        if (res.status === 401) {
-          // the session was revoked server-side: refresh once, then stop instead of reporting a generic failure
-          const fresh = await freshToken(true)
-          if (fresh) {
-            tk = fresh
-            token = fresh
-            const again = await post(fresh)
-            res = again.res
-            j = again.out
-          }
-        }
-        if (res.status === 401) throw new Error('auth')
+        // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
+        const reply = await callFn<{ ok?: boolean; job_id?: string; reason?: string; credits_left?: number }>('generate', {
+          session_id: sid, ref_path: refPath, quality, aspect_ratio: ratio,
+          garment: upload ? (mineName ? { name: mineName } : {}) : { name: product.name, category: product.category }
+        })
+        // still 401 after one refresh: the session was revoked server-side, so stop instead of a generic failure
+        if (reply.auth) throw new Error('auth')
+        const j = reply.data
         if (!j || !j.ok || !j.job_id) throw new Error(j?.reason || 'failed')
-        if (typeof j.credits_left === 'number') writeHdr({ credits: j.credits_left })
+        // the credits are reserved now: the header pill and the sidebar (React, useAccount) show the new balance
+        invalidateAccount()
         // the job runs on the server: poll its real stage instead of guessing with a timer
         for (let i = 0; i < 240; i++) {
           const { data: job } = await sb.from('jobs').select('*').eq('id', j.job_id).single()
@@ -559,13 +535,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       }
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, list.length) }, worker))
 
-      // the header pill is rendered from a profile read that happened on mount: refresh it from the row
-      const fresh = await sb.from('profiles').select('credits').eq('id', uid).maybeSingle()
-      const left = fresh?.data?.credits
-      if (typeof left === 'number') {
-        writeHdr({ credits: left })
-        document.querySelectorAll('.credit-pill b, .side__credits b').forEach((el) => { el.textContent = String(left) })
-      }
+      // failed images were refunded on the server: the header pill and the sidebar re-read the real balance
+      invalidateAccount()
       setProgress(100)
       setRunning(false)
       settle(list)
@@ -1015,7 +986,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             <div className="notice" style={{ marginTop: 16 }} role="status">
               {genErr
-                || (failedCount > 0 ? t(`لم تُنشأ ${failedCount} من ${tiles.length} صور، ولم يُخصم رصيدها. تقدر تعيد المحاولة لكل صورة.`, `${failedCount} of ${tiles.length} images were not created, and their credits were not used. You can retry any of them.`) : '')
+                || (failedCount > 0 ? t(`لم تُنشأ ${failedCount} من ${tiles.length} صور، ولم يُخصم رصيدها. يمكنك إعادة المحاولة لكل صورة.`, `${failedCount} of ${tiles.length} images were not created, and their credits were not used. You can retry any of them.`) : '')
                 || note || (resultUrls.length ? t('صور مولّدة من صورة منتجك، محفوظة في صوري.', 'Created from your product photo and saved in My images.') : t('الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.', 'These images come from a sample gallery. In the full version they are created from your own product photo.'))}
             </div>
           </div>

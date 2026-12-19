@@ -21,6 +21,14 @@ type Row = {
   err?: string
 }
 
+/** Count + «منتج» with the right number form: 1, 2, 3-10, 11 and up. */
+function arProducts(n: number) {
+  if (n === 1) return 'منتج واحد'
+  if (n === 2) return 'منتجان'
+  if (n <= 10) return `${n} منتجات`
+  return `${n} منتجاً`
+}
+
 /** A usable product name without typing twenty of them: the file name, cleaned, or «منتج N» when it has none. */
 function nameFromFile(f: File, i: number, ar: boolean) {
   const base = f.name
@@ -61,6 +69,9 @@ async function prepared(f: File): Promise<Blob> {
   return out
 }
 
+/** What a page can do with this control from its own buttons: hand it files, or open its file dialog. */
+export type BulkController = { pick: (files: File[]) => void; open: () => void }
+
 /**
  * The control is the picker: the button opens the file dialog straight away, with nothing in between. The same
  * label, icon and behaviour in every place it appears; the progress list only shows up once photos are chosen.
@@ -72,7 +83,7 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button', controller }:
   /** 'button' on its own, 'card' as a tile in a grid, 'hidden' when another control opens the picker */
   variant?: 'button' | 'card' | 'hidden'
   /** lets a page open this same picker from its own control, so the progress list lives in one place */
-  controller?: MutableRefObject<{ pick: (files: File[]) => void } | null>
+  controller?: MutableRefObject<BulkController | null>
 }) {
   const t = useT()
   const lang = useLang()
@@ -133,10 +144,12 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button', controller }:
     await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, targets.length) }, worker))
     setBusy(false)
     if (saved) onSaved(saved)
-    setSummary(failed
-      ? t(`حفظنا ${saved} من ${targets.length} منتجات. ${failed} لم تُحفظ، وتقدر تعيد المحاولة لكل واحدة.`,
+    setSummary(failed && !saved
+      ? t('لم يُحفظ أي منتج. يمكنك إعادة المحاولة لكل منتج.', 'Nothing was saved. You can retry each one.')
+      : failed
+      ? t(`حُفظ ${saved} من ${arProducts(targets.length)}، ولم يُحفظ الباقي. يمكنك إعادة المحاولة لكل منتج.`,
         `Saved ${saved} of ${targets.length} products. ${failed} could not be saved, and you can retry each one.`)
-      : t(`حفظنا ${saved} منتجات في حسابك.`, `Saved ${saved} products to your account.`))
+      : t(`حُفظ ${arProducts(saved)} في حسابك.`, saved === 1 ? 'Saved 1 product to your account.' : `Saved ${saved} products to your account.`))
   }
 
   const pick = (files: FileList | File[] | null) => {
@@ -161,21 +174,20 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button', controller }:
     void run([row])
   }
 
-  // the studio's own photo box hands its files here, so there is only ever one progress list on the page
+  // the studio's own photo box hands its files here, and another button on the page (the products empty state)
+  // opens this same picker, so there is only ever one progress list on the page
   const pickRef = useRef(pick)
   pickRef.current = pick
+  const busyRef = useRef(busy)
+  busyRef.current = busy
   useEffect(() => {
     if (!controller) return
-    controller.current = { pick: (files: File[]) => pickRef.current(files) }
+    controller.current = {
+      pick: (files: File[]) => pickRef.current(files),
+      open: () => { if (!busyRef.current) input.current?.click() }
+    }
     return () => { controller.current = null }
   }, [controller])
-
-  // a button somewhere else on the page (the empty state) opens this same picker instead of a second one
-  useEffect(() => {
-    const open = () => { if (!busy) input.current?.click() }
-    window.addEventListener('sadara:bulk-open', open)
-    return () => window.removeEventListener('sadara:bulk-open', open)
-  }, [busy])
 
   const settled = rows.filter((r) => r.status === 'done' || r.status === 'fail').length
   const doneCount = rows.filter((r) => r.status === 'done').length

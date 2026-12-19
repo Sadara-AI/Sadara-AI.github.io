@@ -41,12 +41,11 @@ The vanilla runtime has these parts:
 - `demo.js` and `flow.js` are older helpers. `flow.js` is not loaded anywhere.
 
 **How the layers talk to each other**
-- `cloud.js` writes real data into React-rendered pages. It finds elements by text labels and by `data-sync` attributes:
-  - stat cards: `data-sync="products|sessions|images|credits"`
-  - recent sessions: `tbody[data-sync="shoots"]`
-  - the header credits pill: `.credit-pill b`
-  - text labels: `الرصيد المتاح`, `الرصيد المتبقي`, `صور هذا الشهر`
-- **If you rename one of those labels or remove one of those hooks, update `cloud.js` in the same change.**
+- The overview stat cards, the recent sessions table and the sidebar/header credits are React now (`StatCards` and
+  `RecentSessions` in `app.tsx`, `useAccount()` in `components.tsx`). `cloud.js` no longer reads `data-sync`.
+- `cloud.js` still writes some real numbers into React-rendered pages, found by text label: the number next to
+  `الرصيد المتاح` / `الرصيد المتبقي` (credits) and next to `صور هذا الشهر` (images this month).
+- **If you rename one of those labels, update `cloud.js` in the same change.**
 - On every route change, `cloud.js` fires a `sd:route` event (it patches `history`). Entering or leaving `/admin` reloads the page on purpose.
 - `src/pages/studio.tsx` reads the balance from `.credit-pill b`.
 
@@ -62,13 +61,18 @@ src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pa
 src/en.ts            English for src/data.ts: EN_DICT (Arabic value -> English), faqsEn, postsEn, plansEn, statsEn, whatsNewEn
 src/reveal.ts       useReveal(): public-page blocks below the fold fade up once (skipped with reduced motion)
 src/heic.ts          viewableImage(): a picked HEIC/HEIF photo becomes a JPEG (heic-to, loaded on demand only)
+src/bulkupload.tsx   BulkUpload: up to 20 product photos at once, 3 in flight, one row and one retry per photo
+                     (products page and wizard step 1)
+src/productcard.tsx  ProductCard: the one product card used by the products page and the wizard picker
 src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
                      UserMenu, Notifications), Accordion, PageHead
 src/styles.css       design tokens and every component class
 src/data.ts          demo models / looks / products / plans / faqs / posts
 src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard),
-                     workspace (billing: real plan, credits and credit_ledger history; products + Shopify import, my images + viewer, settings: account, password,
-                     integrations, language, security; Identity page: store identity saved to the account), studio (the 4-step wizard)
+                     workspace (billing: real plan, credits and credit_ledger history; products (list/grid, confirmed delete)
+                     + Shopify import, my images + viewer + one session's page, settings: account, password,
+                     integrations, language, security; Identity page: store identity saved to the account), studio (the 4-step
+                     wizard; a shoot runs one job per pose, 3 at a time, each with its own session row, tile and retry)
 public/*.js|css      vanilla runtime (above)
 public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
 public/_headers      Cloudflare Pages cache and security headers

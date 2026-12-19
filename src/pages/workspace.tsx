@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { looks, models, plans, products as demoProducts, type Plan } from '../data'
 import { AppShell, Ico } from '../components'
-import { BulkUpload } from '../bulkupload'
+import { BulkUpload, type BulkController } from '../bulkupload'
 import { ProductCard } from '../productcard'
 import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
 import { plansEn } from '../en'
@@ -232,6 +232,8 @@ export function Products() {
   // the chosen way of showing the products, kept as he moves between pages
   const [view, setView] = useState<'list' | 'grid'>(() => (localStorage.getItem('sadara:products-view') === 'grid' ? 'grid' : 'list'))
   const setViewP = (v: 'list' | 'grid') => { setView(v); try { localStorage.setItem('sadara:products-view', v) } catch { /* private mode */ } }
+  // the empty state's upload button opens the toolbar's picker, so there is one progress list
+  const bulkCtl = useRef<BulkController | null>(null)
   const [del, setDel] = useState<Item | null>(null)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
@@ -294,7 +296,7 @@ export function Products() {
       <div className="toolbar">
         <Tabs label={t('مصدر المنتجات', 'Product source')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('منتجاتي', 'My products'), n: rows?.length ?? 0 }, { id: 'demo', label: t('منتجات تجريبية', 'Demo products'), n: demo.length }]} />
         {!showImport && <button className="btn btn--clay btn--sm toolbar__cta" onClick={() => setShowImport(true)}><Ico name="download" />{t('استيراد من متجر', 'Import from a store')}</button>}
-        <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => { setTab('mine'); load() }} />
+        <BulkUpload sb={cl.sb} uid={cl.user?.id || null} onSaved={() => { setTab('mine'); load() }} controller={bulkCtl} />
         <div className="filters" style={{ flex: '1 1 100%' }}>
           <SearchBox value={q} onChange={setQ} placeholder={t('ابحث بالاسم أو الرمز', 'Search by name or SKU')} label={t('ابحث في المنتجات', 'Search products')} />
           <label className="sr-only" htmlFor="p-sort">{t('الترتيب', 'Sort')}</label>
@@ -332,7 +334,7 @@ export function Products() {
                 ? <Link to="/login" className="btn btn--clay btn--sm">{t('تسجيل الدخول', 'Sign in')}</Link>
                 : <button className="btn btn--clay btn--sm" onClick={() => setShowImport(true)}><Ico name="download" />{t('استيراد من متجر', 'Import from a store')}</button>}
             {/* the same picker as the toolbar: the button opens it, nothing else appears in between */}
-            <button className="btn btn--ghost btn--sm" onClick={() => window.dispatchEvent(new Event('sadara:bulk-open'))}><Ico name="upload" />{t('ارفع صور منتجاتك', 'Upload your product photos')}</button>
+            <button className="btn btn--ghost btn--sm" onClick={() => bulkCtl.current?.open()}><Ico name="upload" />{t('ارفع صور منتجاتك', 'Upload your product photos')}</button>
             <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('جرّب منتجاً تجريبياً', 'Try a demo product')}</button>
           </div>
         </div>
@@ -385,9 +387,9 @@ export function Products() {
       {del && createPortal(
         <div className="confirm" role="dialog" aria-modal="true" aria-label={t('حذف المنتج', 'Delete product')} onMouseDown={(e) => { if (e.target === e.currentTarget && !delBusy) setDel(null) }}>
           <div className="confirm__box">
-            <b className="confirm__t">{t('متأكد إنك عايز تحذف المنتج؟', 'Delete this product?')}</b>
+            <b className="confirm__t">{t('هل تريد حذف هذا المنتج؟', 'Delete this product?')}</b>
             <span className="confirm__p">{tx(del.name)}</span>
-            <span className="confirm__p">{t('هيتشال من منتجاتك، وجلسته مش هتتأثر.', 'It leaves your products; its sessions are not affected.')}</span>
+            <span className="confirm__p">{t('سيُحذف من منتجاتك، ولن تتأثر جلسات التصوير السابقة.', 'It leaves your products; its sessions are not affected.')}</span>
             {delErr && <span className="field__err" role="status">{delErr}</span>}
             <div className="confirm__acts">
               <button type="button" className="btn btn--danger btn--sm" disabled={delBusy} onClick={removeProduct}>{delBusy ? t('جارٍ الحذف…', 'Deleting…') : t('احذف', 'Delete')}</button>

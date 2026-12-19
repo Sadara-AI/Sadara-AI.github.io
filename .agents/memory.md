@@ -43,7 +43,8 @@ Rules for this file are in AGENTS.md section 8. Edit or delete entries that are 
 - 2026-12-16: A `@media` override written *before* its base rule loses. The wizard rail stayed sticky on mobile and covered the filters. Applies to: styles.css.
 - 2026-12-16: `#adm a` / `#adm button` outranked admin component classes (invisible primary button text). Fixed with `:where(#adm)`. Applies to: admin.css.
 - 2026-12-16: React `<Link to="/admin">` showed NotFound. `/admin` is vanilla: React renders `null` there and cloud.js reloads when entering or leaving `/admin` via `sd:route`. Applies to: App.tsx, cloud.js.
-- 2026-12-16: cloud.js finds React text by Arabic labels and `data-sync` hooks. Renaming «الرصيد المتاح» / «الرصيد المتبقي» or removing `data-sync` silently stops real numbers from showing. Applies to: app.tsx, components.tsx, cloud.js.
+- 2026-12-19: A shoot of N poses writes N `sessions` rows (one per pose, so each image fails and retries on its own). The overview's session count and recent-sessions table therefore count poses, not shoots; there is no shoot id grouping them yet. Applies to: studio.tsx runGenerate, app.tsx StatCards/RecentSessions, admin.js.
+- 2026-12-16 (updated 2026-12-19): cloud.js finds React text by Arabic/English labels. Renaming «الرصيد المتاح» / «الرصيد المتبقي» / «صور هذا الشهر» silently stops those numbers from updating. The `data-sync` hooks are no longer read (stat cards and sessions table are React now). Applies to: app.tsx, components.tsx, cloud.js.
 - 2026-12-16: Panels that cloud.js injects must go inside `.appmain` and check the path, or they stick around on other routes after client navigation. Applies to: cloud.js importPanel.
 
 ## Known false alarms and leftovers
