@@ -1001,7 +1001,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         )}
       </div>
 
-      <div className="wizard__rail">
+      {/* is-finished: on phones the rail shows only the current step, and the result screen has none, so it hides */}
+      <div className={`wizard__rail${done ? ' is-finished' : ''}`}>
         <div className="small" style={{ fontWeight: 700, marginBottom: 8 }}>{t('الخطوات', 'Steps')}</div>
         {steps.map((s, i) => {
           const isDone = current > i

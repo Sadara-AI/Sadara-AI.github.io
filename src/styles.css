@@ -1235,6 +1235,8 @@ body:has(.lb) { overflow: hidden; }
 
   /* the header already carries the balance on phones; drop the inline billing link */
   .wizard__rail > a { display: none !important; }}
+/* fix.css shows only the active step up to 900px; the result screen has no active step, so the rail would be an empty box */
+@media (max-width: 900px) { .wizard__rail.is-finished { display: none; } }
 
 /* ---------- background job tiles, nav badge and the finish toast ---------- */
 .gal__job { cursor: default; }
