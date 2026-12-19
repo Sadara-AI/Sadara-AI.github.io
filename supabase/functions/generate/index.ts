@@ -57,7 +57,7 @@ function phoneLook(): string {
  * or a cherry-red one, so phone poses send this picture as a second reference and the prompt takes only the phone
  * from it. Loaded once per function instance; when it is missing the text description above is used alone.
  */
-const PHONE_REF_PATH = '_assets/iphone-18-pro-max-burgundy-back.jpg';
+const PHONE_REF_PATH = 'iphone-18-pro-max-burgundy-back.jpg';
 let phoneRefUrl: string | null = null;
 async function phoneRef(admin: any): Promise<string | null> {
   if (phoneRefUrl) return phoneRefUrl;
