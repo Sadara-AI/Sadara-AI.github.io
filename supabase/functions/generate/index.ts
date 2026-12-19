@@ -23,18 +23,35 @@ const POSE: Record<string, string> = {
   'التفاف جانبي': 'turned three-quarters to the side, looking back over the shoulder',
   'جلوس': 'seated upright on a simple stool, garment falling naturally',
   'كادر قريب': 'standing, calm expression',
-  // phone poses (owner request): the phone is an iPhone 18 Pro Max, described by its look so a model that does
-  // not know the name still draws a large flagship phone; never a logo, per the rules at the end of the prompt
-  'سيلفي يغطي الوجه': 'standing, one hand raised holding a large iPhone 18 Pro Max flagship smartphone directly in front of the face ' +
-    'as if taking a mirror selfie; the back of the phone, with its big triple-camera block, faces the camera and hides the face; ' +
-    'the other arm relaxed at the side; no logo on the phone',
-  'سيلفي بجانب الوجه': 'standing, one hand holding a large iPhone 18 Pro Max flagship smartphone up beside the face at cheek height, ' +
-    'taking a selfie; the face fully visible with a natural relaxed expression; the back of the phone, with its big triple-camera ' +
-    'block, toward the camera; the other arm relaxed at the side; no logo on the phone',
-  'تصوير الإطلالة بالجوال': 'standing, holding a large iPhone 18 Pro Max flagship smartphone at chest height with one hand and ' +
-    'looking down at its screen as if photographing their own outfit, head slightly lowered; the other arm relaxed at the side; ' +
-    'the phone never covers the garment\'s key details; no logo on the phone'
+  // phone poses (owner request): the model holds an iPhone 18 Pro Max. {phone} becomes «the phone», and phoneLook() then
+  // describes its real shape (so a model that does not know the name still draws it) in burgundy or silver
+  'سيلفي يغطي الوجه': 'standing, one hand raised holding {phone} directly in front of the face as if taking a mirror selfie; ' +
+    'the back of the phone, with its camera plateau, faces the camera and hides the face; the other arm relaxed at the side',
+  'سيلفي بجانب الوجه': 'standing, one hand holding {phone} up beside the face at cheek height, taking a selfie; the face fully ' +
+    'visible with a natural relaxed expression; the back of the phone, with its camera plateau, toward the camera; ' +
+    'the other arm relaxed at the side',
+  'تصوير الإطلالة بالجوال': 'standing, holding {phone} at chest height with one hand and looking down at its screen as if ' +
+    'photographing their own outfit, head slightly lowered; the other arm relaxed at the side; ' +
+    'the phone never covers the garment\'s key details'
 };
+
+/**
+ * The phone in the phone poses: an iPhone 18 Pro Max, burgundy or silver at random for each image (owner request).
+ * The shape follows the real phone: an aluminium body with flat sides and rounded corners, and a raised camera
+ * plateau across almost the whole width of the back near the top, in the body colour, with three large lenses on
+ * the left. The prompt's own rules keep logos and text off it.
+ */
+const PHONE_COLOURS = [
+  'deep burgundy (a dark wine-red anodised aluminium)',
+  'silver (a light, bright silver anodised aluminium)'
+];
+function phoneLook(): string {
+  const colour = PHONE_COLOURS[Math.floor(Math.random() * PHONE_COLOURS.length)];
+  return `an Apple iPhone 18 Pro Max in ${colour}: a large 6.9-inch phone with an aluminium unibody, flat sides and ` +
+    'gently rounded corners; on the back, a raised camera plateau runs across almost the full width near the top, the same ' +
+    'colour as the body, holding three large camera lenses in a triangle on the left and a small flash and sensor on the right; ' +
+    'the rest of the back is smooth and plain';
+}
 // the close crop is the only pose that is not full body
 const CLOSE_POSE = 'كادر قريب';
 
@@ -178,7 +195,11 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
       ? ` Square ${ratio} frame with the model centred.`
       : ` Vertical ${ratio} frame.`;
   const framing = (close ? 'framed from the waist up' : 'full body in frame, head to feet, with a little space around') + '.' + shape;
-  const pose = POSE[poseKey] || POSE['وقفة مسترخية'];
+  // a phone pose names the phone briefly in the pose and describes it in its own sentence, colour picked per image
+  const rawPose = POSE[poseKey] || POSE['وقفة مسترخية'];
+  const pose = rawPose.includes('{phone}')
+    ? `${rawPose.replace('{phone}', 'the phone')}. The phone is ${phoneLook()}`
+    : rawPose;
   const background = BACKGROUND[bgKey] || DEFAULT_BACKGROUND;
 
   const rules: string[] = [];

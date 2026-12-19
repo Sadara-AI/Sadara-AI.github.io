@@ -25,8 +25,9 @@ HAIR = '#1f1c1a'
 CLAY = '#c4492c'
 CLAY_D = '#a93e25'
 SANDAL = '#eadbc6'
-PHONE = '#2d2c31'
-PHONE_HI = '#46454c'
+# iPhone 18 Pro Max finishes the generate function picks from: burgundy and silver
+BURGUNDY = ('#5e1f2b', '#74303c')
+SILVER = ('#d9dade', '#c3c5ca')
 LENS = '#141317'
 
 
@@ -74,16 +75,20 @@ def tunic():
     )
 
 
-def phone(cx, cy, w=38, h=76, rot=0):
-    """A large pro phone, its back to the viewer: the triple-lens block sits at the top corner."""
+def phone(cx, cy, w=38, h=76, rot=0, finish=BURGUNDY):
+    """An iPhone 18 Pro Max from the back: a camera plateau across almost the full width near the top, in the body
+    colour, three lenses in a triangle on the left and a small flash on the right."""
+    body, plateau = finish
     x, y = cx - w / 2, cy - h / 2
-    bx, by = x + 4, y + 4
+    px, py, pw, ph = x + 2.5, y + 3, w - 5, 23
+    lx, ly = px + 3, py + 2.5
     return (f'<g transform="rotate({rot} {cx} {cy})">'
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{PHONE}" stroke="{INK}" stroke-width="1.4"/>'
-            f'<rect x="{bx}" y="{by}" width="21" height="21" rx="6" fill="{PHONE_HI}"/>'
-            f'<circle cx="{bx + 6}" cy="{by + 6}" r="3.8" fill="{LENS}"/>'
-            f'<circle cx="{bx + 6}" cy="{by + 15}" r="3.8" fill="{LENS}"/>'
-            f'<circle cx="{bx + 15}" cy="{by + 10.5}" r="3.8" fill="{LENS}"/>'
+            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{body}" stroke="{INK}" stroke-width="1.4"/>'
+            f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="6" fill="{plateau}" stroke="{INK}" stroke-width=".6" stroke-opacity=".5"/>'
+            f'<circle cx="{lx + 5}" cy="{ly + 5}" r="3.6" fill="{LENS}"/>'
+            f'<circle cx="{lx + 5}" cy="{ly + 14}" r="3.6" fill="{LENS}"/>'
+            f'<circle cx="{lx + 13.5}" cy="{ly + 9.5}" r="3.6" fill="{LENS}"/>'
+            f'<circle cx="{px + pw - 5}" cy="{py + 7}" r="1.8" fill="#f1e6c8" stroke="{INK}" stroke-width=".4"/>'
             '</g>')
 
 
@@ -106,7 +111,7 @@ CARDS = {
     'pose-selfie-side': svg(
         body() + LEFT_DOWN + head(tilt=4) + tunic()
         + arm([(206, 128), (228, 188), (226, 114)])
-        + phone(228, 82, rot=8) + hand(225, 110)
+        + phone(228, 82, rot=8, finish=SILVER) + hand(225, 110)
     ),
     # the phone at chest height, head lowered to the screen: photographing her own outfit
     'pose-outfit-check': svg(
