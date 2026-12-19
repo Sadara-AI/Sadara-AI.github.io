@@ -322,7 +322,8 @@ function sinceShort(iso: string) {
   return tNow(ar(d, 'يوم', 'يومين', 'أيام', 'يوماً'), d === 1 ? '1 day ago' : `${d} days ago`)
 }
 
-type Note = { id: string; icon: string; to: string; title: string; sub: string; when: string; isNew: boolean }
+/** newCount: unseen images in the row, so the bell's number counts images like the «صوري» badge does */
+type Note = { id: string; icon: string; to: string; title: string; sub: string; when: string; isNew: boolean; newCount: number }
 
 /* ---------- one shoot is one session: the bell and the toast speak per shoot, not per image ---------- */
 type FinJob = { id: string; status: string; session_id?: string | null; pose?: string | null; quality?: string | null; seen?: boolean; created_at?: string; stage_at?: string }
@@ -387,6 +388,7 @@ function shootNote(g: FinJob[], t: (ar: string, en?: string) => string): Note {
     // rows come newest first, so the first job of a group is the shoot's latest finish
     when: sinceShort(String(first.created_at || first.stage_at || '')),
     isNew: g.some((j) => !j.seen),
+    newCount: g.filter((j) => !j.seen).length,
   }
 }
 
@@ -401,7 +403,8 @@ function Notifications() {
   const btn = useRef<HTMLButtonElement>(null)
   const loc = useLocation()
   const cl = useCloud()
-  const unread = items.filter((n) => n.isNew).length
+  // one row per shoot, but the number counts new images: a 3-pose shoot shows 3, the same as the «صوري» badge
+  const unread = items.reduce((n, x) => n + x.newCount, 0)
 
   useEffect(() => { setOpen(false) }, [loc.pathname])
 
@@ -432,7 +435,7 @@ function Notifications() {
       await load()
       if (cl.sb) {
         // opening the list is what marks it read: the count and the badge clear together
-        setItems((xs) => xs.map((x) => ({ ...x, isNew: false })))
+        setItems((xs) => xs.map((x) => ({ ...x, isNew: false, newCount: 0 })))
         // wait for the server before clearing the badge: the badge change reloads this list from the table
         await cl.sb.rpc('mark_jobs_seen')
         jobBadgeStore.set(0)
@@ -686,8 +689,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
           setToast(shootToast(done, out.length - done, byShoot(out).length))
         }
       }
-      // the «صوري» badge and the bell both count shoots, so they always show the same number
-      jobBadgeStore.set(byShoot(rows).length)
+      // the «صوري» badge and the bell both count new images (a 3-pose shoot is 3), so they show the same number
+      jobBadgeStore.set(rows.length)
     }
     void tick()
     const t = window.setInterval(tick, 20000)

@@ -207,6 +207,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [resultUrls, setResultUrls] = useState<string[]>([])
   const [genErr, setGenErr] = useState('')
   const [resultMeta, setResultMeta] = useState('')
+  // the shoot's session, so the result can open the same shoot in «صوري»
+  const [shootId, setShootId] = useState('')
   const [bg, setBg] = useState(BGS.some((b) => b.id === prefs.bg) ? prefs.bg! : BGS[0].id)
   // step 1 filters
   const [pq, setPq] = useState('')
@@ -444,6 +446,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const runGenerate = async () => {
     setGenErr('')
     setResultUrls([])
+    setShootId('')
     setDone(false)
     tilesRef.current = []
     setTiles([])
@@ -477,6 +480,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       }).select('id').single()
       if (ins.error || !ins.data) throw new Error('session')
       const sid = String(ins.data.id)
+      setShootId(sid)
 
       const list: Tile[] = picked.map((pose) => ({ pose, status: 'wait', job: null }))
       tilesRef.current = list
@@ -581,7 +585,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked(startPoses()); setSavedId(false); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta('') }
+  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked(startPoses()); setSavedId(false); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta(''); setShootId('') }
   const results = looks.slice(0, Math.max(2, picked.length))
   const shown = resultUrls.length ? resultUrls.map((u, i) => ({ id: 'gen-' + i, img: u })) : results
   // how many images of the run have settled, and how many failed: both are read off the tiles, never counted ahead
@@ -971,7 +975,11 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               </h2>
                 <p className="small muted" style={{ marginTop: 4 }}>{t(model.name)} · {tv(bg)} · {quality}</p>
               </div>
-              <div className="row gap-8">
+              <div className="row gap-8 wrapflex">
+                {/* only once the shoot has an image: the gallery opens on this shoot alone */}
+                {shootId && tiles.some((tl) => tl.status === 'done') && (
+                  <Link to={`/app/gallery?session=${shootId}`} className="btn btn--ghost btn--sm"><Ico name="image" />{t('اعرضها في صوري', 'See them in My images')}</Link>
+                )}
                 <button className="btn btn--ghost btn--sm" onClick={reset}><Ico name="plus" />{t('جلسة جديدة', 'New session')}</button>
                 <button className="btn btn--clay btn--sm" onClick={() => {
                   if (!resultUrls.length) { setNote(t('التنزيل غير متاح في النسخة التجريبية. الصور هنا عيّنات.', 'Downloads are not available in the sample. These images are examples.')); return }
