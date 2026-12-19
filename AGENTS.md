@@ -83,6 +83,8 @@ functions/auth/google/*.js   Cloudflare Pages Functions for "Continue with Googl
 scripts/place-media.mjs   npm prebuild hook: copies the root photos into public/img
 supabase/functions/generate/index.ts   the live `generate` Edge Function (prompt, casting list CAST, credit cost).
                      Keep it identical to what is deployed; its CAST keys must match the model ids in src/data.ts.
+supabase/sql/         SQL run by hand in Supabase > SQL Editor, dated, kept as the record of each database change
+                     (for example job_costs + admin_stats). The live database has no migration tool; run the file, then commit it.
 supabase/templates/   the four Auth email templates (Arabic first, short English line), pasted into Supabase → Emails.
                      Edit here first, then paste; mail goes out through Resend SMTP from hello@sadara-ai.com.
 scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json

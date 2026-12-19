@@ -390,6 +390,15 @@ async function runJob(admin: any, job: any) {
       await stage(admin, jobId, 'sent');
     }
     if (!r || !r.ok) throw new Error(data?.error?.message ?? `openrouter_${r?.status}`);
+    // what this image cost and which model made it, for the owner dashboard only (job_costs is invisible to customers).
+    // Written once the provider has billed, so an image that fails later still shows its real cost; a failed write
+    // never fails the image.
+    const usd = Number(data?.usage?.cost);
+    try {
+      await admin.from('job_costs').upsert({
+        job_id: jobId, session_id: sessionId, model, cost_usd: Number.isFinite(usd) ? usd : null
+      });
+    } catch (_) { /* the dashboard just shows no cost for this image */ }
     const mediaUrl: string | null = data?.data?.[0]?.url ?? null;
     const mediaType: string = data?.data?.[0]?.media_type ?? 'image/png';
     if (!mediaUrl) throw new Error('no_image_returned');

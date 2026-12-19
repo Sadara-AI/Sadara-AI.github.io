@@ -247,6 +247,10 @@
 
 /* ---------- stat cards ---------- */
 .a-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.a-stats--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.a-models { display: flex; flex-wrap: wrap; gap: 4px; }
+.a-models .a-code { white-space: nowrap; }
+.a-cell-sub { display: block; margin-top: 2px; font-size: .72rem; font-weight: 400; color: var(--secondary); }
 .a-stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-card); padding: 18px 20px; transition: box-shadow .18s, border-color .18s; }
 .a-stat:hover { border-color: var(--line-strong); }
 .a-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -359,6 +363,7 @@
 /* ---------- responsive ---------- */
 @media (max-width: 1180px) {
   .a-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a-stats--5 > :last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 1023px) {
   .a-side { transform: translateX(100%); transition: transform .22s ease; box-shadow: var(--shadow-pop); width: 264px; max-width: 85vw; }

@@ -310,19 +310,42 @@
     '</div>';
   }
 
+  // a model id from OpenRouter, shown by its name from the settings list when it has one
+  function modelName(id) {
+    var m = GEN_MODELS.filter(function (x) { return x.id === id; })[0];
+    return m ? m.label.replace(/\s*\(.*\)$/, '') : String(id || '').split('/').pop();
+  }
+  // which model(s) made a session's images: several when the model changed between images
+  function modelCell(models) {
+    if (!models) return '<span class="a-dim">—</span>';
+    return '<span class="a-models">' + String(models).split(', ').map(function (id) {
+      return '<span class="a-code" dir="ltr" title="' + esc(id) + '">' + esc(modelName(id)) + '</span>';
+    }).join('') + '</span>';
+  }
+  // what a session cost on OpenRouter, and per image; sessions from before costs were recorded show a dash
+  function costCell(s) {
+    if (s.cost_usd == null || !Number(s.priced)) return '<span class="a-dim">—</span>';
+    var per = Number(s.cost_usd) / Number(s.priced);
+    return '<b dir="ltr">' + usd4(s.cost_usd) + '</b>' +
+      (Number(s.priced) > 1 ? '<small class="a-cell-sub" dir="ltr">' + usd4(per) + ' / صورة</small>' : '');
+  }
+
   function sessionsTable(list, limit) {
     var rows = (list || []).slice(0, limit || 999);
     if (!rows.length) return empty('camera', 'لا جلسات بعد', 'أول تجربة من الصفحة الرئيسية تظهر هنا.');
     return '<div class="a-tablewrap"><table class="a-table">' +
-      '<thead><tr><th>المستخدم</th><th>العارض</th><th>المصدر</th><th>التاريخ</th><th>الحالة</th><th class="num">الرصيد</th></tr></thead><tbody>' +
+      '<thead><tr><th>المستخدم</th><th>العارض</th><th>المصدر</th><th>الموديل</th><th>التاريخ</th><th>الحالة</th><th class="num">الصور</th><th class="num">الرصيد</th><th class="num">التكلفة</th></tr></thead><tbody>' +
       rows.map(function (s) {
         return '<tr>' +
           '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(s.email || 'زائر')) + '</span><b dir="ltr">' + esc(s.email || 'زائر') + '</b></span></td>' +
           '<td>' + (s.gender === 'f' ? 'أنثى' : s.gender === 'm' ? 'ذكر' : '<span class="a-dim">بدون اختيار</span>') + '</td>' +
           '<td><span class="a-code">' + esc(s.source || 'demo') + '</span></td>' +
+          '<td>' + modelCell(s.models) + '</td>' +
           '<td class="a-dim">' + when(s.created_at) + '</td>' +
           '<td>' + statusBadge(s.status) + '</td>' +
+          '<td class="num">' + (s.images == null ? '<span class="a-dim">—</span>' : num(s.images)) + '</td>' +
           '<td class="num">' + num(s.credits_spent) + '</td>' +
+          '<td class="num">' + costCell(s) + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -330,6 +353,8 @@
   /* ---------- OpenRouter balance ---------- */
   var OR_LOW = 5; // dollars: below this the balance shows as a warning
   function usd(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  // an image costs cents, so per-image amounts keep up to 4 decimals
+  function usd4(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
 
   /** The balance rows of the system card. Amounts are numbers from our own function, formatted here. */
   function orRows() {
@@ -387,11 +412,16 @@
 
     return pageHead('نظرة عامة', 'أرقام حقيقية من قاعدة المشروع، تتحدث كلما دخل مستخدم أو جرّب الصفحة.',
         '<a href="#settings" class="a-btn a-btn--secondary">' + ico('settings') + 'الإعدادات</a>') +
-      '<section class="a-stats">' +
+      '<section class="a-stats a-stats--5">' +
         stat('المستخدمون', num(st.users), '<b class="a-up">+' + num(st.users_7d) + '</b> هذا الأسبوع', 'users') +
         stat('جلسات التصوير', num(st.sessions), '<b class="a-up">+' + num(st.sessions_7d) + '</b> هذا الأسبوع', 'camera') +
         stat('الصور المولّدة', num(st.images), num(st.products) + ' منتج', 'image') +
         stat('الرصيد المستهلك', num(st.credits_spent), num(st.credits_outstanding) + ' رصيد قائم', 'coins') +
+        // what the images cost on OpenRouter, recorded per image since 2026-12-19
+        stat('تكلفة التوليد', usd(st.cost_usd),
+          Number(st.cost_images)
+            ? '<span dir="ltr">' + usd4(Number(st.cost_usd) / Number(st.cost_images)) + '</span> للصورة · <span dir="ltr">' + usd(st.cost_usd_7d) + '</span> هذا الأسبوع'
+            : 'تُسجَّل من الصور الجديدة', 'receipt') +
       '</section>' +
       '<section class="a-grid">' +
         '<div class="a-card a-span2">' +
