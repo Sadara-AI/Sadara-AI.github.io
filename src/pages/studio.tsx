@@ -28,7 +28,7 @@ export const POSE_IMG: Record<string, string> = {
   'التفاف جانبي': '/img/pose-turn.jpg',
   'جلوس': '/img/pose-seated.jpg',
   'كادر قريب': '/img/pose-close.jpg',
-  // phone poses: drawn by scripts/pose-cards.py
+  // phone poses: made with Gemini from pose-relaxed.jpg as the style example
   'سيلفي يغطي الوجه': '/img/pose-selfie-cover.jpg',
   'سيلفي بجانب الوجه': '/img/pose-selfie-side.jpg',
   'تصوير الإطلالة بالجوال': '/img/pose-outfit-check.jpg',
