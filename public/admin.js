@@ -1141,7 +1141,7 @@
         if (b) b.innerHTML = usersBody();
       }
     });
-    shell.addEventListener('submit', function (e) {
+    document.addEventListener('submit', function (e) {
       if (e.target.id === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
       if (e.target.id === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
     });
