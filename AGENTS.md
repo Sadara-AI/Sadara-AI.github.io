@@ -72,7 +72,7 @@ src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard)
                      workspace (billing: real plan, credits and credit_ledger history; products (list/grid, confirmed delete)
                      + Shopify import, my images + viewer + one session's page, settings: account, password,
                      integrations, language, security; Identity page: store identity saved to the account), studio (the 4-step
-                     wizard; a shoot runs one job per pose, 3 at a time, each with its own session row, tile and retry)
+                     wizard; a shoot is one session row; each pose is a job inside it, 3 at a time, with its own tile and retry)
 public/*.js|css      vanilla runtime (above)
 public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
 public/_headers      Cloudflare Pages cache and security headers

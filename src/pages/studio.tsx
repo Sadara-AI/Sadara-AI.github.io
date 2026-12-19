@@ -146,7 +146,6 @@ type Tile = {
   url?: string
   res?: string
   err?: string
-  sessionId?: string
 }
 
 /** Reads the balance cloud.js wrote into the header pill, so the wizard can warn before spending. */
@@ -459,35 +458,34 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
       // cloud.ts, which refreshes the token when close to expiry and retries once after a 401.
       if (!(await freshToken())) throw new Error('auth')
 
+      // One shoot is one session: every pose becomes a job (and an image) inside it, so the overview, the admin
+      // and «صوري» count shoots, not poses. pose_key keeps the first pose for rows that predate per-job poses.
+      const ins = await sb.from('sessions').insert({
+        user_id: uid,
+        gender: model.gender,
+        model_key: modelId,
+        background_key: bg,
+        pose_key: picked[0] ?? null,
+        status: 'pending',
+        source: demoMode ? 'demo' : 'upload'
+      }).select('id').single()
+      if (ins.error || !ins.data) throw new Error('session')
+      const sid = String(ins.data.id)
+
       const list: Tile[] = picked.map((pose) => ({ pose, status: 'wait', job: null }))
       tilesRef.current = list
       publishTiles()
 
-      /** One pose: its own session, its own job, its own failure. It throws only for this image. */
+      /** One pose: its own job and its own failure inside the shoot's session. It throws only for this image. */
       const runOne = async (tile: Tile) => {
         tile.status = 'run'
         tile.err = undefined
         tile.job = null
         publishTiles()
-        // a retry keeps the session it already opened, so the admin never sees a second row for one pose
-        let sid: string = tile.sessionId ?? ''
-        if (!sid) {
-          const ins = await sb.from('sessions').insert({
-            user_id: uid,
-            gender: model.gender,
-            model_key: modelId,
-            background_key: bg,
-            pose_key: tile.pose,
-            status: 'pending',
-            source: demoMode ? 'demo' : 'upload'
-          }).select('id').single()
-          if (ins.error || !ins.data) throw new Error('session')
-          sid = String(ins.data.id)
-          tile.sessionId = sid
-        }
-        // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment
+        // the garment type keeps a folded or cropped product photo from being drawn as the wrong garment;
+        // the pose goes with each request because the session holds the whole shoot
         const reply = await callFn<{ ok?: boolean; job_id?: string; reason?: string; credits_left?: number }>('generate', {
-          session_id: sid, ref_path: refPath, quality, aspect_ratio: ratio,
+          session_id: sid, pose: tile.pose, ref_path: refPath, quality, aspect_ratio: ratio,
           garment: upload ? (mineName ? { name: mineName } : {}) : { name: product.name, category: product.category }
         })
         // still 401 after one refresh: the session was revoked server-side, so stop instead of a generic failure

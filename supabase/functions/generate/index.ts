@@ -210,13 +210,32 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
  * A session row is created by the wizard before it asks for an image. When the request is refused, nothing else
  * would ever touch that row and it would sit as «pending» in the admin forever, so it is closed here with the
  * reason. The owner check is repeated in the filter: a refused request must never write to someone else's row.
+ * One session holds every pose of a shoot, so a refusal never overrides a session that already has an image.
  */
 async function closeSession(admin: any, sessionId: string | undefined, userId: string, reason: string) {
   if (!sessionId) return;
   await admin.from('sessions')
     .update({ status: 'failed', error: reason.slice(0, 300) })
     .eq('id', sessionId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .neq('status', 'done');
+}
+
+/**
+ * A finished image makes its session done. The credits are the total of the session's images, read after this
+ * image's row exists; images of one shoot finish in parallel, so the write only ever raises the number and a
+ * slower, older total can never overwrite a newer one.
+ */
+async function markSessionDone(admin: any, sessionId: string) {
+  const { data: imgs } = await admin.from('images').select('credits_spent').eq('session_id', sessionId);
+  const total = (imgs ?? []).reduce((n: number, r: any) => n + (Number(r.credits_spent) || 0), 0);
+  await admin.from('sessions')
+    .update({ status: 'done', completed_at: new Date().toISOString() })
+    .eq('id', sessionId);
+  await admin.from('sessions')
+    .update({ credits_spent: total })
+    .eq('id', sessionId)
+    .or(`credits_spent.is.null,credits_spent.lt.${total}`);
 }
 
 function json(body: unknown, status = 200) {
@@ -266,7 +285,8 @@ async function runJob(admin: any, job: any) {
     // OpenAI image models take an exact WIDTHxHEIGHT (they reject "2K"); the others take a tier plus aspect_ratio
     const pixels = takesPixels(model);
     const sizing = pixels ? { size: pixelSize(ratio, q) } : { size: TIER[q], aspect_ratio: ratio };
-    const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(session.pose_key ?? ''),
+    // the pose belongs to the job: one session holds every pose of a shoot (older sessions held one, on the row)
+    const prompt = buildPrompt(cast, session.gender ?? null, String(session.background_key ?? ''), String(job.pose ?? session.pose_key ?? ''),
       job.garment ?? {}, ratio);
     // the reference image is stored once at session creation, so a retry never has to re-send it
     let refUrl: string | null = null;
@@ -377,9 +397,7 @@ async function runJob(admin: any, job: any) {
       image_id: imageId,
       updated_at: new Date().toISOString()
     });
-    await admin.from('sessions')
-      .update({ status: 'done', credits_spent: cost, completed_at: new Date().toISOString() })
-      .eq('id', sessionId);
+    await markSessionDone(admin, sessionId);
   } catch (e) {
     const message = String((e as Error)?.message ?? e).slice(0, 300);
     await admin.from('jobs').update({
@@ -392,7 +410,8 @@ async function runJob(admin: any, job: any) {
     await admin.rpc('refund_credits', {
       p_user: userId, p_cost: cost, p_session: sessionId, p_reason: 'refund_failed'
     });
-    if (sessionId) await admin.from('sessions').update({ status: 'failed' }).eq('id', sessionId);
+    // another pose of the same shoot may already have an image: that session stays done
+    if (sessionId) await admin.from('sessions').update({ status: 'failed' }).eq('id', sessionId).neq('status', 'done');
   }
 }
 
@@ -423,7 +442,7 @@ Deno.serve(async (req) => {
   let prior: any = null;
   if (body.retry_job) {
     const { data } = await admin.from('jobs')
-      .select('id,user_id,session_id,ref_path,quality,ratio,garment')
+      .select('id,user_id,session_id,ref_path,quality,ratio,garment,pose')
       .eq('id', String(body.retry_job)).eq('user_id', userId).maybeSingle();
     if (!data) return json({ ok: false, reason: 'job' }, 404);
     prior = data;
@@ -483,6 +502,11 @@ Deno.serve(async (req) => {
     }
   }
   const cost = creditCost(quality);
+  // one session holds every pose of a shoot, so each request names its pose; a known key only. A request without
+  // one (an older wizard, a session made before shoots were grouped) uses the pose stored on the session row.
+  const pose: string | null = prior
+    ? (prior.pose ?? session.pose_key ?? null)
+    : (typeof body.pose === 'string' && POSE[body.pose] ? body.pose : (session.pose_key ?? null));
 
   const reserved = await admin.rpc('reserve_credits', {
     p_user: userId, p_cost: cost, p_session: sessionId
@@ -503,7 +527,7 @@ Deno.serve(async (req) => {
     status: 'queued',
     stage: 'queued',
     quality,
-    pose: session.pose_key ?? null,
+    pose,
     ref_path: refPath ?? null,
     ratio,
     garment,
@@ -519,7 +543,7 @@ Deno.serve(async (req) => {
   }
 
   const work = runJob(admin, {
-    id: job.id, user_id: userId, session_id: sessionId, quality, credits: cost, ratio,
+    id: job.id, user_id: userId, session_id: sessionId, quality, credits: cost, ratio, pose,
     ref_path: refPath ?? null,
     // product name and category from the wizard, only used to describe the garment in the prompt
     garment
