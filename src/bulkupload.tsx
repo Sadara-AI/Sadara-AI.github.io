@@ -147,7 +147,7 @@ export function BulkUpload({ sb, uid, onSaved, variant = 'button', controller }:
     setSummary(failed && !saved
       ? t('لم يُحفظ أي منتج. يمكنك إعادة المحاولة لكل منتج.', 'Nothing was saved. You can retry each one.')
       : failed
-      ? t(`حُفظ ${saved} من ${arProducts(targets.length)}، ولم يُحفظ الباقي. يمكنك إعادة المحاولة لكل منتج.`,
+      ? t(`حُفظ ${arProducts(saved)} من أصل ${targets.length}، ولم يُحفظ الباقي. يمكنك إعادة المحاولة لكل منتج.`,
         `Saved ${saved} of ${targets.length} products. ${failed} could not be saved, and you can retry each one.`)
       : t(`حُفظ ${arProducts(saved)} في حسابك.`, saved === 1 ? 'Saved 1 product to your account.' : `Saved ${saved} products to your account.`))
   }

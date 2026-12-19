@@ -122,6 +122,14 @@ function looksLabel(n: number, lang: Lang = 'ar') {
   return `${n} إطلالة`
 }
 
+/** Count + «صورة» with the right Arabic number form: 1, 2, 3-10, 11 and up. */
+function imagesAr(n: number) {
+  if (n === 1) return 'صورة واحدة'
+  if (n === 2) return 'صورتان'
+  if (n <= 10) return `${n} صور`
+  return `${n} صورة`
+}
+
 /**
  * How many images of one shoot run at the same time. Decided from what actually limits a shoot: one image takes
  * 20-40s at the provider, so three at once turns a four-pose shoot from about two minutes into about one, and
@@ -986,7 +994,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             <div className="notice" style={{ marginTop: 16 }} role="status">
               {genErr
-                || (failedCount > 0 ? t(`لم تُنشأ ${failedCount} من ${tiles.length} صور، ولم يُخصم رصيدها. يمكنك إعادة المحاولة لكل صورة.`, `${failedCount} of ${tiles.length} images were not created, and their credits were not used. You can retry any of them.`) : '')
+                || (failedCount > 0 ? t(`لم تُنشأ ${imagesAr(failedCount)} من أصل ${tiles.length}، ولم يُخصم رصيدها. يمكنك إعادة المحاولة لكل صورة.`, `${failedCount} of ${tiles.length} images were not created, and their credits were not used. You can retry any of them.`) : '')
                 || note || (resultUrls.length ? t('صور مولّدة من صورة منتجك، محفوظة في صوري.', 'Created from your product photo and saved in My images.') : t('الصور هنا من معرض تجريبي. في النسخة الكاملة تُولَّد من صورة منتجك فعلياً.', 'These images come from a sample gallery. In the full version they are created from your own product photo.'))}
             </div>
           </div>
