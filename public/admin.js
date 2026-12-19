@@ -1097,7 +1097,7 @@
       if (act === 'user-menu') { setMenu(t.getAttribute('aria-expanded') !== 'true'); return; }
       if (act === 'drawer') { setDrawer(!S.drawer); }
       else if (act === 'drawer-close') { setDrawer(false); }
-      else if (act === 'refresh') { boot(); }
+      else if (act === 'refresh') { S.plans = null; boot(); }
       else if (act === 'logout') {
         var c = U.sb();
         if (c) c.auth.signOut();
