@@ -951,7 +951,7 @@
   }
 
   function planSubs(id) {
-    return (S.users || []).filter(function (u) { return u.plan === id; }).length;
+    var ids = (id === 'starter') ? ['starter', 'free'] : [id]; return (S.users || []).filter(function (u) { return ids.indexOf(u.plan) > -1; }).length;
   }
 
   function planRow(p) {
