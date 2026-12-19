@@ -1142,8 +1142,8 @@
       }
     });
     document.addEventListener('submit', function (e) {
-      if (e.target.id === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
-      if (e.target.id === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
+      if (e.target.getAttribute('id') === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
+      if (e.target.getAttribute('id') === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
     });
   }
 
