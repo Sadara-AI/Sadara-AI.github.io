@@ -1,6 +1,7 @@
 // Bridge to the vanilla cloud layer (public/cloud.js), which loads the Supabase client after the bundle.
 import { useEffect, useState } from 'react'
-import { plans } from './data'
+import { plans, type Plan } from './data'
+import { plansEn } from './en'
 
 // The Supabase client comes from a CDN script, so it is typed loosely here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -320,13 +321,127 @@ export function useAccount(): { cl: CloudState; acct: Account | null; reload: ()
   return { cl, acct, reload: () => setTick((t) => t + 1) }
 }
 
-export type PlanInfo = { id: string; name: string; monthly: number; allowance: number }
-/** Maps the profile's plan code (free | starter | pro | business) to the public plan card data. */
-export function planInfo(code: string): PlanInfo {
+/* ---------- plans: public.plans in the database, src/data.ts as the fallback ---------- */
+// Pages draw the data.ts list at once and switch to the database rows when they arrive, so a slow or failed
+// request never leaves a page without plans. Only active plans are read (the plans_read_active policy).
+export type LivePlan = {
+  id: string; name: string; latin: string; blurb: string
+  monthly: number     // price per month on monthly billing
+  yearTotal: number   // price of a whole year on yearly billing (data.ts keeps the per-month figure instead)
+  currency: string
+  allowance: number   // monthly credits
+  credits: string     // the credits line, Arabic
+  featured: boolean
+  features: string[]
+  en: { name: string; blurb: string; credits: string; features: string[] }
+}
+export type PlanInfo = LivePlan
+
+const allowanceOf = (p: Plan) => parseInt(p.credits.replace(/[^0-9 ]/g, '').trim(), 10) || 0
+
+function creditsLine(n: number, lang: 'ar' | 'en'): string {
+  const k = Math.floor(n / 30)
+  if (lang === 'en') return `${n} credits a month (about ${k} ${k === 1 ? 'image' : 'images'})`
+  const imgs = k === 1 ? 'صورة واحدة' : k === 2 ? 'صورتان' : k >= 3 && k <= 10 ? `${k} صور` : `${k} صورة`
+  return `${n} رصيد شهرياً (نحو ${imgs})`
+}
+
+function fromStatic(p: Plan): LivePlan {
+  const e = plansEn[p.id]
+  return {
+    id: p.id, name: p.name, latin: p.latin, blurb: p.blurb, monthly: p.monthly, yearTotal: p.yearly * 12, currency: 'USD',
+    allowance: allowanceOf(p), credits: p.credits, featured: !!p.featured, features: p.features,
+    en: { name: e?.name || p.latin, blurb: e?.blurb || '', credits: e?.credits || p.credits, features: e?.features || p.features },
+  }
+}
+const STATIC_PLANS: LivePlan[] = plans.map(fromStatic)
+
+// English for a database row: the en.ts text wherever the Arabic still matches data.ts, otherwise the Latin
+// name, no blurb, a worked-out credits line, and any new feature as written in the admin.
+// An empty features list falls back to data.ts: the admin form has no features field yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fromRow(r: any): LivePlan {
+  const id = String(r.id)
+  const s = plans.find((x) => x.id === id)
+  const se = plansEn[id]
+  const name = String(r.name || '') || s?.name || id
+  const latin = String(r.latin || '') || s?.latin || id
+  const blurb = String(r.blurb || '')
+  const allowance = Math.max(0, Math.round(Number(r.credits) || 0))
+  const same = !!s && allowanceOf(s) === allowance
+  const own = Array.isArray(r.features) ? r.features.filter((x: unknown): x is string => typeof x === 'string' && x.trim() !== '') : []
+  const features = own.length ? own : s?.features || []
+  return {
+    id, name, latin, blurb,
+    monthly: Math.max(0, Number(r.monthly) || 0),
+    yearTotal: Math.max(0, Number(r.yearly) || 0),
+    currency: String(r.currency || 'USD').toUpperCase(),
+    allowance,
+    credits: same ? s!.credits : creditsLine(allowance, 'ar'),
+    featured: !!r.featured,
+    features,
+    en: {
+      name: se && s && s.name === name ? se.name : latin,
+      blurb: se && s && s.blurb === blurb ? se.blurb : '',
+      credits: se && same ? se.credits : creditsLine(allowance, 'en'),
+      features: features.map((f: string) => { const i = s ? s.features.indexOf(f) : -1; return (i > -1 && se?.features[i]) || f }),
+    },
+  }
+}
+
+let livePlans: LivePlan[] | null = null
+let plansAsked = false
+const plansSubs = new Set<() => void>()
+function loadPlans() {
+  if (plansAsked) return
+  plansAsked = true
+  let tries = 0
+  const go = () => {
+    const U = cloud()
+    if (!U) { if (++tries < 50) window.setTimeout(go, 200); return }
+    U.ready(() => {
+      const c = U.sb()
+      if (!c) return
+      c.from('plans').select('id,name,latin,blurb,monthly,yearly,currency,credits,features,featured,sort')
+        .eq('active', true).order('sort', { ascending: true })
+        .then((r: { error?: unknown; data?: unknown[] | null }) => {
+          if (r.error || !Array.isArray(r.data) || !r.data.length) return
+          livePlans = r.data.map(fromRow)
+          plansSubs.forEach((f) => f())
+        }, () => { /* data.ts stays */ })
+    })
+  }
+  go()
+}
+
+/** The plans on sale: data.ts at first, the database rows once they load (once per page load). */
+export function usePlans(): LivePlan[] {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const f = () => bump((x) => x + 1)
+    plansSubs.add(f)
+    loadPlans()
+    return () => { plansSubs.delete(f) }
+  }, [])
+  return livePlans || STATIC_PLANS
+}
+
+/** Maps the profile's plan code (free | starter | pro | business) to its plan; an archived plan falls back to data.ts. */
+export function planInfo(code: string, list: LivePlan[] = livePlans || STATIC_PLANS): PlanInfo {
   const id = code === 'free' || !code ? 'starter' : code
-  const p = plans.find((x) => x.id === id) ?? plans[0]
-  const allowance = parseInt(p.credits.replace(/[^0-9 ]/g, '').trim(), 10) || 0
-  return { id: p.id, name: p.name, monthly: p.monthly, allowance }
+  return list.find((x) => x.id === id) ?? STATIC_PLANS.find((x) => x.id === id) ?? list[0] ?? STATIC_PLANS[0]
+}
+
+/** "$20" for dollars, "20 SAR" for any other currency. */
+export function money(n: number, cur = 'USD'): string {
+  const v = Math.round(n * 100) / 100
+  return cur === 'USD' ? `$${v}` : `${v} ${cur}`
+}
+
+/** Whole-number saving of yearly billing against 12 monthly payments; 0 when there is none. */
+export function yearlySaving(p: LivePlan): number {
+  if (p.monthly <= 0 || p.yearTotal <= 0) return 0
+  return Math.max(0, Math.round((1 - p.yearTotal / (p.monthly * 12)) * 100))
 }
 
 

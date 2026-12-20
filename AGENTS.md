@@ -53,8 +53,9 @@ The vanilla runtime has these parts:
 
 ```
 src/App.tsx          routes
-src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() + planInfo() (plan and credits,
-                     cached 30s, used by the sidebar and billing), local UI prefs (sadara.prefs, sadara.store),
+src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() (plan code and credits, cached 30s),
+                     usePlans() + planInfo() (the plans from public.plans, data.ts as the fallback; used by /pricing,
+                     billing and the sidebar), local UI prefs (sadara.prefs, sadara.store),
                      storeDomain(), isHttps(), fmtDate()
 src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pairs, tNow(), Link/NavLink/Navigate/useNav
                      that keep the /en prefix, localPath(), LangSwitch, DocLang (html lang/dir)
@@ -67,7 +68,8 @@ src/productcard.tsx  ProductCard: the one product card used by the products page
 src/components.tsx   Ico (lucide icons), SiteHeader/Footer, NavMenu, AppShell (sidebar, header,
                      UserMenu, Notifications), Accordion, PageHead
 src/styles.css       design tokens and every component class
-src/data.ts          demo models / looks / products / plans / faqs / posts
+src/data.ts          demo models / looks / products / faqs / posts, and the fallback plans (the live ones are
+                     public.plans, edited in /admin «الخطط»)
 src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard),
                      workspace (billing: real plan, credits and credit_ledger history; products (list/grid, confirmed delete)
                      + Shopify import, my images + viewer + one session's page, settings: account, password,

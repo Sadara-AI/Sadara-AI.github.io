@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { L, LangSwitch, Link, NavLink, localPath, tNow, useT, type Bi } from './i18n'
-import { jobBadgeStore, jobBusyStore, planInfo, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
+import { jobBadgeStore, jobBusyStore, planInfo, usePlans, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
 
 /** The one public contact address (forwarded to the team inbox by Cloudflare Email Routing). */
 export const CONTACT_EMAIL = 'support@sadara-ai.com'
@@ -713,7 +713,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
     return () => window.clearTimeout(t)
   }, [toast])
   useEffect(() => { if (acct) writeHdr({ credits: acct.credits, plan: acct.plan }) }, [acct])
-  const plan = planInfo(acct?.plan || 'free')
+  const plans = usePlans()
+  const plan = planInfo(acct?.plan || 'free', plans)
   const [store, setStore] = useState(readStore())
   useEffect(() => {
     const on = () => setStore(readStore())
@@ -769,7 +770,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             ? <b>{acct.credits}</b>
             : <span className="skel skel--num" aria-hidden="true" />}</div>
           <div className="meter"><i style={{ width: `${acct && plan.allowance ? Math.min(100, Math.round((acct.credits / plan.allowance) * 100)) : 0}%` }} /></div>
-          <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? t(`الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً`, `${t(plan.name)} plan · ${plan.allowance} credits a month`) : t('جارٍ تحميل الرصيد…', 'Loading credits…')}</div>
+          <div className="tiny muted" style={{ marginTop: 6 }}>{acct ? t(`الباقة ${plan.name} · ${plan.allowance} رصيد شهرياً`, `${plan.en.name} plan · ${plan.allowance} credits a month`) : t('جارٍ تحميل الرصيد…', 'Loading credits…')}</div>
         </Link>
       </aside>
       <button type="button" className="scrim" tabIndex={-1} aria-label={t('إغلاق القائمة', 'Close menu')} onClick={() => setDrawer(false)} />

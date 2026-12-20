@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { looks, models, plans, products as demoProducts, type Plan } from '../data'
+import { looks, models, products as demoProducts } from '../data'
 import { AppShell, Ico } from '../components'
 import { BulkUpload, type BulkController } from '../bulkupload'
 import { ProductCard } from '../productcard'
@@ -15,7 +15,7 @@ const LEDGER_PAGE = 10
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, QUALITY, RATIO_OPTS, poses as POSES } from './studio'
-import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, usePlans, money, type LivePlan, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -48,12 +48,9 @@ function useFmtDate() {
   }, [lang])
 }
 
-/** Plan text in the page language: plansEn by id, falling back to the Arabic plan (and its Latin name). */
-function planText(p: Pick<Plan, 'id' | 'name'> & { credits?: string }, lang: Lang) {
-  if (lang !== 'en') return { name: p.name, credits: p.credits || '' }
-  const en = plansEn[p.id]
-  const latin = plans.find((x) => x.id === p.id)?.latin
-  return { name: en?.name || latin || p.name, credits: en?.credits || p.credits || '' }
+/** Plan text in the page language (the English is worked out in cloud.ts, from en.ts where it still matches). */
+function planText(p: LivePlan, lang: Lang) {
+  return lang === 'en' ? { name: p.en.name, credits: p.en.credits } : { name: p.name, credits: p.credits }
 }
 
 function SearchBox({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
@@ -1519,7 +1516,8 @@ export function Billing() {
       .catch(() => { /* the header figure stays as it was */ })
   }, [cl])
 
-  const cur = planInfo(acct?.plan || 'free')
+  const plans = usePlans()
+  const cur = planInfo(acct?.plan || 'free', plans)
   const credits = acct?.credits ?? 0
   const pct = cur.allowance ? Math.min(100, Math.round((credits / cur.allowance) * 100)) : 0
   const target = pick && pick !== cur.id ? plans.find((p) => p.id === pick) : null
@@ -1556,7 +1554,7 @@ export function Billing() {
             <>
               <div className="bill__plan">
                 <b>{planText(cur, lang).name}</b>
-                <span>{cur.monthly ? <><span dir="ltr">${cur.monthly}</span> {t('/ شهر', '/ month')}</> : t('مجاناً', 'Free')}</span>
+                <span>{cur.monthly ? <><span dir="ltr">{money(cur.monthly, cur.currency)}</span> {t('/ شهر', '/ month')}</> : t('مجاناً', 'Free')}</span>
               </div>
               <div className="bill__bal">
                 <div><small>{t('الرصيد المتبقي', 'Credits left')}</small><b>{credits}</b></div>
@@ -1582,7 +1580,7 @@ export function Billing() {
               return (
                 <button key={p.id} type="button" role="radio" aria-checked={on} className={`bill__opt${on ? ' is-on' : ''}`} onClick={() => { setPick(p.id); setNote('') }}>
                   <span><b>{planText(p, lang).name}</b><small>{planText(p, lang).credits}</small></span>
-                  <span className="bill__price">{p.monthly ? <span dir="ltr">${p.monthly}</span> : t('مجاناً', 'Free')}{p.monthly ? <small>{t('/ شهر', '/ month')}</small> : null}</span>
+                  <span className="bill__price">{p.monthly ? <span dir="ltr">{money(p.monthly, p.currency)}</span> : t('مجاناً', 'Free')}{p.monthly ? <small>{t('/ شهر', '/ month')}</small> : null}</span>
                   {isCur && <span className="tag">{t('باقتك', 'Your plan')}</span>}
                 </button>
               )
@@ -1622,8 +1620,8 @@ export function Billing() {
         {moves !== null && pages > 1 && (
           <nav className="pager" aria-label={t('صفحات حركة الرصيد', 'Credit history pages')}>
             <button type="button" className="pager__btn" onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} aria-label={t('السابقة', 'Previous')}><Ico name="arrowLeft" className="flip" /></button>
-            {pageList.map((p) => (p < 0
-              ? <span key={'gap' + p} className="pager__gap" aria-hidden="true">…</span>
+            {pageList.map((p, i) => (p < 0
+              ? <span key={'gap' + i} className="pager__gap" aria-hidden="true">…</span>
               : <button key={p} type="button" className={`pager__num${p === page ? ' is-on' : ''}`} aria-current={p === page ? 'page' : undefined} aria-label={t(`الصفحة ${p + 1}`, `Page ${p + 1}`)} onClick={() => setPage(p)}>{p + 1}</button>
             ))}
             <button type="button" className="pager__btn" onClick={() => setPage(Math.min(pages - 1, page + 1))} disabled={page === pages - 1} aria-label={t('التالية', 'Next')}><Ico name="arrowLeft" /></button>

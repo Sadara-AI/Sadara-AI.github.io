@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { faqs, looks, models, plans } from '../data'
-import { faqsEn, plansEn } from '../en'
+import { faqs, looks, models } from '../data'
+import { faqsEn } from '../en'
+import { money, usePlans, yearlySaving } from '../cloud'
 import { Accordion, PageHead } from '../components'
 import { Link, useLang, useT } from '../i18n'
 
@@ -14,6 +15,11 @@ export function Pricing() {
   // English FAQ only when it lines up with the Arabic list; filtering stays on the Arabic group
   const faqList = faqs.map((f, i) => (en && faqsEn.length === faqs.length ? faqsEn[i] : f))
   const payFaqs = faqList.filter((_, i) => faqs[i].group === 'الحساب والدفع' || faqs[i].group === 'الاستخدام')
+  // plans come from the database (admin «الخطط»); the yearly badge follows their real prices
+  const plans = usePlans()
+  const savings = plans.map(yearlySaving).filter((x) => x > 0)
+  const save = savings.length ? Math.max(...savings) : 0
+  const saveLabel = !save ? '' : savings.every((x) => x === save) ? t(`وفّر ${save}%`, `Save ${save}%`) : t(`وفّر حتى ${save}%`, `Save up to ${save}%`)
   return (
     <>
       <PageHead
@@ -29,29 +35,30 @@ export function Pricing() {
             </div>
             <div className="toggle">
               <button aria-pressed={!yearly} onClick={() => setYearly(false)}>{t('شهرياً', 'Monthly')}</button>
-              <button aria-pressed={yearly} onClick={() => setYearly(true)}>{t('سنوياً', 'Yearly')} <em>{t('وفّر 25٪', 'Save 25%')}</em></button>
+              <button aria-pressed={yearly} onClick={() => setYearly(true)}>{t('سنوياً', 'Yearly')} {saveLabel && <em>{saveLabel}</em>}</button>
             </div>
           </div>
 
           <div className="plans">
             {plans.map((p) => {
-              const price = yearly ? p.yearly : p.monthly
-              const tx = (en && plansEn[p.id]) || p
+              // the yearly price is shown per month, with the whole year under it
+              const price = yearly && p.yearTotal > 0 ? Math.round((p.yearTotal / 12) * 100) / 100 : p.monthly
+              const tx = en ? p.en : p
               return (
                 <div key={p.id} className={`plan ${p.featured ? 'plan--featured' : ''}`}>
                   {p.featured && <span className="plan__badge tag tag--clay">{t('الأكثر اختياراً', 'Most popular')}</span>}
                   <div>
                     <div className="row gap-8" style={{ alignItems: 'baseline' }}>
-                      <h3 style={{ fontFamily: 'var(--display)', fontWeight: 800 }}>{en && !plansEn[p.id] ? p.latin : tx.name}</h3>
+                      <h3 style={{ fontFamily: 'var(--display)', fontWeight: 800 }}>{tx.name}</h3>
                       {!en && <span className="mono tiny muted">{p.latin}</span>}
                     </div>
-                    <p className="small muted" style={{ marginTop: 4 }}>{tx.blurb}</p>
+                    {tx.blurb && <p className="small muted" style={{ marginTop: 4 }}>{tx.blurb}</p>}
                   </div>
                   <div className="plan__price">
-                    {price === 0 ? t('مجاناً', 'Free') : `$${price}`}
+                    {price === 0 ? t('مجاناً', 'Free') : money(price, p.currency)}
                     {price > 0 && <small>{t('/ شهر', '/ month')}</small>}
                   </div>
-                  {price > 0 && yearly && <div className="tiny muted" style={{ marginTop: -8 }}>{t(`تُدفع سنوياً ($${price * 12})`, `Billed yearly ($${price * 12})`)}</div>}
+                  {price > 0 && yearly && p.yearTotal > 0 && <div className="tiny muted" style={{ marginTop: -8 }}>{t(`تُدفع سنوياً (${money(p.yearTotal, p.currency)})`, `Billed yearly (${money(p.yearTotal, p.currency)})`)}</div>}
                   <div className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{tx.credits}</div>
                   <ul className="checklist" style={{ flex: 1 }}>
                     {tx.features.map((f) => <li key={f}>{f}</li>)}
