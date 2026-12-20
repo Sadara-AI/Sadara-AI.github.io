@@ -310,7 +310,7 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
   business: {
     name: 'Business',
     blurb: 'For large catalogs: 3000 credits a month, about 50 images in 4K.',
-    credits: '3000 credits a month (about 100 images)',
+    credits: '3000 credits a month (about 100 standard images or 50 in 4K)',
     features: [
       '4K downloads',
       'Bulk generation: a whole catalog in one batch',
