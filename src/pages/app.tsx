@@ -56,7 +56,7 @@ function RecentSessions() {
   const lang = useLang()
   const nav = useNav()
   const { cl } = useAccount()
-  const [rows, setRows] = useState<{ id: string; model: string | null; status: string | null; source: string | null; created_at: string | null; images: number }[] | null>(null)
+  const [rows, setRows] = useState<{ id: string; model: string | null; status: string | null; source: string | null; created_at: string | null; images: number; thumb: string | null }[] | null>(null)
 
   useEffect(() => {
     if (cl.status === 'out') { setRows([]); return }
@@ -66,25 +66,49 @@ function RecentSessions() {
       .order('created_at', { ascending: false }).limit(4)
       .then(async (r: { data?: Record<string, unknown>[] }) => {
         const list = r.data || []
-        // one image per finished pose, so the count is read from the images table rather than assumed
+        // one image per finished pose, so the count and thumbnail are read from the images table rather than assumed
         const counts: Record<string, number> = {}
+        const firstImg: Record<string, string> = {}
         const ids = list.map((s) => String(s.id))
         if (ids.length) {
-          const im = await cl.sb.from('images').select('session_id').in('session_id', ids)
-          ;((im.data || []) as { session_id?: string }[]).forEach((x) => {
+          const im = await cl.sb.from('images').select('session_id,url,thumb_url,created_at')
+            .in('session_id', ids).order('created_at', { ascending: true })
+          ;((im.data || []) as { session_id?: string; url?: string | null; thumb_url?: string | null }[]).forEach((x) => {
             const k = String(x.session_id || '')
-            if (k) counts[k] = (counts[k] || 0) + 1
+            if (!k) return
+            counts[k] = (counts[k] || 0) + 1
+            if (!firstImg[k]) {
+              const pick = String(x.thumb_url || '') || String(x.url || '')
+              if (pick) firstImg[k] = pick
+            }
           })
         }
+        // files live in the private bucket: sign storage paths for an hour, as Billing and RecentImages do
+        const paths = Object.values(firstImg).filter((u) => u && !isHttps(u))
+        const signed: Record<string, string> = {}
+        if (paths.length) {
+          try {
+            const sg = await cl.sb.storage.from('generated').createSignedUrls(paths, 3600)
+            ;(sg.data || []).forEach((x: { path?: string; signedUrl?: string }) => {
+              if (x.path && x.signedUrl && isHttps(x.signedUrl)) signed[x.path] = x.signedUrl
+            })
+          } catch { /* rows keep their camera icon */ }
+        }
         if (!alive) return
-        setRows(list.map((s) => ({
-          id: String(s.id),
-          model: s.model_key ? String(s.model_key) : null,
-          status: s.status ? String(s.status) : null,
-          source: s.source ? String(s.source) : null,
-          created_at: s.created_at ? String(s.created_at) : null,
-          images: counts[String(s.id)] || 0,
-        })))
+        setRows(list.map((s) => {
+          const id = String(s.id)
+          const raw = firstImg[id] || ''
+          const thumb = isHttps(raw) ? raw : (signed[raw] || null)
+          return {
+            id,
+            model: s.model_key ? String(s.model_key) : null,
+            status: s.status ? String(s.status) : null,
+            source: s.source ? String(s.source) : null,
+            created_at: s.created_at ? String(s.created_at) : null,
+            images: counts[id] || 0,
+            thumb,
+          }
+        }))
       })
       .catch(() => { if (alive) setRows([]) })
     return () => { alive = false }
@@ -132,7 +156,7 @@ function RecentSessions() {
           <tr key={s.id} className="dshoot-row" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) nav(href) }}>
             <td>
               <div className="dshoot">
-                <span className="dshoot__thumb"><Ico name="camera" /></span>
+                <span className="dshoot__thumb">{s.thumb ? <img src={s.thumb} alt="" loading="lazy" /> : <Ico name="camera" />}</span>
                 <span className="dshoot__txt">
                   <b><Link to={href} className="dshoot__link">{t(sessionTitle(s.source))}</Link></b>
                   <small style={{ whiteSpace: 'nowrap' }}><bdi>{date(s.created_at)}</bdi> · {nImages(s.images, lang)}</small>
