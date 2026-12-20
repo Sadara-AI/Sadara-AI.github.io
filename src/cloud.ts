@@ -408,6 +408,8 @@ function localPrices(raw: any): Partial<Record<Country, LocalPrice>> {
 }
 
 let livePlans: LivePlan[] | null = null
+// how many SAR / EGP one US dollar buys today (plan_fx(): the admin's daily rates); empty until it loads
+let usdRate: Partial<Record<string, number>> = {}
 let plansAsked = false
 const plansSubs = new Set<() => void>()
 function loadPlans() {
@@ -430,6 +432,14 @@ function loadPlans() {
           livePlans = r.data.map(fromRow)
           plansSubs.forEach((f) => f())
         }, () => { /* data.ts stays */ })
+      c.rpc('plan_fx').then((r: { error?: unknown; data?: unknown }) => {
+        const d = r.data as Record<string, unknown> | null
+        if (r.error || !d || typeof d !== 'object') return
+        const out: Partial<Record<string, number>> = {}
+        ;['SAR', 'EGP'].forEach((k) => { const v = Number(d[k]); if (v > 0) out[k] = v })
+        usdRate = out
+        plansSubs.forEach((f) => f())
+      }, () => { /* no conversion: dollar prices stay */ })
     })
   }
   go()
@@ -459,16 +469,20 @@ export function money(n: number, cur = 'USD'): string {
   return cur === 'USD' ? `$${v}` : `${v} ${cur}`
 }
 
-/** The price a plan shows in one country: its local price when the owner set one, else its own (dollar) price. */
-export function planPrice(p: LivePlan, c: Country | ''): { monthly: number; yearTotal: number; currency: string } {
-  const l = c ? p.prices[c] : undefined
-  return l ? { monthly: l.monthly, yearTotal: l.yearly, currency: l.currency } : { monthly: p.monthly, yearTotal: p.yearTotal, currency: p.currency }
-}
+// a converted price is rounded to a figure a shop would print: whole units, and steps of 5 from 100 up
+const roundPrice = (n: number) => (n >= 100 ? Math.round(n / 5) * 5 : Math.round(n))
 
-/** A country is offered on the pricing page once every paid plan has a price there (no mixed currencies). */
-export function countryPriced(list: LivePlan[], c: Country): boolean {
-  const paid = list.filter((p) => p.monthly > 0)
-  return paid.length > 0 && paid.every((p) => !!p.prices[c])
+/** The price a plan shows in one country: the owner's local price when set; else the dollar price converted
+ *  with today's rate (approx: true); else the plan's own price. */
+export function planPrice(p: LivePlan, c: Country | ''): { monthly: number; yearTotal: number; currency: string; approx: boolean } {
+  const l = c ? p.prices[c] : undefined
+  if (l) return { monthly: l.monthly, yearTotal: l.yearly, currency: l.currency, approx: false }
+  const cur = c ? COUNTRY_CUR[c] : ''
+  const rate = cur ? usdRate[cur] : undefined
+  if (rate && p.currency === 'USD' && p.monthly > 0) {
+    return { monthly: roundPrice(p.monthly * rate), yearTotal: p.yearTotal > 0 ? roundPrice(p.yearTotal * rate) : 0, currency: cur, approx: true }
+  }
+  return { monthly: p.monthly, yearTotal: p.yearTotal, currency: p.currency, approx: false }
 }
 
 /* The visitor's country for prices: a choice made on the page (sadara.country), else Cloudflare's guess from

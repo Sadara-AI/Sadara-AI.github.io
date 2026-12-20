@@ -55,7 +55,7 @@ src/App.tsx          routes
 src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() (plan code and credits, cached 30s),
                      usePlans() + planInfo() (the plans from public.plans, data.ts as the fallback; used by /pricing,
                      billing and the sidebar), planPrice() + useCountry() (a plan's price in SA/EG from plans.prices,
-                     set in /admin «الخطط»; a country shows on /pricing only when every paid plan has a price there), local UI prefs (sadara.prefs, sadara.store),
+                     set in /admin «الخطط»; the /pricing switcher always shows, and a plan with no price in the chosen country keeps its own price), local UI prefs (sadara.prefs, sadara.store),
                      storeDomain(), isHttps(), fmtDate()
 src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pairs, tNow(), Link/NavLink/Navigate/useNav
                      that keep the /en prefix, localPath(), LangSwitch, DocLang (html lang/dir)

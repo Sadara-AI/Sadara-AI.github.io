@@ -1210,7 +1210,7 @@
           inp('discount', 'خصم السنوي %', 'number', '25', 'لا يُحفظ: يُستنتج من السعرين، ويعيد حساب السنوي في كل الدول إذا غيّرته.', planDiscount(v), true) +
           inp('currency', 'العملة (باقي الدول)', 'text', 'USD', 'ثلاثة أحرف، مثل USD.', v.currency, true) +
         '</div>' +
-        '<p class="a-plan-note">سعر كل دولة بعملتها. اتركه فارغاً لتُعرض فيها أسعار باقي الدول؛ وتظهر الدولة في صفحة الأسعار حين يكون لكل خطة مدفوعة سعر فيها.</p>' +
+        '<p class="a-plan-note">سعر كل دولة بعملتها. اتركه فارغاً لتُعرض هذه الخطة فيها بسعر باقي الدول.</p>' +
         '<div class="a-fields">' +
           PLAN_COUNTRIES.map(function (c) {
             var l = localPrice(v, c.id), k = c.id.toLowerCase();

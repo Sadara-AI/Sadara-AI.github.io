@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { faqs, looks, models } from '../data'
 import { faqsEn } from '../en'
-import { countryPriced, money, planPrice, useCountry, usePlans, type Country } from '../cloud'
+import { money, planPrice, useCountry, usePlans, type Country } from '../cloud'
 import { Accordion, PageHead } from '../components'
 import { Link, useLang, useT } from '../i18n'
 
@@ -32,10 +32,9 @@ export function Pricing() {
   const payFaqs = faqList.filter((_, i) => faqs[i].group === 'الحساب والدفع' || faqs[i].group === 'الاستخدام')
   // plans come from the database (admin «الخطط»); the yearly badge follows their real prices
   const plans = usePlans()
-  // a country is offered once every paid plan has a price there; until then its visitors see the dollar prices
-  const [picked, choose] = useCountry()
-  const offered = COUNTRIES.filter((c) => !c.id || countryPriced(plans, c.id))
-  const country: Country | '' = picked && countryPriced(plans, picked) ? picked : ''
+  // the switcher always shows; a plan with no price set for the chosen country keeps its own (dollar) price
+  const [country, choose] = useCountry()
+  const offered = COUNTRIES
   const priced = plans.map((p) => planPrice(p, country))
   // what a new account gets: the starter plan's monthly credits, at 30 credits a standard image
   const free = (plans.find((p) => p.id === 'starter') || { allowance: 150 }).allowance || 150
@@ -103,6 +102,12 @@ export function Pricing() {
               )
             })}
           </div>
+
+          {priced.some((x) => x.approx) && (
+            <p className="tiny muted" style={{ marginTop: 14 }}>
+              {t('الأسعار بالعملة المحلية محسوبة من السعر بالدولار حسب سعر الصرف اليوم، وقد تتغيّر قليلاً.', 'Local-currency prices are worked out from the dollar price at today\'s exchange rate, and may change slightly.')}
+            </p>
+          )}
 
           <div className="notice" style={{ marginTop: 22 }}>
             {en ? (
