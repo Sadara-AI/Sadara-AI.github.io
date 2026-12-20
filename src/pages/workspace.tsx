@@ -941,7 +941,7 @@ export function MyGallery() {
             {noteView && <p className="lb__note" role="status">{noteView}</p>}
             <div className="lb__bar">
               <div><b>{tx(cur.title)}</b><small>{cur.demo ? tx(cur.sub) : fd(cur.date)}</small></div>
-              <div className="row gap-8">
+              <div className="lb__acts">
                 <label className="sr-only" htmlFor="lb-fmt">{t('صيغة التنزيل', 'Download format')}</label>
                 <select id="lb-fmt" className="select lb__fmt" value={fmt} onChange={(e) => setFmt(e.target.value as Fmt)}>
                   {fmtOpts.map((f) => (
@@ -951,8 +951,8 @@ export function MyGallery() {
                 <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : t('تنزيل', 'Download')}</button>
                 {!cur.demo && (
                   <button type="button" className="btn btn--sm lb__del" disabled={deleting} aria-haspopup="dialog"
-                    onClick={() => { setSaved(null); setNote(''); setDelAsk(cur.id) }} aria-label={t('حذف الصورة', 'Delete the image')}>
-                    <Ico name="trash" />{t('حذف', 'Delete')}
+                    onClick={() => { setSaved(null); setNote(''); setDelAsk(cur.id) }} aria-label={t('حذف', 'Delete')} title={t('حذف', 'Delete')}>
+                    <Ico name="trash" />
                   </button>
                 )}
                 <button type="button" className="iconbtn" onClick={closeLb} aria-label={t('إغلاق', 'Close')} autoFocus><Ico name="x" /></button>

@@ -301,7 +301,7 @@ function ImportDemo() {
 }
 
 const MARQUEE = [
-  L('12 عارضاً وعارضة', '12 male and female models'), L('6 وضعيات', '6 poses'),
+  L('12 عارضاً وعارضة', '12 male and female models'), L('9 وضعيات', '9 poses'),
   L('18 خلفية استوديو وخارجية', '18 studio and outdoor backgrounds'), L('استيراد من شوبيفاي', 'Shopify import'),
   L('عدة وضعيات في الجلسة', 'Several poses per session'), L('جودة حتى 4K', 'Quality up to 4K'),
   L('هوية متجر ثابتة', 'Consistent store identity'), L('مقاسات لكل منصة', 'Sizes for every platform'),
