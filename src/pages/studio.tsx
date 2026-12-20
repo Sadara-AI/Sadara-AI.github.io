@@ -184,6 +184,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const qsSrc = isHttps(qs.get('src')) ? qs.get('src') : null
   const prefs = readPrefs()
   const [step, setStep] = useState(0)
+  // a new step starts at the top: «التالي» sits at the bottom of a long list, and the page kept that scroll
+  const firstStep = useRef(true)
+  useEffect(() => {
+    if (firstStep.current) { firstStep.current = false; return }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [step])
   const [productId, setProductId] = useState<string>((qsProduct ?? products[0]).id)
   const [upload, setUpload] = useState<string | null>(qsSrc)
   // the sample garments are an offer, never the default: nothing is preselected unless he asks for a trial
