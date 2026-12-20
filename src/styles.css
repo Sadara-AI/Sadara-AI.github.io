@@ -1501,3 +1501,10 @@ body:has(.lb) { overflow: hidden; }
   /* at 320 the date pushes the count or the way out onto a second line; the images below carry their own dates */
   .sessbar__date { display: none; }
 }
+
+/* a quality above the account's plan: still shown, quieter, and it links to the plans */
+.qopt--locked { color: inherit; text-decoration: none; background: var(--paper-2); border-style: dashed; }
+.qopt--locked b, .qopt--locked span { color: var(--muted); }
+.qopt--locked:hover { border-color: var(--clay); }
+.qopt--locked small { color: var(--clay); }
+.qopt__lock { width: 13px; height: 13px; vertical-align: -1px; }

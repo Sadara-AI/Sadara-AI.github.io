@@ -99,7 +99,9 @@ export const RATIO_OPTS = [
   { id: '9:16', label: L('ستوري', 'Story'), note: L('ستوري وريلز وتيك توك', 'Stories, Reels and TikTok') },
   { id: '16:9', label: L('عريض', 'Wide'), note: L('غلاف المتجر والبانرات', 'Store cover and banners') },
 ]
-type Caps = { ratios: string[]; qualities: string[] }
+// planQuality and maxPoses are the account's plan limits, sent by the server (null maxPoses: every pose)
+type Caps = { ratios: string[]; qualities: string[]; planQuality?: string; maxPoses?: number | null }
+const Q_RANK = ['HD', '2K', '4K']
 
 /**
  * The storage bucket takes only JPEG and PNG/WebP up to 15 MB. A phone photo in another format (HEIC) or a very
@@ -295,6 +297,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const filteredBgs = BGS.filter((b) => bgKind === 'الكل' || b.kind === bgKind)
   const ratioOpts = RATIO_OPTS.filter((r) => !caps || caps.ratios.includes(r.id))
   const qualityOpts = QUALITY.filter((q) => !caps || caps.qualities.includes(q.id))
+  // a quality above the plan stays on screen, locked, with the way to unlock it
+  const qLocked = (id: string) => !!caps?.planQuality && Q_RANK.indexOf(id) > Q_RANK.indexOf(caps.planQuality)
+  const maxPoses = caps?.maxPoses ?? null
+  const [poseNote, setPoseNote] = useState(false)
 
   // ask the server which shapes and qualities the active image model supports
   useEffect(() => {
@@ -302,9 +308,15 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     let gone = false
     ;(async () => {
       try {
-        const r = await callFn<{ ok?: boolean; ratios?: string[]; qualities?: string[] }>('generate', { action: 'config' })
+        const r = await callFn<{ ok?: boolean; ratios?: string[]; qualities?: string[]; plan_quality?: string; max_poses?: number | null }>('generate', { action: 'config' })
         const j = r.data
-        if (!gone && j?.ok && Array.isArray(j.ratios) && Array.isArray(j.qualities)) setCaps({ ratios: j.ratios, qualities: j.qualities })
+        if (!gone && j?.ok && Array.isArray(j.ratios) && Array.isArray(j.qualities)) {
+          setCaps({
+            ratios: j.ratios, qualities: j.qualities,
+            planQuality: typeof j.plan_quality === 'string' && Q_RANK.includes(j.plan_quality) ? j.plan_quality : undefined,
+            maxPoses: typeof j.max_poses === 'number' && j.max_poses > 0 ? j.max_poses : null,
+          })
+        }
       } catch { /* keep every option; the server still checks each request */ }
     })()
     return () => { gone = true }
@@ -328,8 +340,14 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (!caps) return
     if (!caps.ratios.includes(ratio)) setRatio(caps.ratios[0])
-    if (!caps.qualities.includes(quality)) setQuality(caps.qualities[caps.qualities.length - 1])
+    // the best quality the model makes and the plan allows
+    const usable = caps.qualities.filter((q) => !qLocked(q))
+    if (!usable.includes(quality) && usable.length) setQuality(usable[usable.length - 1])
   }, [caps, ratio, quality])
+  // a saved pose list longer than the plan allows keeps its first poses
+  useEffect(() => {
+    if (maxPoses != null && picked.length > maxPoses) setPicked(picked.slice(0, maxPoses))
+  }, [maxPoses, picked])
 
   useEffect(() => {
     if (!running) return
@@ -374,6 +392,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   /** Why one image failed, in the user's words; the technical reason stays in the jobs table for the admin. */
   const tileFailText = (why: string) => {
     if (why === 'credits') return t('الرصيد لا يكفي لهذه الصورة.', 'Not enough credits for this image.')
+    if (why === 'plan_quality') return t('هذه الجودة غير متاحة في باقتك.', 'This quality is not in your plan.')
+    if (why === 'plan_poses') return t('تجاوزت عدد الوضعيات المتاح في باقتك.', 'Your plan does not allow this many poses.')
     if (why === 'auth') return t('انتهت جلستك.', 'Your session ended.')
     if (why === 'timeout') return t('استغرقت وقتاً أطول من المتوقع.', 'It took longer than expected.')
     return t('تعذّر إنشاء هذه الصورة.', 'This image could not be created.')
@@ -821,21 +841,27 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             )}
             <div className="wizard__h3row">
               <h3 className="wizard__h3">{t('الوضعيات', 'Poses')} <span className="muted small">{t(`(${picked.length} مختارة · كل وضعية صورة)`, `(${picked.length} selected · one image per pose)`)}</span></h3>
-              <button
-                type="button"
-                className={`posepickall${allPoses ? ' is-on' : ''}`}
-                aria-pressed={allPoses}
-                onClick={() => setPicked(allPoses ? [] : [...poses])}
-              >
-                <span className="posepickall__dot"><Ico name="check" /></span>
-                {allPoses ? t('إلغاء تحديد الكل', 'Clear all') : t('تحديد كل الوضعيات', 'Select all poses')}
-              </button>
+              {(maxPoses == null || maxPoses >= poses.length) && (
+                <button
+                  type="button"
+                  className={`posepickall${allPoses ? ' is-on' : ''}`}
+                  aria-pressed={allPoses}
+                  onClick={() => setPicked(allPoses ? [] : [...poses])}
+                >
+                  <span className="posepickall__dot"><Ico name="check" /></span>
+                  {allPoses ? t('إلغاء تحديد الكل', 'Clear all') : t('تحديد كل الوضعيات', 'Select all poses')}
+                </button>
+              )}
             </div>
             <div className="posepicks">
               {poses.map((p) => {
                 const on = picked.includes(p)
                 return (
-                  <button key={p} type="button" className={`pick posepick${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => setPicked(on ? picked.filter((x) => x !== p) : [...picked, p])}>
+                  <button key={p} type="button" className={`pick posepick${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => {
+                    if (on) { setPicked(picked.filter((x) => x !== p)); setPoseNote(false); return }
+                    if (maxPoses != null && picked.length >= maxPoses) { setPoseNote(true); return }
+                    setPicked([...picked, p])
+                  }}>
                     <span className="pick__img"><img src={POSE_IMG[p]} alt="" loading="lazy" /></span>
                     <span className="pick__meta"><b>{tv(p)}</b></span>
                     {on && <span className="pick__check"><Ico name="check" /></span>}
@@ -844,6 +870,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               })}
             </div>
             {!picked.length && <p className="field__err" style={{ marginTop: 10 }}>{t('اختر وضعية واحدة على الأقل.', 'Pick at least one pose.')}</p>}
+            {maxPoses != null && maxPoses < poses.length && (
+              <p className={poseNote ? 'field__err' : 'tiny muted'} role="status" style={{ marginTop: 10 }}>
+                {t(`باقتك تسمح بحتى ${maxPoses === 2 ? 'وضعيتين' : `${maxPoses} وضعيات`} في الجلسة.`, `Your plan allows up to ${maxPoses} poses per session.`)}{' '}
+                <Link to="/app/billing" className="underlined">{t('رقِّ باقتك', 'Upgrade your plan')}</Link>
+              </p>
+            )}
             <div className="wizard__actions">
               <button className="btn btn--ghost" onClick={() => setStep(0)}>{t('السابق', 'Back')}</button>
               <span className="wizard__sel">
@@ -897,7 +929,14 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             </div>
             <h3 className="wizard__h3">{t('الجودة', 'Quality')}</h3>
             <div className="qopts" role="radiogroup" aria-label={t('الجودة', 'Quality')}>
-              {qualityOpts.map((q) => (
+              {qualityOpts.map((q) => qLocked(q.id) ? (
+                // above the plan: shown with where it is included, and a link instead of a dead button
+                <Link key={q.id} to="/app/billing" className="qopt qopt--locked" aria-label={t(`${q.id}: متاحة في باقة ${q.id === '4K' ? 'الأعمال' : 'الاحترافية'}`, `${q.id}: in the ${q.id === '4K' ? 'Business' : 'Pro'} plan`)}>
+                  <b>{q.id} <Ico name="lock" className="qopt__lock" /></b>
+                  <span>{t(`${q.cost} رصيداً للصورة`, `${q.cost} credits per image`)}</span>
+                  <small>{t(`متاحة في باقة ${q.id === '4K' ? 'الأعمال' : 'الاحترافية'} · رقِّ باقتك`, `In the ${q.id === '4K' ? 'Business' : 'Pro'} plan · Upgrade`)}</small>
+                </Link>
+              ) : (
                 <button key={q.id} role="radio" aria-checked={quality === q.id} className={`qopt${quality === q.id ? ' is-on' : ''}`} onClick={() => setQuality(q.id)}>
                   <b>{q.id}</b>
                   <span>{t(`${q.cost} رصيداً للصورة`, `${q.cost} credits per image`)}</span>

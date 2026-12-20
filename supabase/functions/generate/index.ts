@@ -269,6 +269,24 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
   ].join(' ');
 }
 
+// what each plan may make (owner, 2026-12-20): the best quality, and how many poses one session may hold (null: all).
+// The wizard learns them through action 'config' and only hides what is not allowed; this is the check that counts.
+const PLAN_LIMITS: Record<string, { quality: string; poses: number | null }> = {
+  starter: { quality: 'HD', poses: 2 },
+  pro: { quality: '2K', poses: 5 },
+  business: { quality: '4K', poses: null },
+};
+const QUALITY_RANK = ['HD', '2K', '4K'];
+
+/** The user's plan limits; 'free' is the starter plan and an unknown plan gets the starter limits. Admins follow their
+ * own plan too, so the owner can test each plan by changing it in /admin. */
+async function planLimits(admin: any, userId: string) {
+  const { data } = await admin.from('profiles').select('plan').eq('id', userId).maybeSingle();
+  const raw = String(data?.plan ?? 'free');
+  const plan = raw === 'free' || !PLAN_LIMITS[raw] ? 'starter' : raw;
+  return { plan, ...PLAN_LIMITS[plan] };
+}
+
 /**
  * A session row is created by the wizard before it asks for an image. When the request is refused, nothing else
  * would ever touch that row and it would sit as «pending» in the admin forever, so it is closed here with the
@@ -510,7 +528,9 @@ Deno.serve(async (req) => {
   // the wizard asks which shapes and qualities to offer; the answer follows the image model set in admin settings
   if (body.action === 'config') {
     const caps = await modelCaps(await activeModel(admin));
-    return json({ ok: true, ratios: caps.ratios, qualities: caps.qualities, default_ratio: DEFAULT_RATIO });
+    const lim = await planLimits(admin, userId);
+    return json({ ok: true, ratios: caps.ratios, qualities: caps.qualities, default_ratio: DEFAULT_RATIO,
+      plan: lim.plan, plan_quality: lim.quality, max_poses: lim.poses });
   }
 
   // a retry names the failed job and reuses everything it was created with: photo, shape, quality and garment
@@ -574,6 +594,23 @@ Deno.serve(async (req) => {
     if (!caps.qualities.includes(quality)) {
       await closeSession(admin, sessionId, userId, 'quality');
       return json({ ok: false, reason: 'quality', qualities: caps.qualities }, 400);
+    }
+  }
+  // the plan's limits; a retry repeats a job that was already allowed, so it is not checked again
+  if (!prior) {
+    const lim = await planLimits(admin, userId);
+    if (QUALITY_RANK.indexOf(quality) > QUALITY_RANK.indexOf(lim.quality)) {
+      await closeSession(admin, sessionId, userId, 'plan_quality');
+      return json({ ok: false, reason: 'plan_quality', plan_quality: lim.quality }, 403);
+    }
+    if (lim.poses != null) {
+      const want = typeof body.pose === 'string' ? body.pose : String(session.pose_key ?? '');
+      const { data: had } = await admin.from('jobs').select('pose').eq('session_id', sessionId);
+      const seen = new Set((had ?? []).map((r: any) => String(r.pose ?? '')));
+      // other poses of the same shoot may be running, so the session is left as it is
+      if (!seen.has(want) && seen.size >= lim.poses) {
+        return json({ ok: false, reason: 'plan_poses', max_poses: lim.poses }, 403);
+      }
     }
   }
   const cost = creditCost(quality);

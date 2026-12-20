@@ -205,7 +205,7 @@ export const faqsEn: Faq[] = [
   },
   {
     q: 'Do I own the images?',
-    a: 'Yes. The images you generate are yours, and you can use them commercially in your store, your ads and on social media, with no credit line and no watermark on paid plans.',
+    a: 'Yes. The images you generate are yours, and you can use them commercially in your store, your ads and on social media, with no credit line, and we never add a watermark on any plan.',
     group: 'Usage',
   },
   {
@@ -287,11 +287,11 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
     blurb: 'To try it out: 150 credits when you sign up, about 5 images in HD.',
     credits: '150 credits when you sign up (about 5 images)',
     features: [
-      'HD downloads',
-      '2 poses per session',
-      '1 background',
-      'Images kept for 7 days',
-      'JPG export',
+      'HD quality',
+      'Up to 2 poses per session',
+      'Every model and background',
+      'JPG, PNG and WebP downloads',
+      'No watermark',
     ],
   },
   pro: {
@@ -299,12 +299,12 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
     blurb: 'Most popular: 1800 credits a month, about 60 HD images or 45 in 2K.',
     credits: '1800 credits a month (about 60 images)',
     features: [
-      'Downloads up to 2K',
+      'HD and 2K quality',
       'Up to 5 poses per session',
-      'Up to 2 background colors',
-      'Images kept for 90 days',
-      'No watermark',
-      'PNG, JPG and WebP export',
+      'Every model and background',
+      'Upload up to 20 product photos at once',
+      'Import products from Shopify',
+      'JPG, PNG and WebP downloads',
     ],
   },
   business: {
@@ -312,13 +312,12 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
     blurb: 'For large catalogs: 6000 credits a month, about 200 HD images or 66 in 4K.',
     credits: '6000 credits a month (about 200 standard images or 66 in 4K)',
     features: [
-      '4K downloads',
-      'Bulk generation: a whole catalog in one batch',
-      'Up to 8 poses per session',
-      'Up to 4 background colors',
-      'Images kept for a full year',
-      'Unused credits roll over for 30 days',
-      'Priority processing',
+      'HD, 2K and 4K quality',
+      'Every pose in a session',
+      'Every model and background',
+      'Upload up to 20 product photos at once',
+      'Import products from Shopify',
+      'JPG, PNG and WebP downloads',
     ],
   },
 }
@@ -334,7 +333,7 @@ export const statsEn: { n: string; l: string }[] = [
 /** Same order and length as whatsNew in data.ts. */
 export const whatsNewEn: { date: string; title: string; body: string; tag: string }[] = [
   { date: '12 December 2026', title: 'Store identity', body: 'Lock the model, background and framing once, and apply them to every new product automatically.', tag: 'New' },
-  { date: '8 December 2026', title: 'Import a whole catalog', body: 'Paste your store link to bring in all its products with their photos, then choose what to generate in one batch.', tag: 'Improved' },
+  { date: '8 December 2026', title: 'Import a whole catalog', body: 'Paste your store link to bring in all its products with their photos, then choose which of them to photograph.', tag: 'Improved' },
   { date: '28 November 2026', title: 'Invisible mannequin', body: 'Turn mannequin photos into clean flat shots on a white background, ready for the product page.', tag: 'New' },
   { date: '19 November 2026', title: '4K quality on the Business plan', body: '4K downloads suited to billboards and print, alongside 2K on the Pro plan.', tag: 'Improved' },
   { date: '6 November 2026', title: 'The Sadara app for Salla', body: 'Choose products from inside your Salla dashboard, then create images and send them back to the product without leaving your store.', tag: 'New' },

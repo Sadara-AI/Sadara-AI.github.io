@@ -858,7 +858,7 @@ export function MyGallery() {
           ) : (
             <>
               <b>{cl.status === 'out' ? t('سجّل الدخول لعرض صورك', 'Sign in to see your images') : t('لا صور بعد', 'No images yet')}</b>
-              <p>{t('الصور التي تنشئها في الاستوديو تظهر هنا، وتُحفظ 90 يوماً في باقتك الحالية.', 'Images you create in the studio show up here and are kept for 90 days on your current plan.')}</p>
+              <p>{t('الصور التي تنشئها في الاستوديو تظهر هنا، وتبقى محفوظة في حسابك.', 'Images you create in the studio show up here and stay saved in your account.')}</p>
               <div className="row gap-8 wrapflex" style={{ justifyContent: 'center' }}>
                 <Link to="/app/studio" className="btn btn--clay btn--sm"><Ico name="plus" />{t('جلسة تصوير جديدة', 'New photo session')}</Link>
                 <button className="btn btn--ghost btn--sm" onClick={() => switchTab('demo')}>{t('شاهد أمثلة', 'See examples')}</button>
@@ -909,7 +909,7 @@ export function MyGallery() {
           })}
         </div>
       )}
-      <p className="tiny muted" style={{ marginTop: 14 }}>{t('تُحفظ الصور 90 يوماً في باقتك الحالية.', 'Images are kept for 90 days on your current plan.')} {tab === 'demo' && t('الأمثلة للعرض فقط وليست من حسابك.', 'Examples are for display only and are not from your account.')}</p>
+      <p className="tiny muted" style={{ marginTop: 14 }}>{t('تبقى صورك محفوظة في حسابك.', 'Your images stay saved in your account.')} {tab === 'demo' && t('الأمثلة للعرض فقط وليست من حسابك.', 'Examples are for display only and are not from your account.')}</p>
 
       {cur && createPortal(
         <div className="lb" role="dialog" aria-modal="true" aria-label={tx(cur.title)} onMouseDown={(e) => { if (e.target === e.currentTarget) { setOpen(null); setNote(''); setSaved(null) } }}>

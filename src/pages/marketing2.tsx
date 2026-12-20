@@ -61,7 +61,7 @@ export function Integrations() {
   const t = useT()
   const items = [
     { n: L('صدارة لسلة', 'Sadara for Salla'), d: L('تطبيق داخل لوحة سلة: اختر المنتجات، أنشئ الصور، وأرجعها إلى المنتج دون مغادرة المتجر.', 'An app inside your Salla dashboard: pick products, create the images, and send them back to the product without leaving your store.'), tags: [L('سلة', 'Salla'), L('الأكثر طلباً', 'Most requested')] },
-    { n: L('صدارة لشوبيفاي', 'Sadara for Shopify'), d: L('استيراد المنتجات من رابط المتجر أو عبر الكتالوج، مع تحديث الصور دفعة واحدة.', 'Import products from your store link or through the catalog, and update the images in one batch.'), tags: [L('شوبيفاي', 'Shopify')] },
+    { n: L('صدارة لشوبيفاي', 'Sadara for Shopify'), d: L('استيراد المنتجات من رابط المتجر أو عبر الكتالوج، مع صورها.', 'Import products from your store link or through the catalog, with their photos.'), tags: [L('شوبيفاي', 'Shopify')] },
     { n: L('واجهة برمجية (API)', 'API'), d: L('للوكالات والأنظمة: إنشاء جلسات وإدارة الرصيد برمجياً عبر REST، مع مفاتيح منفصلة لكل فريق.', 'For agencies and systems: create sessions and manage credits in code over REST, with separate keys for each team.'), tags: [L('REST', 'REST'), L('وكالات', 'Agencies')] },
   ]
   const steps = [
@@ -227,7 +227,7 @@ export function Help() {
   const topics: [ReturnType<typeof L>, ReturnType<typeof L>, string][] = [
     [L('البداية السريعة', 'Quick start'), L('من صورة المنتج إلى أول إطلالة في أربع خطوات.', 'From a product photo to your first look in four steps.'), '/blog/how-to-prepare-product-photos'],
     [L('الجودة والدقة', 'Quality and accuracy'), L('ماذا تفعل إن جاءت الصورة غير دقيقة.', 'What to do if an image comes out inaccurate.'), '/faq'],
-    [L('الحساب والرصيد', 'Account and credits'), L('كيف يُحسب الرصيد وكيف يُرحَّل.', 'How credits are counted and how they roll over.'), '/faq'],
+    [L('الحساب والرصيد', 'Account and credits'), L('كيف يُحسب الرصيد وكيف يُستهلك.', 'How credits are counted and spent.'), '/faq'],
     [L('التكاملات', 'Integrations'), L('سلة وشوبيفاي وواجهة البرمجة.', 'Salla, Shopify and the API.'), '/integrations'],
   ]
   return (
@@ -321,7 +321,7 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <h2>How we use images</h2>
               <p>The images you upload are used only to create the looks you request. We do not use your images to train models, and we do not show them to other stores.</p>
               <h2>Retention period</h2>
-              <p>Images are kept for a period that depends on your plan (7 days, 90 days, or one year). You can delete any image before then from the gallery.</p>
+              <p>Images stay in your account for as long as the account exists. To have an image deleted sooner, contact us through the help page and we will delete it.</p>
               <h2>Deleting your account</h2>
               <p>Deleting your account removes the original images and the results within 30 days, and the deletion cannot be undone.</p>
               <h2>Children</h2>
@@ -351,7 +351,7 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <h2>كيف نستخدم الصور</h2>
               <p>تُستخدم الصور التي ترفعها لإنشاء الإطلالات التي تطلبها فقط. لا نستخدم صورك في تدريب النماذج، ولا نعرضها على متاجر أخرى.</p>
               <h2>مدة الحفظ</h2>
-              <p>تُحفظ الصور لمدة تختلف بحسب الباقة (7 أيام، 90 يوماً، أو سنة). يمكنك حذف أي صورة قبل ذلك من المعرض.</p>
+              <p>تبقى الصور محفوظة في حسابك ما دام الحساب قائماً. لحذف صورة قبل ذلك، تواصل معنا من صفحة الدعم وسنحذفها.</p>
               <h2>حذف الحساب</h2>
               <p>حذف الحساب يزيل الصور الأصلية والنتائج خلال 30 يوماً، ولا يمكن التراجع عن الحذف.</p>
               <h2>الأطفال</h2>

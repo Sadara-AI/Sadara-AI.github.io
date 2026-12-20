@@ -159,7 +159,10 @@ and its `/en` twin, or a direct visit or a refresh on it gets the 404 page.
 - **Arabic number agreement:** 1 → «إطلالة واحدة», 2 → «إطلالتان», 3 to 10 → «N إطلالات», 11 and up → «N إطلالة».
   See `looksLabel()` in `studio.tsx`.
 - **Prices:** plans in USD, with SAR and EGP per plan (see `planPrice()`). Credits per image: HD 30, 2K 40, 4K 90
-  (`creditCost()` in the `generate` function and `QUALITY` in `studio.tsx`; change both together).
+  (`creditCost()` in the `generate` function and `IMAGE_CREDITS` in `src/cloud.ts`; change both together).
+- **Plan limits:** the best quality and the poses per session of each plan live in `PLAN_LIMITS` in the `generate`
+  function, which refuses anything above them; the wizard learns them from `action: 'config'` and only shows them
+  (locked qualities link to billing). The plan bullets in `src/data.ts` must stay true to what the app does.
 - **Layout direction:** use logical CSS properties (`inset-inline-start`, `margin-inline-end`, `text-align: start`),
   not left and right. An arrow that means "next" points left (`arrowLeft`).
 - Do not use emoji or Unicode symbols (✓, ▾, →) as UI icons. Use `Ico` (see below).
