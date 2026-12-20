@@ -37,7 +37,7 @@ const SITE = 'https://studio.sadara-ai.com'
 
 const META: Record<string, { title: string; description: string }> = {
   '/': { title: 'استوديو صدارة — تصوير أزياء بالذكاء الاصطناعي لكتالوج متجرك', description: 'صورة منتج واحدة تكفي: صور كتالوج على عارضين مولّدين بالذكاء الاصطناعي، بخلفيات وكادرات جاهزة للنشر. لمتاجر سلة وشوبيفاي.' },
-  '/pricing': { title: 'الباقات والأسعار — استوديو صدارة', description: 'باقة مجانية شهرية، ورصيد واضح لكل صورة: 30 رصيداً للصورة القياسية و60 للصورة بدقة 4K. قارن الباقات واختر ما يناسب حجم كتالوجك.' },
+  '/pricing': { title: 'الباقات والأسعار — استوديو صدارة', description: 'رصيد مجاني عند التسجيل، ورصيد واضح لكل صورة: 30 رصيداً بجودة HD، و40 بدقة 2K، و90 بدقة 4K. قارن الباقات واختر ما يناسب حجم كتالوجك.' },
   '/models': { title: 'العارضون والعارضات — استوديو صدارة', description: 'عارضون وعارضات مولّدون بالكامل، بهوية ثابتة بين الصور، وأوضاعيات وكادرات جاهزة لمتاجر الأزياء العربية.' },
   '/gallery': { title: 'معرض النتائج — استوديو صدارة', description: 'أمثلة نتائج من تشكيلات حقيقية: منتج مسطّح يتحول إلى صورة كتالوج على عارض، بنفس القصة والنسيج واللون.' },
   '/use-cases': { title: 'حالات الاستخدام — استوديو صدارة', description: 'عبايات وأزياء وأحذية وإكسسوارات: كيف يختصر الاستوديو جلسة التصوير إلى دقائق داخل المتجر.' },
@@ -64,7 +64,7 @@ function setMeta(attr: 'name' | 'property', key: string, value: string) {
 
 const META_EN: Record<string, { title: string; description: string }> = {
   '/': { title: 'Sadara Studio — AI fashion photography for your store catalog', description: 'One product photo is enough: catalog images on AI-generated models, with ready backgrounds and framing. For Salla and Shopify stores.' },
-  '/pricing': { title: 'Plans and pricing — Sadara Studio', description: 'A free monthly plan and clear credits per image: 30 credits for a standard image and 60 for 4K. Compare plans and pick the one that fits your catalog.' },
+  '/pricing': { title: 'Plans and pricing — Sadara Studio', description: 'Free credits when you sign up and clear credits per image: 30 for HD, 40 for 2K and 90 for 4K. Compare plans and pick the one that fits your catalog.' },
   '/models': { title: 'Models — Sadara Studio', description: 'Fully generated male and female models with a consistent identity across images, plus ready poses and framing for Arab fashion stores.' },
   '/gallery': { title: 'Results gallery — Sadara Studio', description: 'Examples from real collections: a flat product photo turned into a catalog image on a model, with the same cut, fabric and color.' },
   '/use-cases': { title: 'Use cases — Sadara Studio', description: 'Abayas, fashion, shoes and accessories: how the studio turns a photo shoot into minutes inside your store.' },

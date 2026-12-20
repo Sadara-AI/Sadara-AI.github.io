@@ -36,7 +36,7 @@ export function Pricing() {
   const [country, choose] = useCountry()
   const offered = COUNTRIES
   const priced = plans.map((p) => planPrice(p, country))
-  // what a new account gets: the starter plan's monthly credits, at 30 credits a standard image
+  // what a new account gets once: the starter plan's credits, at 30 credits an HD image
   const free = (plans.find((p) => p.id === 'starter') || { allowance: 150 }).allowance || 150
   const freeImgs = Math.max(1, Math.floor(free / 30))
   const savings = priced.map((x) => (x.monthly > 0 && x.yearTotal > 0 ? Math.max(0, Math.round((1 - x.yearTotal / (x.monthly * 12)) * 100)) : 0)).filter((x) => x > 0)
@@ -53,7 +53,7 @@ export function Pricing() {
         <div className="wrap">
           <div className="row between wrapflex" style={{ marginBottom: 26, gap: 14 }}>
             <div className="row gap-8 small muted">
-              <span>{t('الرصيد: الصورة القياسية 30 رصيداً · 4K ‏60 رصيداً', 'Credits: standard image 30 credits · 4K 60 credits')}</span>
+              <span>{t('الرصيد للصورة: HD ‏30 · 2K ‏40 · 4K ‏90 رصيداً', 'Credits per image: HD 30 · 2K 40 · 4K 90')}</span>
             </div>
             <div className="row gap-8 wrapflex">
             {offered.length > 1 && (
@@ -74,7 +74,9 @@ export function Pricing() {
             {plans.map((p, i) => {
               // the yearly price is shown per month, with the whole year under it
               const pp = priced[i]
-              const price = yearly && pp.yearTotal > 0 ? Math.round((pp.yearTotal / 12) * 100) / 100 : pp.monthly
+              // riyals and pounds show the yearly price per month as a whole number (559 ج.م, not 559.17)
+              const perMonth = pp.yearTotal / 12
+              const price = yearly && pp.yearTotal > 0 ? (pp.currency === 'USD' ? Math.round(perMonth * 100) / 100 : Math.round(perMonth)) : pp.monthly
               const tx = en ? p.en : p
               return (
                 <div key={p.id} className={`plan ${p.featured ? 'plan--featured' : ''}`}>

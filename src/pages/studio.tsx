@@ -84,8 +84,8 @@ const SUITS: Record<string, string[]> = { 'عبايات': ['عبايات', 'مح
 const PAGE = 12
 export const QUALITY = [
   { id: 'HD', cost: 30, note: L('مناسبة للمعاينة والسوشيال', 'Good for previews and social media') },
-  { id: '2K', cost: 30, note: L('الأنسب لصفحة المنتج', 'Best for the product page') },
-  { id: '4K', cost: 60, note: L('للطباعة والتكبير', 'For print and zooming in') },
+  { id: '2K', cost: 40, note: L('الأنسب لصفحة المنتج', 'Best for the product page') },
+  { id: '4K', cost: 90, note: L('للطباعة والتكبير', 'For print and zooming in') },
 ]
 /**
  * Image shapes a store can pick. The generate function answers {action:'config'} with the ones the active image

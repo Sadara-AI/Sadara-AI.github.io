@@ -11,9 +11,10 @@ const BUCKET = 'generated';
 const SIGNED_TTL = 3600;
 const DEFAULT_MODEL = 'google/gemini-nano-banana-3';
 
-// pricing rule: a standard image costs 30 credits, a 4K image 60 (matches the wizard's QUALITY table)
+// pricing rule (owner, 2026-12-20): HD 30 credits, 2K 40, 4K 90, in step with what each size costs the studio
+// (matches the wizard's QUALITY table in src/pages/studio.tsx)
 function creditCost(quality: string) {
-  return quality === '4K' ? 60 : 30;
+  return quality === '4K' ? 90 : quality === '2K' ? 40 : 30;
 }
 
 const POSE: Record<string, string> = {

@@ -9,10 +9,10 @@
   },
   "/pricing": {
     "title": "الباقات والأسعار — استوديو صدارة",
-    "description": "باقة مجانية شهرية، ورصيد واضح لكل صورة: 30 رصيداً للصورة القياسية و60 للصورة بدقة 4K. قارن الباقات واختر ما يناسب حجم كتالوجك.",
+    "description": "رصيد مجاني عند التسجيل، ورصيد واضح لكل صورة: 30 رصيداً بجودة HD، و40 بدقة 2K، و90 بدقة 4K. قارن الباقات واختر ما يناسب حجم كتالوجك.",
     "en": {
       "title": "Plans and pricing — Sadara Studio",
-      "description": "A free monthly plan and clear credits per image: 30 credits for a standard image and 60 for 4K. Compare plans and pick the one that fits your catalog."
+      "description": "Free credits when you sign up and clear credits per image: 30 for HD, 40 for 2K and 90 for 4K. Compare plans and pick the one that fits your catalog."
     }
   },
   "/models": {

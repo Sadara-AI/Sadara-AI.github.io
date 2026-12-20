@@ -158,7 +158,8 @@ and its `/en` twin, or a direct visit or a refresh on it gets the 404 page.
   The only exception is `gate.js`, which keeps the conversion table.
 - **Arabic number agreement:** 1 → «إطلالة واحدة», 2 → «إطلالتان», 3 to 10 → «N إطلالات», 11 and up → «N إطلالة».
   See `looksLabel()` in `studio.tsx`.
-- **Prices:** in SAR. Pricing rules: standard image 30 credits, 4K image 60 credits.
+- **Prices:** plans in USD, with SAR and EGP per plan (see `planPrice()`). Credits per image: HD 30, 2K 40, 4K 90
+  (`creditCost()` in the `generate` function and `QUALITY` in `studio.tsx`; change both together).
 - **Layout direction:** use logical CSS properties (`inset-inline-start`, `margin-inline-end`, `text-align: start`),
   not left and right. An arrow that means "next" points left (`arrowLeft`).
 - Do not use emoji or Unicode symbols (✓, ▾, →) as UI icons. Use `Ico` (see below).

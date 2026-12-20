@@ -195,7 +195,7 @@ export const faqsEn: Faq[] = [
   },
   {
     q: 'How are credits counted?',
-    a: 'A standard image uses 30 credits and a 4K image uses 60 credits. Regenerating because of a faulty result is free, and the credits go back to your account automatically.',
+    a: 'An HD image uses 30 credits, a 2K image 40 and a 4K image 90. Regenerating because of a faulty result is free, and the credits go back to your account automatically.',
     group: 'Account and billing',
   },
   {
@@ -284,8 +284,8 @@ export const postsEn: Post[] = [
 export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | 'features'>> = {
   starter: {
     name: 'Starter',
-    blurb: 'To try it out: 150 credits a month, about 5 images in HD.',
-    credits: '150 credits a month (about 5 images)',
+    blurb: 'To try it out: 150 credits when you sign up, about 5 images in HD.',
+    credits: '150 credits when you sign up (about 5 images)',
     features: [
       'HD downloads',
       '2 poses per session',
@@ -296,8 +296,8 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
   },
   pro: {
     name: 'Pro',
-    blurb: 'Most popular: 1200 credits a month, about 40 images in 2K.',
-    credits: '1200 credits a month (about 40 images)',
+    blurb: 'Most popular: 1800 credits a month, about 60 HD images or 45 in 2K.',
+    credits: '1800 credits a month (about 60 images)',
     features: [
       'Downloads up to 2K',
       'Up to 5 poses per session',
@@ -309,8 +309,8 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
   },
   business: {
     name: 'Business',
-    blurb: 'For large catalogs: 3000 credits a month, about 50 images in 4K.',
-    credits: '3000 credits a month (about 100 standard images or 50 in 4K)',
+    blurb: 'For large catalogs: 6000 credits a month, about 200 HD images or 66 in 4K.',
+    credits: '6000 credits a month (about 200 standard images or 66 in 4K)',
     features: [
       '4K downloads',
       'Bulk generation: a whole catalog in one batch',
