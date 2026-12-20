@@ -348,7 +348,10 @@
 .a-audit { list-style: none; padding: 8px 20px 12px; margin: 0; }
 .a-audit li { position: relative; display: flex; gap: 12px; padding: 10px 0; font-size: .82rem; }
 .a-audit li + li { border-top: 1px dashed var(--line); }
-.a-audit li > i { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: 0 0 auto; }
+.a-audit__ico { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); }
+.a-audit__ico .a-ico { width: 15px; height: 15px; }
+.a-audit__ico.is-err { background: var(--error-soft); color: var(--error); }
+.a-audit__ico.is-ok { background: var(--success-soft); color: var(--success); }
 .a-audit b { font-weight: 600; }
 .a-audit small { display: block; margin-top: 2px; font-size: .74rem; color: var(--secondary); }
 .a-audit code { font-size: .72rem; background: var(--muted); padding: 1px 6px; border-radius: 5px; }

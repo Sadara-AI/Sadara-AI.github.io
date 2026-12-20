@@ -88,6 +88,8 @@
     sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
     minus: '<path d="M5 12h14"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
@@ -637,8 +639,12 @@
   /* the log is read by a person: every action becomes a sentence with its real numbers, never a code and JSON */
   function at(ar, en) { return (String(document.documentElement.lang || '').indexOf('en') === 0) ? en : ar }
   function planWord(id) {
-    var m = { free: at('المجانية', 'Free'), starter: at('المبتدئة', 'Starter'), pro: at('الاحترافية', 'Pro'), business: at('الأعمال', 'Business') };
-    return m[String(id || '')] || String(id || at('غير معروفة', 'unknown'));
+    // profiles say 'free' for the starter plan; the name comes from the plans table when it is loaded
+    var k = String(id || '') === 'free' ? 'starter' : String(id || '');
+    var live = (S.plans || []).filter(function (p) { return p.id === k; })[0];
+    if (live && live.name) return String(live.name);
+    var m = { starter: at('المبتدئة', 'Starter'), pro: at('الاحترافية', 'Pro'), business: at('الأعمال', 'Business') };
+    return m[k] || String(id || at('غير معروفة', 'unknown'));
   }
   function auditText(a) {
     var d = a.details && typeof a.details === 'object' ? a.details : {};
@@ -646,12 +652,12 @@
     var has = function (k) { return Object.prototype.hasOwnProperty.call(d, k) };
     var n = function (v) { return Number(v || 0).toLocaleString('en-US') };
     var left = has('result') && d.result !== null && d.result !== undefined
-      ? (at('، والرصيد بقى ', ', balance now ') + n(d.result))
+      ? (at('، فأصبح الرصيد ', ', balance now ') + n(d.result))
       : '';
     if (act === 'add_credits' || act === 'admin_add_credits') {
       var delta = Number(d.delta || 0);
-      if (delta > 0) return at('أضاف ', 'Added ') + n(delta) + at(' رصيد', ' credits') + left;
-      if (delta < 0) return at('خصم ', 'Deducted ') + n(Math.abs(delta)) + at(' رصيد', ' credits') + left;
+      if (delta > 0) return at('أضاف ', 'Added ') + n(delta) + at(' رصيداً', ' credits') + left;
+      if (delta < 0) return at('خصم ', 'Deducted ') + n(Math.abs(delta)) + at(' رصيداً', ' credits') + left;
       return at('ضبط الرصيد دون تغيير', 'Adjusted credits without a change') + left;
     }
     if (act === 'set_plan' || act === 'admin_set_plan') return at('غيّر الخطة إلى ', 'Changed the plan to ') + planWord(d.plan || d.p_plan);
@@ -663,12 +669,47 @@
     // anything new keeps its code in small text, but never its JSON
     return at('إجراء إداري', 'Admin action') + ' · ' + act;
   }
+  // the icon and tone of one action: a suspension stands out, a plan or credit change does not
+  function auditKind(a) {
+    var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
+    var st = String(d.status || d.p_status || '');
+    if (act === 'set_plan' || act === 'admin_set_plan') return { icon: 'layers', tone: '' };
+    if (act === 'add_credits' || act === 'admin_add_credits') return { icon: Number(d.delta || 0) < 0 ? 'minus' : 'coins', tone: '' };
+    if (act === 'suspend' || st === 'suspended' || act === 'delete_user' || act === 'delete') return { icon: 'ban', tone: 'err' };
+    if (act === 'reactivate' || act === 'activate' || st === 'active') return { icon: 'check', tone: 'ok' };
+    return { icon: 'history', tone: '' };
+  }
+  // one save writes a plan change and its credit change as two rows: same account, same admin, seconds apart.
+  // They read as one line, in the order they happened.
+  function auditGroups() {
+    var out = [];
+    (S.audit || []).forEach(function (a) {
+      var g = out[out.length - 1], t = new Date(a.created_at).getTime();
+      // at most one action of each kind per line, so separate saves made in the same minute stay separate lines
+      var kind = String(a.action || '');
+      if (g && g.target === (a.target_id || a.target_email) && g.admin === (a.admin_id || a.admin_email) && Math.abs(g.t - t) <= 10000 &&
+          !g.rows.some(function (x) { return String(x.action || '') === kind; })) {
+        g.rows.unshift(a); g.t = t;
+      } else out.push({ target: a.target_id || a.target_email, admin: a.admin_id || a.admin_email, t: t, rows: [a] });
+    });
+    return out;
+  }
   function auditList() {
     if (!S.audit.length) return empty('history', 'لا إجراءات بعد', 'كل تعديل على باقة أو رصيد أو حالة يُسجل هنا.');
-    return '<ol class="a-audit">' + S.audit.map(function (a) {
-      return '<li><i></i><div><b dir="auto">' + esc(auditText(a)) + '</b> <span dir="ltr">' + esc(a.target_email || '') + '</span>' +
-        '<small>' + when(a.created_at) + ' · <span dir="ltr">' + esc(a.admin_email || '') + '</span></small></div></li>';
-    }).join('') + '</ol>';
+    var me = String(S.email || '').toLowerCase();
+    var groups = auditGroups(), shown = groups.slice(0, S.auditShow || 10);
+    return '<ol class="a-audit">' + shown.map(function (g) {
+      var first = g.rows[0], last = g.rows[g.rows.length - 1];
+      // the strongest kind in the group sets the icon (a suspension beats a credit change)
+      var kinds = g.rows.map(auditKind), k = kinds.filter(function (x) { return x.tone === 'err'; })[0] || kinds[0];
+      var who = String(first.admin_email || '');
+      return '<li><span class="a-audit__ico' + (k.tone ? ' is-' + k.tone : '') + '">' + ico(k.icon) + '</span><div>' +
+        '<b dir="auto">' + esc(g.rows.map(auditText).join(' · ')) + '</b> <span dir="ltr">' + esc(first.target_email || '') + '</span>' +
+        '<small>' + when(last.created_at) + (who && who.toLowerCase() !== me ? ' · <span dir="ltr">' + esc(who) + '</span>' : '') + '</small></div></li>';
+    }).join('') + '</ol>' +
+      (groups.length > shown.length
+        ? '<div class="a-card__foot"><button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="audit-more">عرض المزيد (' + num(groups.length - shown.length) + ')</button></div>'
+        : '');
   }
 
   function usersSub() {
@@ -757,12 +798,9 @@
       if (el.value === user.plan) { delete p.plan; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
         p.plan = el.value;
-        var info = (S.plans || []).filter(function (x) { return x.id === el.value; })[0];
-        if (info && info.credits != null) {
-          p.delta = Math.round(Number(info.credits) || 0) - Number(user.credits || 0);
-          p.fromPlan = true;
-          if (!p.delta) delete p.delta;
-        } else toast('تعذّر قراءة رصيد الخطة، فلم يتغيّر الرصيد. عدّله يدوياً.', 'err');
+        // the plans list loads beside the users; a pick made before it arrives waits for it
+        if (S.plans) planCredits(user, p);
+        else Promise.resolve(loadPlans()).then(function () { if (S.pending[id] === p && p.plan) { planCredits(user, p); paintUsers(); } });
       }
     } else {
       p.delta = (p.delta || 0) + parseInt(el.getAttribute('data-delta'), 10);
@@ -770,6 +808,18 @@
       delete p.fromPlan;
     }
     paintUsers();
+  }
+
+  // the pending balance becomes the chosen plan's monthly credits
+  function planCredits(user, p) {
+    // profiles say 'free' where the plans table says 'starter' (planInfo in src/cloud.ts maps them the same way)
+    var pid = p.plan === 'free' ? 'starter' : p.plan;
+    var info = (S.plans || []).filter(function (x) { return x.id === pid; })[0];
+    if (info && info.credits != null) {
+      p.delta = Math.round(Number(info.credits) || 0) - Number(user.credits || 0);
+      p.fromPlan = true;
+      if (!p.delta) delete p.delta;
+    } else toast('تعذّر قراءة رصيد الخطة، فلم يتغيّر الرصيد. عدّله يدوياً.', 'err');
   }
 
   function commit() {
@@ -994,6 +1044,7 @@
       if (r.error) { S.plans = []; S.plansErr = r.error.message; }
       else { S.plans = r.data || []; S.plansErr = ''; }
       if (S.view === 'plans') paintMain();
+      if (S.view === 'users') paintUsers();
     });
   }
 
@@ -1663,6 +1714,7 @@
         }
       }
       else if (act === 'fx-refresh') refreshFx(t);
+      else if (act === 'audit-more') { S.auditShow = (S.auditShow || 10) + 20; var au = document.getElementById('a-audit'); if (au) au.innerHTML = auditList(); }
       else if (act === 'fx-edit') { S.accModal = { kind: 'fx' }; openModal('.a-pagehead [data-act="fx-edit"]'); }
       else if (act === 'inc-delete' || act === 'exp-delete') accDelete(act, t.getAttribute('data-id'));
     });
