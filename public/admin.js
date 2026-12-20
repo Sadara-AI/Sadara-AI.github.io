@@ -26,6 +26,8 @@
     session: null,
     // sessions page filters (kept while moving between pages)
     sf: { q: '', qRaw: '', cast: '', status: '', source: '', model: '', period: '' },
+    // action log filters on the users page: one account, one kind of action
+    af: { who: '', kind: '', date: '' },
     email: (readHdr().email || ''),
     stats: null,
     latency: 0,
@@ -89,6 +91,8 @@
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
     ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
     minus: '<path d="M5 12h14"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
@@ -537,19 +541,25 @@
     '</div>';
   }
   function sessionsBoxes(list) {
-    var done = 0, failed = 0, images = 0, credits = 0, cost = 0, priced = 0;
+    var done = 0, failed = 0, images = 0, made = 0, credits = 0, paidImgs = 0, cost = 0, priced = 0;
     list.forEach(function (s) {
       if (STATUS_TONE[s.status] === 'ok') done++;
       if (STATUS_TONE[s.status] === 'err') failed++;
       images += Number(s.images || 0);
+      if (Number(s.images || 0) > 0) made++;
       credits += Number(s.credits_spent || 0);
+      // free samples make images without spending credits; the per-image figure counts only charged images
+      if (Number(s.credits_spent || 0) > 0) paidImgs += Number(s.images || 0);
       if (s.cost_usd != null) { cost += Number(s.cost_usd); priced += Number(s.priced || 0); }
     });
     var rate = list.length ? Math.round((failed / list.length) * 100) : 0;
     return '<section class="a-stats a-stats--5">' +
       stat('الجلسات', num(list.length), num(done) + ' مكتملة · ' + num(failed) + ' فشلت', 'camera') +
-      stat('الصور', num(images), list.length ? (images / list.length).toFixed(1) + ' للجلسة' : '', 'image') +
-      stat('الرصيد المستهلك', num(credits), images ? Math.round(credits / images) + ' للصورة' : '', 'coins') +
+      // the average counts only sessions that made images: failed and abandoned ones are in «نسبة الفشل».
+      // Rounded on the number itself (toFixed shows 0.85 as 0.8)
+      stat('الصور', num(images), made ? 'متوسط ' + String(Math.round((images / made) * 10) / 10) + ' صورة للجلسة الناجحة' : '', 'image') +
+      stat('الرصيد المستهلك', num(credits), paidImgs ? Math.round(credits / paidImgs) + ' للصورة' +
+        (images > paidImgs ? ' · ' + arImages(images - paidImgs) + ' مجانية' : '') : '', 'coins') +
       stat('التكلفة', usd(cost), priced ? '<span dir="ltr">' + usd4(cost / priced) + '</span> للصورة · ' + arImages(priced) + ' مسعّرة' : 'لا صور مسعّرة', 'receipt') +
       stat('نسبة الفشل', rate + '%', num(failed) + ' من ' + num(list.length), 'activity') +
     '</section>';
@@ -681,9 +691,75 @@
   }
   // one save writes a plan change and its credit change as two rows: same account, same admin, seconds apart.
   // They read as one line, in the order they happened.
+  function auditType(a) {
+    var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
+    if (act === 'set_plan' || act === 'admin_set_plan') return 'plan';
+    if (act === 'add_credits' || act === 'admin_add_credits') return 'credits';
+    if (act === 'suspend' || act === 'reactivate' || act === 'activate' || act === 'set_status' || d.status || d.p_status) return 'status';
+    return 'other';
+  }
+  var AUDIT_TYPES = [['plan', 'تغيير الخطة'], ['credits', 'تعديل الرصيد'], ['status', 'إيقاف وتفعيل'], ['other', 'إجراءات أخرى']];
+  var AUDIT_DATES = [['today', 'اليوم'], ['7', 'آخر 7 أيام'], ['30', 'آخر 30 يوماً']];
+  function auditRows() {
+    var f = S.af || {};
+    var since = 0;
+    if (f.date === 'today') { var d0 = new Date(); d0.setHours(0, 0, 0, 0); since = d0.getTime(); }
+    else if (f.date) since = Date.now() - Number(f.date) * 86400000;
+    return (S.audit || []).filter(function (a) {
+      return (!f.who || String(a.target_email || '') === f.who) && (!f.kind || auditType(a) === f.kind) &&
+        (!since || new Date(a.created_at).getTime() >= since);
+    });
+  }
+  // how a plan ranks: by its monthly price in the plans table, else the usual order
+  function planRank(id) {
+    var k = String(id || '') === 'free' ? 'starter' : String(id || '');
+    var live = (S.plans || []).filter(function (p) { return p.id === k; })[0];
+    if (live && live.monthly != null) return Number(live.monthly) || 0;
+    return { starter: 0, pro: 1, business: 2 }[k];
+  }
+  // the colored arrow before a line: credits up or down, and a plan change compared with the account's previous
+  // plan in the log (the log only stores the new plan; with no earlier change there is no arrow)
+  function auditChange(a) {
+    var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
+    var chip = function (up, txt) {
+      return '<span class="a-chg ' + (up ? 'is-up' : 'is-down') + '">' + ico(up ? 'arrowUp' : 'arrowDown') + '<bdi>' + txt + '</bdi></span>';
+    };
+    if (act === 'add_credits' || act === 'admin_add_credits') {
+      var dl = Number(d.delta || 0);
+      if (dl) return chip(dl > 0, (dl > 0 ? '+' : '−') + num(Math.abs(dl)));
+    }
+    if (act === 'set_plan' || act === 'admin_set_plan') {
+      var all = S.audit || [], i = all.indexOf(a), prev = null;
+      for (var j = i + 1; j < all.length; j++) {
+        var b = all[j];
+        if ((b.target_id || b.target_email) === (a.target_id || a.target_email) && (b.action === 'set_plan' || b.action === 'admin_set_plan')) { prev = b; break; }
+      }
+      if (prev) {
+        var now = planRank(d.plan || d.p_plan), was = planRank((prev.details || {}).plan || (prev.details || {}).p_plan);
+        if (now != null && was != null && now !== was) return chip(now > was, now > was ? 'ترقية' : 'تخفيض');
+      }
+    }
+    return '';
+  }
+  // the two selects above the log; the account list comes from the log itself
+  function auditFilters() {
+    if (!S.audit || !S.audit.length) return '';
+    var f = S.af || {}, seen = {};
+    var emails = S.audit.map(function (a) { return String(a.target_email || ''); })
+      .filter(function (e) { if (!e || seen[e]) return false; seen[e] = true; return true; }).sort();
+    var kinds = AUDIT_TYPES.filter(function (k) { return S.audit.some(function (a) { return auditType(a) === k[0]; }); });
+    return '<div class="a-audit__filters">' +
+      '<select class="a-select" data-af="who" aria-label="الحساب"><option value="">كل الحسابات</option>' +
+        emails.map(function (e) { return '<option value="' + esc(e) + '"' + (f.who === e ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') + '</select>' +
+      '<select class="a-select" data-af="kind" aria-label="نوع الإجراء"><option value="">كل الإجراءات</option>' +
+        kinds.map(function (k) { return '<option value="' + k[0] + '"' + (f.kind === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select>' +
+      '<select class="a-select" data-af="date" aria-label="الفترة"><option value="">كل الأوقات</option>' +
+        AUDIT_DATES.map(function (k) { return '<option value="' + k[0] + '"' + (f.date === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select>' +
+    '</div>';
+  }
   function auditGroups() {
     var out = [];
-    (S.audit || []).forEach(function (a) {
+    auditRows().forEach(function (a) {
       var g = out[out.length - 1], t = new Date(a.created_at).getTime();
       // at most one action of each kind per line, so separate saves made in the same minute stay separate lines
       var kind = String(a.action || '');
@@ -698,15 +774,26 @@
     if (!S.audit.length) return empty('history', 'لا إجراءات بعد', 'كل تعديل على باقة أو رصيد أو حالة يُسجل هنا.');
     var me = String(S.email || '').toLowerCase();
     var groups = auditGroups(), shown = groups.slice(0, S.auditShow || 10);
-    return '<ol class="a-audit">' + shown.map(function (g) {
-      var first = g.rows[0], last = g.rows[g.rows.length - 1];
-      // the strongest kind in the group sets the icon (a suspension beats a credit change)
-      var kinds = g.rows.map(auditKind), k = kinds.filter(function (x) { return x.tone === 'err'; })[0] || kinds[0];
-      var who = String(first.admin_email || '');
-      return '<li><span class="a-audit__ico' + (k.tone ? ' is-' + k.tone : '') + '">' + ico(k.icon) + '</span><div>' +
-        '<b dir="auto">' + esc(g.rows.map(auditText).join(' · ')) + '</b> <span dir="ltr">' + esc(first.target_email || '') + '</span>' +
-        '<small>' + when(last.created_at) + (who && who.toLowerCase() !== me ? ' · <span dir="ltr">' + esc(who) + '</span>' : '') + '</small></div></li>';
-    }).join('') + '</ol>' +
+    if (!groups.length) {
+      return '<div class="a-empty">' + ico('search', 'a-empty__ico') + '<b>لا إجراءات مطابقة</b><span>جرّب حساباً أو نوع إجراء أو فترة أخرى.</span>' +
+        '<button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="audit-clear">مسح الفلتر</button></div>';
+    }
+    var label = {}; AUDIT_TYPES.forEach(function (x) { label[x[0]] = x[1]; });
+    return '<div class="a-tablewrap"><table class="a-table a-table--audit">' +
+      '<thead><tr><th>الإجراء</th><th>التفاصيل</th><th>الحساب</th><th>التاريخ</th></tr></thead><tbody>' +
+      shown.map(function (g) {
+        var first = g.rows[0], last = g.rows[g.rows.length - 1];
+        // the strongest kind in the group sets the icon (a suspension beats a credit change)
+        var kinds = g.rows.map(auditKind), k = kinds.filter(function (x) { return x.tone === 'err'; })[0] || kinds[0];
+        var type = auditType(first), who = String(first.admin_email || '');
+        return '<tr>' +
+          '<td><span class="a-audit__type"><span class="a-audit__ico' + (k.tone ? ' is-' + k.tone : '') + '">' + ico(k.icon) + '</span>' + esc(label[type] || 'إجراء') + '</span></td>' +
+          '<td class="a-audit__text">' + g.rows.map(function (r) { return '<div>' + auditChange(r) + '<span dir="auto">' + esc(auditText(r)) + '</span></div>'; }).join('') + '</td>' +
+          '<td><span dir="ltr" class="a-audit__who">' + esc(first.target_email || '—') + '</span></td>' +
+          '<td class="a-dim a-audit__when">' + when(last.created_at) +
+            (who && who.toLowerCase() !== me ? '<small dir="ltr">' + esc(who) + '</small>' : '') + '</td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div>' +
       (groups.length > shown.length
         ? '<div class="a-card__foot"><button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="audit-more">عرض المزيد (' + num(groups.length - shown.length) + ')</button></div>'
         : '');
@@ -726,7 +813,7 @@
         '<div id="a-savebar-host">' + saveBar() + '</div>' +
       '</div>' +
       '<div class="a-card">' +
-        '<div class="a-card__head"><h2 class="a-h2">' + ico('history') + 'سجل الإجراءات</h2></div>' +
+        '<div class="a-card__head a-card__head--wrap"><h2 class="a-h2">' + ico('history') + 'سجل الإجراءات</h2><div id="a-audit-filters">' + auditFilters() + '</div></div>' +
         '<div id="a-audit">' + auditList() + '</div>' +
       '</div>';
   }
@@ -761,6 +848,9 @@
     if (s) s.innerHTML = saveBar();
     var a = document.getElementById('a-audit');
     if (a) a.innerHTML = auditList();
+    // the filters are redrawn only while nobody is using them, so an open select never closes under the hand
+    var af = document.getElementById('a-audit-filters');
+    if (af && !af.contains(document.activeElement)) af.innerHTML = auditFilters();
     var sub = document.getElementById('a-sub');
     if (sub) sub.textContent = usersSub();
   }
@@ -1714,6 +1804,7 @@
         }
       }
       else if (act === 'fx-refresh') refreshFx(t);
+      else if (act === 'audit-clear') { S.af = { who: '', kind: '', date: '' }; S.auditShow = 10; paintUsers(); }
       else if (act === 'audit-more') { S.auditShow = (S.auditShow || 10) + 20; var au = document.getElementById('a-audit'); if (au) au.innerHTML = auditList(); }
       else if (act === 'fx-edit') { S.accModal = { kind: 'fx' }; openModal('.a-pagehead [data-act="fx-edit"]'); }
       else if (act === 'inc-delete' || act === 'exp-delete') accDelete(act, t.getAttribute('data-id'));
@@ -1725,6 +1816,13 @@
     shell.addEventListener('mouseout', tipOff);
     shell.addEventListener('focusout', tipOff);
     shell.addEventListener('change', function (e) {
+      if (e.target.matches('select[data-af]')) {
+        S.af[e.target.getAttribute('data-af')] = e.target.value;
+        S.auditShow = 10;
+        var au = document.getElementById('a-audit');
+        if (au) au.innerHTML = auditList();
+        return;
+      }
       // the typed rates are only editable while the daily update is off
       if (e.target.name === 'auto' && e.target.closest('#a-fx-form')) {
         var on = e.target.checked;
