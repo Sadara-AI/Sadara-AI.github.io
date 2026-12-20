@@ -1,6 +1,8 @@
 node_modules
 dist
 .DS_Store
-public/img/
 tsconfig.tsbuildinfo
 .env*
+
+# Supabase CLI link state (project ref, versions): local only
+supabase/.temp/

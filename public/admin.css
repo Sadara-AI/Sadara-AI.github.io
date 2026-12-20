@@ -211,7 +211,7 @@
 .a-foot { margin-top: 28px; text-align: center; font-size: .74rem; color: var(--secondary); }
 
 .a-pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-.a-pagehead__actions { display: flex; gap: 8px; }
+.a-pagehead__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ---------- user menu (header) ---------- */
 .a-usermenu { position: relative; }
@@ -373,10 +373,51 @@
 .a-modal__box .a-pagehead__actions { padding: 0 20px 20px; }
 @keyframes a-fade { from { opacity: 0; } to { opacity: 1; } }
 
+/* ---------- card parts and notes ---------- */
+.a-card__pad { padding: 18px 20px; }
+.a-card__foot { padding: 12px 20px; border-top: 1px solid var(--line); }
+.a-card__foot.a-muted { margin: 0; font-size: .78rem; }
+.a-alert--warn { background: var(--warning-soft); color: var(--warning); }
+.a-alert--info { background: var(--muted); color: var(--ink-soft); }
+.a-alert .a-link { color: inherit; text-decoration: underline; font-size: inherit; padding: 0; border: 0; background: none; cursor: pointer; }
+.a-form__note { padding: 0 20px; }
+.a-input--month { width: auto; height: 36px; }
+.a-btn.is-armed { background: var(--error-soft); }
+
+/* ---------- accounts ---------- */
+.a-neg { color: var(--error); }
+.a-grid--acc { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: start; margin-bottom: 16px; }
+.a-table.a-pl { min-width: 0; }
+.a-pl td { padding-block: 9px; }
+.a-pl .a-pl__group td { padding-top: 16px; font-size: .74rem; font-weight: 600; color: var(--secondary); background: var(--bg); }
+.a-pl .a-pl__item td:first-child { padding-inline-start: 32px; }
+.a-pl .a-pl__total td { font-weight: 600; }
+.a-pl .a-pl__net td { font-weight: 700; font-size: .95rem; background: var(--bg); }
+.a-pl tbody tr:hover { background: transparent; }
+.a-legend { display: flex; gap: 14px; font-size: .76rem; color: var(--secondary); }
+.a-legend span, .a-chart__tip span { display: inline-flex; align-items: center; gap: 6px; }
+.a-legend i, .a-chart__tip i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.a-chart { position: relative; overflow-x: auto; }
+.a-chart svg { display: block; width: 100%; min-width: 520px; height: auto; }
+.a-chart__grid { stroke: var(--line); stroke-width: 1; }
+.a-chart__axis { fill: var(--secondary); font-size: 10.5px; font-family: Inter, system-ui, sans-serif; }
+.a-chart__hit { fill: transparent; cursor: default; outline: none; }
+.a-chart__hit:hover, .a-chart__hit:focus-visible { fill: rgba(41, 39, 36, .05); }
+.a-chart__tip { position: absolute; top: 4px; z-index: 2; display: grid; gap: 4px; min-width: 170px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow-pop); font-size: .78rem; pointer-events: none; }
+.a-chart__tip[hidden] { display: none; }
+.a-chart__tip span { justify-content: space-between; }
+.a-chart__tip em { font-style: normal; font-variant-numeric: tabular-nums; margin-inline-start: auto; }
+.a-chart__table { margin-top: 12px; font-size: .8rem; }
+.a-chart__table summary { cursor: pointer; color: var(--secondary); }
+.a-chart__table .a-table { margin-top: 8px; min-width: 0; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1180px) {
   .a-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .a-stats--5 > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 1180px) {
+  .a-grid--acc { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1023px) {
   .a-side { transform: translateX(100%); transition: transform .22s ease; box-shadow: var(--shadow-pop); width: 264px; max-width: 85vw; }

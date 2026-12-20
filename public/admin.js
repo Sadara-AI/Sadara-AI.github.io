@@ -952,26 +952,29 @@
   function paintModal() {
     var slot = document.getElementById('a-modal-slot');
     if (!slot) return;
-    var open = S.view === 'plans' && !!S.planEdit;
+    var isPlan = S.view === 'plans' && !!S.planEdit, isAcc = S.view === 'accounts' && !!S.accModal;
+    var open = isPlan || isAcc;
     var wasOpen = !!slot.firstChild;
     slot.innerHTML = open
-      ? '<div class="a-modal" role="dialog" aria-modal="true" aria-labelledby="a-plan-title">' +
-          '<button class="a-modal__scrim" type="button" data-act="plan-cancel" aria-label="إغلاق" tabindex="-1"></button>' +
-          '<div class="a-modal__box">' + planForm(S.planEdit) + '</div></div>'
+      ? '<div class="a-modal" role="dialog" aria-modal="true" aria-labelledby="' + (isPlan ? 'a-plan-title' : 'a-modal-title') + '">' +
+          '<button class="a-modal__scrim" type="button" data-act="modal-cancel" aria-label="إغلاق" tabindex="-1"></button>' +
+          '<div class="a-modal__box">' + (isPlan ? planForm(S.planEdit) : accForm()) + '</div></div>'
       : '';
     document.body.style.overflow = open ? 'hidden' : (S.drawer ? 'hidden' : '');
     if (open && !wasOpen) {
-      var f = slot.querySelector(S.planFrom && S.planFrom.indexOf('plan-edit') > -1 ? '#a-plan-form input[name="name"]' : '#a-plan-form input');
+      var f = slot.querySelector(S.modalFocus || 'form input, form select');
       if (f) f.focus({ preventScroll: true });
     }
-    if (!open && wasOpen && S.planFrom) {
-      var back = document.querySelector(S.planFrom);
+    if (!open && wasOpen && S.modalFrom) {
+      var back = document.querySelector(S.modalFrom);
       if (back) back.focus({ preventScroll: true });
-      S.planFrom = '';
+      S.modalFrom = '';
     }
   }
 
-  function closePlan() { S.planEdit = null; paintModal(); }
+  // opens a popup and remembers what to focus inside it and which button to return focus to
+  function openModal(from, focus) { S.modalFrom = from; S.modalFocus = focus || ''; paintModal(); }
+  function closeModal() { S.planEdit = null; S.accModal = null; paintModal(); }
 
   function loadPlans() {
     if (!U.sb()) return;
@@ -1118,9 +1121,17 @@
     });
   }
 
-  /* ---------- accounts: one month of the studio's money, as far as it is actually recorded ---------- */
+  /* ---------- accounts: income, expenses and profit by month, in one base currency ---------- */
+  // Rows keep their own currency; acc_settings gives the base currency and the rate of every other one
+  // (rates.USD = 50 means 1 USD = 50 base units). A currency with no rate is left out of the totals and named
+  // in a warning, never guessed. The generation cost comes from job_costs (USD) and counts as an expense.
   var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  var EXP_CATS = [['ai', 'الذكاء الاصطناعي وواجهات API'], ['hosting', 'الاستضافة والخوادم'], ['marketing', 'التسويق والإعلانات'],
+    ['salaries', 'الرواتب والأتعاب'], ['tools', 'الأدوات والاشتراكات'], ['fees', 'رسوم الدفع والبنوك'], ['other', 'أخرى']];
+  var PAY_METHODS = [['bank', 'تحويل بنكي'], ['card', 'بطاقة'], ['wallet', 'محفظة إلكترونية'], ['cash', 'نقداً'], ['other', 'أخرى']];
+  var CHART_IN = '#2b8f65', CHART_OUT = '#b4462a'; // chart-only steps, checked for colour-blind separation
 
+  function pairLabel(list, k) { var x = list.filter(function (p) { return p[0] === k; })[0]; return x ? x[1] : (k || '—'); }
   function monthKey(d) {
     var x = d ? new Date(d) : new Date();
     return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0');
@@ -1129,178 +1140,386 @@
     var p = String(key || '').split('-');
     return (MONTHS_AR[Number(p[1] || 1) - 1] || '') + ' ' + (p[0] || '');
   }
-  function money(v, cur) { return (cur || 'USD') + ' ' + num(Math.round(Number(v || 0) * 100) / 100); }
+  function round2(n) { return Math.round(Number(n || 0) * 100) / 100; }
+  function money(v, cur) { return (cur || 'USD') + ' ' + Number(round2(v)).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function todayIso() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function monthDefaultDate() { return S.accMonth && S.accMonth !== monthKey() ? S.accMonth + '-01' : todayIso(); }
+
+  function accBase() { return String((S.acc && S.acc.settings && S.acc.settings.base_currency) || 'EGP').toUpperCase(); }
+  function accRates() { return (S.acc && S.acc.settings && S.acc.settings.rates) || {}; }
+  function accRate(cur) {
+    cur = String(cur || 'USD').toUpperCase();
+    if (cur === accBase()) return 1;
+    var r = Number(accRates()[cur]);
+    return r > 0 ? r : null;
+  }
+  // amount in the base currency; a currency with no rate adds 0 and is noted in miss
+  function toBase(amount, cur, miss) {
+    var a = Number(amount || 0);
+    if (!a) return 0;
+    var r = accRate(cur);
+    if (r === null) { miss[String(cur || 'USD').toUpperCase()] = 1; return 0; }
+    return a * r;
+  }
+  function sumMap(map, miss) {
+    var t = 0;
+    Object.keys(map || {}).forEach(function (c) { t += toBase(map[c], c, miss); });
+    return t;
+  }
 
   function loadAccounts() {
     if (!U.sb()) return;
     if (!S.accMonth) S.accMonth = monthKey();
-    return U.sb().rpc('admin_accounts_month', { p_month: S.accMonth + '-01' }).then(function (r) {
+    return U.sb().rpc('admin_accounts_report', { p_month: S.accMonth + '-01' }).then(function (r) {
       if (r.error) { S.acc = null; S.accErr = r.error.message; }
       else { S.acc = r.data || {}; S.accErr = ''; }
       if (S.view === 'accounts') paintMain();
     });
   }
 
-  // subscribers and subscription value are counted here from the same user list the plans page uses,
-  // so a free account counts under المبتدئة on both screens
-  function accPlanRows() {
-    var plans = (S.acc && S.acc.plans) || [];
-    var users = S.users || [];
-    return plans.map(function (p) {
-      var ids = p.id === 'starter' ? ['starter', 'free'] : [p.id];
-      var n = users.filter(function (u) {
-        return ids.indexOf(u.plan) > -1 && String(u.status || 'active') !== 'suspended';
-      }).length;
-      var monthly = Number(p.monthly || 0);
-      return { id: p.id, name: p.name || p.id, monthly: monthly, currency: (p.currency || 'USD').toUpperCase(), subscribers: n, value: n * monthly };
+  // the chosen month, worked out in the base currency
+  function accMonthPL() {
+    var a = S.acc || {}, miss = {};
+    var income = (a.income || []).reduce(function (t, i) { return t + toBase(i.amount, i.currency, miss); }, 0);
+    var orders = toBase(a.orders_usd, 'USD', miss);
+    var cats = {};
+    (a.expenses || []).forEach(function (e) {
+      var k = e.category || 'other';
+      cats[k] = (cats[k] || 0) + toBase(e.amount, e.currency, miss);
     });
+    var ai = toBase(a.ai_cost_usd, 'USD', miss);
+    var spent = Object.keys(cats).reduce(function (t, k) { return t + cats[k]; }, 0) + ai;
+    var revenue = income + orders;
+    var net = revenue - spent;
+    return { income: income, orders: orders, revenue: revenue, cats: cats, ai: ai, spent: spent, net: net,
+      margin: revenue > 0 ? (net / revenue) * 100 : null, miss: Object.keys(miss) };
   }
-  function accTotals(rows) {
-    var out = [];
-    rows.forEach(function (p) {
-      var row = out.filter(function (x) { return x.currency === p.currency; })[0];
-      if (!row) { row = { currency: p.currency, value: 0, subscribers: 0 }; out.push(row); }
-      row.value += p.value; row.subscribers += p.subscribers;
+  function accTrend() {
+    var miss = {};
+    var rows = ((S.acc && S.acc.trend) || []).map(function (m) {
+      var inc = sumMap(m.income, miss) + toBase(m.orders_usd, 'USD', miss);
+      var out = sumMap(m.expenses, miss) + toBase(m.ai_cost_usd, 'USD', miss);
+      return { month: m.month, income: inc, spent: out, net: inc - out };
     });
-    return out;
-  }
-  function expByCurrency(list) {
-    var out = [];
-    (list || []).forEach(function (e) {
-      var c = String(e.currency || 'USD').toUpperCase();
-      var row = out.filter(function (x) { return x.currency === c; })[0];
-      if (!row) { row = { currency: c, total: 0, count: 0 }; out.push(row); }
-      row.total += Number(e.amount || 0); row.count += 1;
-    });
-    out.sort(function (a, b) { return b.total - a.total; });
-    return out;
+    return { rows: rows, miss: Object.keys(miss) };
   }
 
-  function accValueCard() {
-    var rows = accPlanRows();
-    var totals = accTotals(rows);
-    var body = rows.length
-      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>الخطة</th><th>المشتركون</th><th>السعر الشهري</th><th>قيمة الاشتراكات شهرياً</th></tr></thead><tbody>' +
-        rows.map(function (p) {
-          return '<tr><td><b>' + esc(p.name) + '</b><div class="a-cell-sub"><span class="a-code" dir="ltr">' + esc(p.id) + '</span></div></td>' +
-            '<td class="num" dir="ltr">' + num(p.subscribers) + '</td>' +
-            '<td class="num" dir="ltr">' + money(p.monthly, p.currency) + '</td>' +
-            '<td class="num" dir="ltr">' + money(p.value, p.currency) + '</td></tr>';
-        }).join('') +
-        totals.map(function (t) {
-          return '<tr><td><b>إجمالي قيمة الاشتراكات الحالية</b></td><td class="num" dir="ltr">' + num(t.subscribers) + '</td><td></td>' +
-            '<td class="num" dir="ltr"><b>' + money(t.value, t.currency) + '</b></td></tr>';
-        }).join('') +
-        '</tbody></table></div>'
-      : empty('receipt', 'لا خطط في الجدول', 'أضف الخطط من صفحة الخطط، وستظهر قيمتها هنا.');
-    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'قيمة الاشتراكات الحالية</h2></div>' +
-      '<div class="a-card__flush">' + body + '</div>' +
-      '<div class="a-card__foot a-muted">قيمة الاشتراكات بسعر قائمة الخطط للحسابات القائمة الآن. ليست نقداً محصّلاً ولا مدفوعاً.</div></section>';
+  function signed(v, cur) {
+    var n = round2(v);
+    return '<span class="' + (n < 0 ? 'a-neg' : '') + '">' + (n < 0 ? '−' : '') + money(Math.abs(n), cur) + '</span>';
   }
 
-  function accCreditsCard() {
-    var spent = Number((S.acc && S.acc.credits_spent) || 0);
-    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('activity') + 'الرصيد في ' + esc(monthLabel(S.accMonth)) + '</h2></div>' +
-      '<div class="a-card__pad"><div class="a-stats">' +
-        '<div class="a-stat"><div class="a-stat__top"><span class="a-stat__label">الرصيد المستهلك</span><span class="a-stat__ico">' + ico('activity') + '</span></div>' +
-        '<div class="a-stat__value" dir="ltr">' + num(spent) + '</div>' +
-        '<div class="a-stat__sub">وحدات رصيد استُهلكت في الشهر: مهام مكتملة ولم تُسترد.</div></div>' +
-        '<div class="a-stat"><div class="a-stat__top"><span class="a-stat__label">الرصيد المبيع</span><span class="a-stat__ico">' + ico('coins') + '</span></div>' +
-        '<div class="a-stat__value" dir="ltr">—</div>' +
-        '<div class="a-stat__sub">غير متتبَّع: لا يوجد جدول مدفوعات يسجّل ما دُفع مقابل الرصيد.</div></div>' +
-      '</div></div></section>';
+  function accKpis(pl) {
+    var a = S.acc || {}, base = accBase();
+    var nIn = (a.income || []).length + Number(a.orders_count || 0);
+    return '<div class="a-stats">' +
+      stat('الدخل', money(pl.revenue, base), num(nIn) + ' دفعة في ' + esc(monthLabel(S.accMonth)), 'coins') +
+      stat('المصروفات', money(pl.spent, base), 'تشمل تكلفة توليد الصور', 'receipt') +
+      stat('تكلفة التوليد', money(pl.ai, base),
+        'USD ' + num(round2(a.ai_cost_usd)) + ' · ' + num(a.ai_images) + ' صورة · ' + num(a.credits_spent) + ' رصيد مستهلك', 'sparkles') +
+      '<div class="a-stat"><div class="a-stat__top"><span class="a-stat__label">صافي الربح</span><span class="a-stat__ico">' + ico('activity') + '</span></div>' +
+        '<div class="a-stat__value" dir="ltr">' + signed(pl.net, base) + '</div>' +
+        '<div class="a-stat__sub">' + (pl.margin === null ? 'لا دخل في هذا الشهر' : 'هامش الربح ' + num(Math.round(pl.margin)) + '%') + '</div></div>' +
+    '</div>';
   }
 
-  function expRow(e) {
-    var id = String(e.id || '');
-    return '<tr><td class="num" dir="ltr">' + esc(e.spent_on || '') + '</td>' +
-      '<td><b>' + esc(e.label || '') + '</b>' + (e.note ? '<div class="a-cell-sub">' + esc(e.note) + '</div>' : '') + '</td>' +
-      '<td class="num" dir="ltr">' + money(e.amount, String(e.currency || 'USD').toUpperCase()) + '</td>' +
-      '<td><button class="a-btn a-btn--sm a-btn--ghost" data-act="exp-edit" data-id="' + esc(id) + '">تعديل</button> ' +
-      '<button class="a-btn a-btn--sm a-btn--danger-ghost" data-act="exp-delete" data-id="' + esc(id) + '">حذف</button></td></tr>';
+  function accStatement(pl) {
+    var base = accBase(), a = S.acc || {};
+    var line = function (label, v, cls, sub) {
+      return '<tr class="' + (cls || '') + '"><td>' + label + (sub ? '<div class="a-cell-sub">' + sub + '</div>' : '') + '</td><td class="num" dir="ltr">' + signed(v, base) + '</td></tr>';
+    };
+    var pct = function (v) { return pl.spent > 0 ? num(Math.round((v / pl.spent) * 100)) + '% من المصروفات' : ''; };
+    var rows = '<tr class="a-pl__group"><td colspan="2">الإيرادات</td></tr>' +
+      line('دخل مسجّل', pl.income, 'a-pl__item', num((a.income || []).length) + ' دفعة') +
+      (Number(a.orders_usd) > 0 ? line('طلبات مدفوعة عبر الموقع', pl.orders, 'a-pl__item', num(a.orders_count) + ' طلب') : '') +
+      line('إجمالي الإيرادات', pl.revenue, 'a-pl__total') +
+      '<tr class="a-pl__group"><td colspan="2">المصروفات</td></tr>' +
+      line('تكلفة توليد الصور', pl.ai, 'a-pl__item', pct(pl.ai)) +
+      EXP_CATS.filter(function (c) { return pl.cats[c[0]]; }).map(function (c) {
+        return line(esc(c[1]), pl.cats[c[0]], 'a-pl__item', pct(pl.cats[c[0]]));
+      }).join('') +
+      line('إجمالي المصروفات', pl.spent, 'a-pl__total') +
+      line('صافي الربح', pl.net, 'a-pl__net', pl.margin === null ? '' : 'هامش ' + num(Math.round(pl.margin)) + '%');
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'قائمة الدخل · ' + esc(monthLabel(S.accMonth)) + '</h2></div>' +
+      '<div class="a-card__flush"><div class="a-tablewrap"><table class="a-table a-pl"><tbody>' + rows + '</tbody></table></div></div></section>';
+  }
+
+  function accChart() {
+    var tr = accTrend(), rows = tr.rows, base = accBase();
+    if (!rows.length) return '';
+    var W = 720, H = 240, L = 56, R = 8, T = 12, B = 28;
+    var max = rows.reduce(function (m, r) { return Math.max(m, r.income, r.spent); }, 0);
+    var step = (function () { if (!max) return 1; var raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))); var f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; })();
+    var top = step * 4;
+    var y = function (v) { return T + (H - T - B) * (1 - v / top); };
+    var gw = (W - L - R) / rows.length, bw = Math.max(4, Math.min(18, (gw - 10) / 2));
+    var compact = function (v) { return v >= 1e6 ? round2(v / 1e6) + 'M' : v >= 1e3 ? round2(v / 1e3) + 'K' : String(round2(v)); };
+    var bar = function (x, v, color) {
+      if (v <= 0) return '';
+      var y0 = y(0), y1 = Math.min(y(v), y0 - 2), r = Math.min(4, (y0 - y1) / 2, bw / 2);
+      return '<path fill="' + color + '" d="M' + x + ' ' + y0 + 'V' + (y1 + r) + 'Q' + x + ' ' + y1 + ' ' + (x + r) + ' ' + y1 +
+        'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y1 + ' ' + (x + bw) + ' ' + (y1 + r) + 'V' + y0 + 'Z"/>';
+    };
+    var grid = '';
+    for (var i = 0; i <= 4; i++) {
+      var gy = y(step * i);
+      grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" class="a-chart__grid"/>' +
+        '<text x="' + (L - 8) + '" y="' + (gy + 4) + '" text-anchor="end" class="a-chart__axis">' + compact(step * i) + '</text>';
+    }
+    var marks = rows.map(function (r, idx) {
+      var gx = L + idx * gw, cx = gx + gw / 2;
+      var mm = Number(String(r.month).split('-')[1] || 1);
+      return '<g>' + bar(cx - bw - 1, r.income, CHART_IN) + bar(cx + 1, r.spent, CHART_OUT) +
+        '<text x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle" class="a-chart__axis">' + esc(MONTHS_AR[mm - 1] || '') + '</text>' +
+        '<rect class="a-chart__hit" x="' + gx + '" y="' + T + '" width="' + gw + '" height="' + (H - T - B) + '" data-tm="' + idx + '" tabindex="0" ' +
+          'aria-label="' + esc(monthLabel(r.month) + ': الدخل ' + money(r.income, base) + '، المصروفات ' + money(r.spent, base) + '، الصافي ' + money(r.net, base)) + '"/></g>';
+    }).join('');
+    var tableRows = rows.slice().reverse().map(function (r) {
+      return '<tr><td>' + esc(monthLabel(r.month)) + '</td><td class="num" dir="ltr">' + money(r.income, base) + '</td><td class="num" dir="ltr">' + money(r.spent, base) + '</td><td class="num" dir="ltr">' + signed(r.net, base) + '</td></tr>';
+    }).join('');
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('activity') + 'آخر 12 شهراً</h2>' +
+        '<div class="a-legend"><span><i style="background:' + CHART_IN + '"></i>الدخل</span><span><i style="background:' + CHART_OUT + '"></i>المصروفات</span></div></div>' +
+      '<div class="a-card__pad"><div class="a-chart" id="a-chart">' +
+        '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="الدخل والمصروفات لآخر 12 شهراً بعملة ' + esc(base) + '" dir="ltr">' + grid + marks + '</svg>' +
+        '<div class="a-chart__tip" id="a-chart-tip" hidden></div></div>' +
+      '<details class="a-chart__table"><summary>عرض الأرقام جدولاً</summary><div class="a-tablewrap"><table class="a-table"><thead><tr><th>الشهر</th><th>الدخل</th><th>المصروفات</th><th>الصافي</th></tr></thead><tbody>' + tableRows + '</tbody></table></div></details>' +
+      '</div></section>';
+  }
+  function chartTip(target, show) {
+    var tip = document.getElementById('a-chart-tip'), box = document.getElementById('a-chart');
+    if (!tip || !box) return;
+    if (!show) { tip.hidden = true; return; }
+    var r = accTrend().rows[Number(target.getAttribute('data-tm'))];
+    if (!r) return;
+    var base = accBase();
+    tip.innerHTML = '<b>' + esc(monthLabel(r.month)) + '</b>' +
+      '<span><i style="background:' + CHART_IN + '"></i>الدخل <em dir="ltr">' + money(r.income, base) + '</em></span>' +
+      '<span><i style="background:' + CHART_OUT + '"></i>المصروفات <em dir="ltr">' + money(r.spent, base) + '</em></span>' +
+      '<span>الصافي <em dir="ltr">' + signed(r.net, base) + '</em></span>';
+    tip.hidden = false;
+    var b = box.getBoundingClientRect(), t = target.getBoundingClientRect();
+    var x = t.left - b.left + t.width / 2;
+    tip.style.left = Math.max(8, Math.min(b.width - tip.offsetWidth - 8, x - tip.offsetWidth / 2)) + 'px';
+  }
+
+  function delBtn(act, id) {
+    var armed = S.accDel === act + ':' + id;
+    return '<button class="a-btn a-btn--sm a-btn--danger-ghost' + (armed ? ' is-armed' : '') + '" data-act="' + act + '" data-id="' + esc(id) + '">' + (armed ? 'تأكيد الحذف' : 'حذف') + '</button>';
+  }
+  function inBase(amount, cur) {
+    var c = String(cur || 'USD').toUpperCase();
+    if (c === accBase()) return '';
+    var r = accRate(c);
+    return '<div class="a-cell-sub" dir="ltr">' + (r === null ? 'لا سعر صرف' : '≈ ' + money(Number(amount || 0) * r, accBase())) + '</div>';
+  }
+
+  function accIncomeCard() {
+    var list = (S.acc && S.acc.income) || [];
+    var body = list.length
+      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>التاريخ</th><th>البيان</th><th>الخطة</th><th>الطريقة</th><th>المبلغ</th><th></th></tr></thead><tbody>' +
+        list.map(function (i) {
+          var id = String(i.id || '');
+          return '<tr><td class="num" dir="ltr">' + esc(i.received_on || '') + '</td>' +
+            '<td><b>' + esc(i.label || '') + '</b>' + (i.note ? '<div class="a-cell-sub">' + esc(i.note) + '</div>' : '') + '</td>' +
+            '<td>' + (i.plan ? '<span class="a-code" dir="ltr">' + esc(i.plan) + '</span>' : '—') + '</td>' +
+            '<td>' + esc(pairLabel(PAY_METHODS, i.method)) + '</td>' +
+            '<td class="num" dir="ltr">' + money(i.amount, String(i.currency || 'USD').toUpperCase()) + inBase(i.amount, i.currency) + '</td>' +
+            '<td class="num"><button class="a-btn a-btn--sm a-btn--ghost" data-act="inc-edit" data-id="' + esc(id) + '">تعديل</button> ' + delBtn('inc-delete', id) + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : empty('coins', 'لا دخل مسجّلاً في هذا الشهر', 'سجّل كل دفعة تصلك: من العميل، والمبلغ، وطريقة الدفع.');
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'الدخل المسجّل</h2>' +
+      '<button class="a-btn a-btn--primary a-btn--sm" data-act="inc-new">' + ico('plus') + 'دخل جديد</button></div>' +
+      '<div class="a-card__flush">' + body + '</div></section>';
   }
 
   function accExpenseCard() {
     var list = (S.acc && S.acc.expenses) || [];
-    var totals = expByCurrency(list);
     var body = list.length
-      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th></th></tr></thead><tbody>' +
-        list.map(expRow).join('') + '</tbody></table></div>'
-      : empty('receipt', 'لا مصروفات مسجّلة في هذا الشهر', 'سجّل أول مصروف، وسيظهر هنا وفي ملف CSV.');
-    var totalsLine = totals.length
-      ? '<div class="a-card__foot"><div class="a-fields">' + totals.map(function (t) {
-          return '<div class="a-field"><span>إجمالي المصروفات</span><b dir="ltr">' + money(t.total, t.currency) + '</b><small class="a-muted">' + num(t.count) + ' بند</small></div>';
-        }).join('') + '</div></div>'
-      : '';
-    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'المصروفات المسجّلة</h2>' +
+      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>التاريخ</th><th>البند</th><th>التصنيف</th><th>المبلغ</th><th></th></tr></thead><tbody>' +
+        list.map(function (e) {
+          var id = String(e.id || '');
+          var when = e.recurring
+            ? badge('شهري', 'accent') + '<div class="a-cell-sub">منذ ' + esc(monthLabel(String(e.spent_on || '').slice(0, 7))) + (e.ended_on ? ' حتى ' + esc(monthLabel(String(e.ended_on).slice(0, 7))) : '') + '</div>'
+            : '<span dir="ltr">' + esc(e.spent_on || '') + '</span>';
+          return '<tr><td>' + when + '</td>' +
+            '<td><b>' + esc(e.label || '') + '</b>' + (e.note ? '<div class="a-cell-sub">' + esc(e.note) + '</div>' : '') + '</td>' +
+            '<td>' + esc(pairLabel(EXP_CATS, e.category || 'other')) + '</td>' +
+            '<td class="num" dir="ltr">' + money(e.amount, String(e.currency || 'USD').toUpperCase()) + inBase(e.amount, e.currency) + '</td>' +
+            '<td class="num"><button class="a-btn a-btn--sm a-btn--ghost" data-act="exp-edit" data-id="' + esc(id) + '">تعديل</button> ' + delBtn('exp-delete', id) + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : empty('receipt', 'لا مصروفات في هذا الشهر', 'سجّل المصروفات، واجعل المتكرر منها شهرياً ليُحسب كل شهر تلقائياً.');
+    var aiNote = Number((S.acc && S.acc.ai_cost_usd) || 0) > 0
+      ? '<div class="a-card__foot a-muted">تكلفة توليد الصور (USD ' + num(round2(S.acc.ai_cost_usd)) + ') تُحسب تلقائياً من سجل التوليد، فلا تُسجّلها هنا.</div>' : '';
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'المصروفات</h2>' +
       '<button class="a-btn a-btn--primary a-btn--sm" data-act="exp-new">' + ico('plus') + 'مصروف جديد</button></div>' +
-      '<div class="a-card__flush">' + body + '</div>' + totalsLine +
-      (S.expEdit ? expForm(S.expEdit) : '') + '</section>';
-  }
-
-  function expForm(e) {
-    var editing = !!(e && e.id);
-    var v = e || { spent_on: (S.accMonth && S.accMonth !== monthKey() ? S.accMonth + '-01' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)), label: '', amount: '', currency: 'EGP', note: '' };
-    return '<div class="a-card__pad"><form class="a-form a-settings" id="a-exp-form" novalidate>' +
-      '<div class="a-fields">' +
-        inp('spent_on', 'التاريخ', 'date', '', '', v.spent_on, true) +
-        inp('label', 'البند', 'text', 'اشتراك استضافة', '', v.label) +
-        inp('amount', 'المبلغ', 'number', '0', '', v.amount, true) +
-        inp('currency', 'العملة', 'text', 'EGP', 'ثلاثة أحرف، مثل EGP أو USD أو SAR.', v.currency, true) +
-        inp('note', 'ملاحظة', 'text', 'اختياري', '', v.note) +
-      '</div>' +
-      '<div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ المصروف</button>' +
-        '<button class="a-btn a-btn--ghost" type="button" data-act="exp-cancel">إلغاء</button></div>' +
-    '</form></div>';
+      '<div class="a-card__flush">' + body + '</div>' + aiNote + '</section>';
   }
 
   function viewAccounts() {
+    var base = S.acc ? accBase() : '';
     var head = pageHead('الحسابات',
-      'شهر واحد من حسابات الاستوديو: قيمة الاشتراكات الحالية، الرصيد المستهلك، والمصروفات المسجّلة.',
-      '<input class="a-input" type="month" id="a-acc-month" value="' + esc(S.accMonth || monthKey()) + '" dir="ltr" />' +
+      'دخل الاستوديو ومصروفاته وصافي ربحه بالشهر' + (base ? '، محسوبة بعملة ' + esc(base) : '') + '.',
+      '<input class="a-input a-input--month" type="month" id="a-acc-month" value="' + esc(S.accMonth || monthKey()) + '" dir="ltr" aria-label="الشهر" />' +
+      '<button class="a-btn a-btn--secondary" data-act="fx-edit">' + ico('settings') + 'أسعار الصرف</button>' +
       '<button class="a-btn a-btn--secondary" data-act="acc-csv">' + ico('receipt') + 'تنزيل CSV</button>');
-    var note = '<div class="a-alert a-alert--info" role="note">' + ico('alert') +
-      '<span>المقبوضات النقدية وصافي الربح غير متتبَّعين بعد: لا يوجد جدول مدفوعات ولا بيانات تسوية، والاشتراك السنوي يُحصّل مرة واحدة. تظهر هذه الأرقام عند تفعيل الدفع.</span></div>';
-    if (S.users === null || S.users === undefined) loadUsers();
-    if (S.acc === null || S.acc === undefined) {
-      if (!S.accErr) loadAccounts();
-      return head + note + '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>';
+    if (S.accErr) {
+      var hint = /admin_accounts_report|function/i.test(S.accErr) ? ' شغّل ملف supabase/sql/2026-12-20-accounts-system.sql في Supabase أولاً.' : '';
+      return head + '<div class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(S.accErr) + esc(hint) + '</span></div>';
     }
-    if (S.accErr) return head + note + '<div class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(S.accErr) + '</span></div>';
-    return head + note + accValueCard() + accCreditsCard() + accExpenseCard();
+    if (S.acc === null || S.acc === undefined) {
+      loadAccounts();
+      return head + '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>';
+    }
+    if (S.plans === null || S.plans === undefined) loadPlans();
+    var pl = accMonthPL();
+    var miss = pl.miss.concat(accTrend().miss).filter(function (c, i, all) { return all.indexOf(c) === i; });
+    var warn = miss.length
+      ? '<div class="a-alert a-alert--warn" role="status">' + ico('alert') + '<span>لا يوجد سعر صرف لـ ' + esc(miss.join('، ')) + ' إلى ' + esc(accBase()) +
+        '، فلم تُحسب مبالغها في الإجماليات. <button type="button" class="a-link" data-act="fx-edit">أضف السعر</button></span></div>'
+      : '';
+    return head + warn + accKpis(pl) + '<div class="a-grid a-grid--acc">' + accStatement(pl) + accChart() + '</div>' + accIncomeCard() + accExpenseCard();
   }
 
-  function expArgs(el) {
-    var g = function (k) { return el.elements[k] ? el.elements[k].value.trim() : ''; };
-    return {
-      p_id: (S.expEdit && S.expEdit.id) || null,
-      p_spent_on: g('spent_on'),
-      p_label: g('label'),
-      p_amount: Number(g('amount') || 0),
-      p_currency: (g('currency') || 'EGP').toUpperCase(),
-      p_note: g('note') || null
-    };
+  /* ---------- accounts: the popup forms ---------- */
+  function sel(key, label, opts, val, hint) {
+    return '<label class="a-field"><span>' + label + '</span><select class="a-select a-select--wide" name="' + key + '">' +
+      opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') +
+      '</select>' + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
   }
-  function saveExpense(el) {
+  function modalHead(title) {
+    return '<div class="a-card__head"><h2 class="a-h2" id="a-modal-title">' + title + '</h2>' +
+      '<button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="modal-cancel">إلغاء</button></div>';
+  }
+  function accForm() {
+    var m = S.accModal || {}, v = m.row || {};
+    if (m.kind === 'income') {
+      var plans = [['', 'بلا خطة']].concat((S.plans || []).map(function (p) { return [p.id, (p.name || p.id) + ' · ' + p.id]; }));
+      return '<section class="a-card">' + modalHead(v.id ? 'تعديل دخل' : 'دخل جديد') +
+        '<form class="a-form a-settings" id="a-inc-form" novalidate><div class="a-fields">' +
+          inp('received_on', 'تاريخ الاستلام', 'date', '', '', v.received_on || monthDefaultDate(), true) +
+          inp('label', 'البيان', 'text', 'اسم العميل أو بريده', '', v.label) +
+          inp('amount', 'المبلغ', 'number', '0', '', v.amount, true) +
+          inp('currency', 'العملة', 'text', 'USD', 'ثلاثة أحرف، مثل USD أو EGP أو SAR.', v.currency || 'USD', true) +
+          sel('plan', 'الخطة', plans, v.plan) +
+          sel('method', 'طريقة الدفع', PAY_METHODS, v.method || 'bank') +
+          inp('note', 'ملاحظة', 'text', 'اختياري', '', v.note) +
+        '</div><div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الدخل</button></div></form></section>';
+    }
+    if (m.kind === 'expense') {
+      return '<section class="a-card">' + modalHead(v.id ? 'تعديل مصروف' : 'مصروف جديد') +
+        '<form class="a-form a-settings" id="a-exp-form" novalidate><div class="a-fields">' +
+          inp('spent_on', v.recurring ? 'يبدأ من' : 'التاريخ', 'date', '', '', v.spent_on || monthDefaultDate(), true) +
+          inp('label', 'البند', 'text', 'اشتراك استضافة', '', v.label) +
+          inp('amount', 'المبلغ', 'number', '0', '', v.amount, true) +
+          inp('currency', 'العملة', 'text', accBase(), 'ثلاثة أحرف، مثل EGP أو USD أو SAR.', v.currency || accBase(), true) +
+          sel('category', 'التصنيف', EXP_CATS, v.category || 'other') +
+          inp('note', 'ملاحظة', 'text', 'اختياري', '', v.note) +
+        '</div><div class="a-fields">' +
+          '<label class="a-check"><input type="checkbox" name="recurring"' + (v.recurring ? ' checked' : '') + ' /><span>مصروف شهري: يُحسب كل شهر من تاريخ البدء</span></label>' +
+          inp('ended_on', 'ينتهي في', 'date', '', 'للمصروف الشهري فقط. اتركه فارغاً ليستمر. تعديل المبلغ يغيّر كل الأشهر، فلتغيير السعر من شهر معيّن أنهِ هذا البند وأضف بنداً جديداً.', v.ended_on, true) +
+        '</div><div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ المصروف</button></div></form></section>';
+    }
+    if (m.kind === 'fx') {
+      var base = accBase(), rates = accRates();
+      var curs = ['USD', 'EGP', 'SAR'];
+      var add = function (c) { c = String(c || '').toUpperCase(); if (/^[A-Z]{3}$/.test(c) && curs.indexOf(c) < 0) curs.push(c); };
+      Object.keys(rates).forEach(add);
+      ((S.acc && S.acc.income) || []).forEach(function (i) { add(i.currency); });
+      ((S.acc && S.acc.expenses) || []).forEach(function (e) { add(e.currency); });
+      return '<section class="a-card">' + modalHead('أسعار الصرف') +
+        '<form class="a-form a-settings" id="a-fx-form" novalidate><div class="a-fields">' +
+          sel('base', 'العملة الأساسية', curs.map(function (c) { return [c, c]; }), base, 'كل الإجماليات والأرباح تُعرض بها.') +
+        '</div><div class="a-fields">' +
+          curs.map(function (c) {
+            return inp('rate_' + c, 'سعر 1 ' + c + ' بالعملة الأساسية', 'number', '', c === base ? 'هذه العملة الأساسية: سعرها 1 ولا يُحفظ.' : 'اتركه فارغاً إن لم تستخدمها.', c === base ? '' : rates[c], true);
+          }).join('') +
+        '</div><p class="a-muted a-form__note">المبالغ تُحفظ بعملتها الأصلية، والسعر يُطبّق على كل الأشهر عند العرض. إن غيّرت العملة الأساسية فأعد كتابة الأسعار بها.</p>' +
+        '<div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الأسعار</button></div></form></section>';
+    }
+    return '';
+  }
+
+  function formVal(el, k) { return el.elements[k] ? String(el.elements[k].value || '').trim() : ''; }
+  function busyBtn(el, on, label) {
     var btn = el.querySelector('button[type=submit]');
-    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="a-spin"></span>جارٍ الحفظ...'; }
-    var a = expArgs(el);
-    U.sb().rpc('admin_expense_save', a).then(function (r) {
-      if (btn) { btn.disabled = false; btn.innerHTML = ico('check') + 'حفظ المصروف'; }
-      if (r.error) { toast('تعذّر حفظ المصروف: ' + r.error.message, 'err'); return; }
-      toast('حُفظ المصروف');
-      S.expEdit = null;
-      loadAccounts();
-    }).catch(function () {
-      if (btn) { btn.disabled = false; btn.innerHTML = ico('check') + 'حفظ المصروف'; }
-      toast('تعذّر حفظ المصروف.', 'err');
-    });
+    if (!btn) return;
+    btn.disabled = on;
+    btn.innerHTML = on ? '<span class="a-spin"></span>جارٍ الحفظ...' : ico('check') + label;
   }
-  function deleteExpense(id) {
-    U.sb().rpc('admin_expense_delete', { p_id: id }).then(function (r) {
-      if (r.error) { toast('تعذّر حذف المصروف: ' + r.error.message, 'err'); return; }
-      toast('حُذف المصروف');
-      S.expEdit = null;
+  function accSaved(msg) { toast(msg); S.accModal = null; S.accDel = ''; paintModal(); loadAccounts(); }
+  function accCheck(el) {
+    if (!formVal(el, 'label')) { toast('اكتب البيان أولاً.', 'err'); return false; }
+    var amt = Number(formVal(el, 'amount'));
+    if (!(amt > 0)) { toast('اكتب مبلغاً أكبر من صفر.', 'err'); return false; }
+    if (!/^[A-Za-z]{3}$/.test(formVal(el, 'currency'))) { toast('العملة ثلاثة أحرف، مثل USD.', 'err'); return false; }
+    return true;
+  }
+
+  function saveIncome(el) {
+    if (!accCheck(el)) return;
+    busyBtn(el, true, 'حفظ الدخل');
+    var row = (S.accModal && S.accModal.row) || {};
+    U.sb().rpc('admin_income_save', {
+      p_id: row.id || null, p_received_on: formVal(el, 'received_on') || todayIso(), p_label: formVal(el, 'label'),
+      p_plan: formVal(el, 'plan') || null, p_amount: Number(formVal(el, 'amount')), p_currency: formVal(el, 'currency').toUpperCase(),
+      p_method: formVal(el, 'method') || 'bank', p_note: formVal(el, 'note') || null
+    }).then(function (r) {
+      busyBtn(el, false, 'حفظ الدخل');
+      if (r.error) { toast('تعذّر حفظ الدخل: ' + r.error.message, 'err'); return; }
+      accSaved('حُفظ الدخل');
+    }, function () { busyBtn(el, false, 'حفظ الدخل'); toast('تعذّر حفظ الدخل.', 'err'); });
+  }
+
+  function saveExpense(el) {
+    if (!accCheck(el)) return;
+    var recurring = !!(el.elements.recurring && el.elements.recurring.checked);
+    var start = formVal(el, 'spent_on') || todayIso(), end = formVal(el, 'ended_on');
+    if (recurring && end && end < start) { toast('تاريخ الانتهاء قبل تاريخ البدء.', 'err'); return; }
+    busyBtn(el, true, 'حفظ المصروف');
+    var row = (S.accModal && S.accModal.row) || {};
+    U.sb().rpc('admin_expense_save', {
+      p_id: row.id || null, p_spent_on: start, p_label: formVal(el, 'label'), p_amount: Number(formVal(el, 'amount')),
+      p_currency: formVal(el, 'currency').toUpperCase(), p_note: formVal(el, 'note') || null,
+      p_category: formVal(el, 'category') || 'other', p_recurring: recurring, p_ended_on: recurring && end ? end : null
+    }).then(function (r) {
+      busyBtn(el, false, 'حفظ المصروف');
+      if (r.error) { toast('تعذّر حفظ المصروف: ' + r.error.message, 'err'); return; }
+      accSaved('حُفظ المصروف');
+    }, function () { busyBtn(el, false, 'حفظ المصروف'); toast('تعذّر حفظ المصروف.', 'err'); });
+  }
+
+  function saveFx(el) {
+    var base = formVal(el, 'base') || 'EGP', rates = {}, bad = '';
+    Array.prototype.forEach.call(el.elements, function (f) {
+      var m = /^rate_([A-Z]{3})$/.exec(f.name || '');
+      if (!m || m[1] === base || String(f.value).trim() === '') return;
+      var v = Number(f.value);
+      if (v > 0) rates[m[1]] = v; else bad = m[1];
+    });
+    if (bad) { toast('سعر ' + bad + ' يجب أن يكون أكبر من صفر.', 'err'); return; }
+    busyBtn(el, true, 'حفظ الأسعار');
+    U.sb().rpc('admin_acc_settings_save', { p_base: base, p_rates: rates }).then(function (r) {
+      busyBtn(el, false, 'حفظ الأسعار');
+      if (r.error) { toast('تعذّر حفظ الأسعار: ' + r.error.message, 'err'); return; }
+      accSaved('حُفظت أسعار الصرف');
+    }, function () { busyBtn(el, false, 'حفظ الأسعار'); toast('تعذّر حفظ الأسعار.', 'err'); });
+  }
+
+  // two clicks: the first arms the button for 4 seconds, the second deletes
+  function accDelete(kind, id) {
+    var key = kind + ':' + id;
+    if (S.accDel !== key) {
+      S.accDel = key;
+      paintMain();
+      clearTimeout(S.accDelT);
+      S.accDelT = setTimeout(function () { if (S.accDel === key) { S.accDel = ''; if (S.view === 'accounts') paintMain(); } }, 4000);
+      return;
+    }
+    S.accDel = '';
+    var fn = kind === 'inc-delete' ? 'admin_income_delete' : 'admin_expense_delete';
+    U.sb().rpc(fn, { p_id: id }).then(function (r) {
+      if (r.error) { toast('تعذّر الحذف: ' + r.error.message, 'err'); return; }
+      toast(kind === 'inc-delete' ? 'حُذف الدخل' : 'حُذف المصروف');
       loadAccounts();
     });
   }
@@ -1310,19 +1529,30 @@
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function accountsCsv() {
-    var m = S.accMonth || monthKey();
-    var rows = [['month', 'section', 'plan_id', 'plan_name', 'subscribers', 'monthly_price', 'currency', 'subscription_value']];
-    accPlanRows().forEach(function (p) { rows.push([m, 'plan', p.id, p.name, p.subscribers, p.monthly, p.currency, p.value]); });
-    accTotals(accPlanRows()).forEach(function (t) { rows.push([m, 'plan_total', '', '', t.subscribers, '', t.currency, t.value]); });
-    rows.push([m, 'credits_spent', '', '', '', '', 'credits', (S.acc && S.acc.credits_spent) || 0]);
-    rows.push([]);
-    rows.push(['month', 'section', 'spent_on', 'label', 'amount', 'currency', 'note']);
-    ((S.acc && S.acc.expenses) || []).forEach(function (e) {
-      rows.push([m, 'expense', e.spent_on, e.label, e.amount, String(e.currency || '').toUpperCase(), e.note || '']);
+    var m = S.accMonth || monthKey(), base = accBase(), pl = accMonthPL(), a = S.acc || {};
+    var rows = [['month', 'section', 'item', 'amount', 'currency', 'amount_in_base', 'base_currency', 'note']];
+    var add = function (section, item, amount, cur, inb, note) { rows.push([m, section, item, amount === '' ? '' : round2(amount), cur, inb === '' ? '' : round2(inb), base, note || '']); };
+    add('summary', 'revenue', '', '', pl.revenue);
+    add('summary', 'expenses', '', '', pl.spent);
+    add('summary', 'generation_cost', a.ai_cost_usd || 0, 'USD', pl.ai, num(a.ai_images) + ' images');
+    add('summary', 'net_profit', '', '', pl.net, pl.margin === null ? '' : 'margin ' + Math.round(pl.margin) + '%');
+    EXP_CATS.forEach(function (c) { if (pl.cats[c[0]]) add('expense_category', c[0], '', '', pl.cats[c[0]]); });
+    (a.income || []).forEach(function (i) {
+      var r = accRate(i.currency);
+      add('income', (i.received_on || '') + ' ' + (i.label || ''), i.amount, String(i.currency || '').toUpperCase(), r === null ? '' : Number(i.amount) * r,
+        [i.plan || '', i.method || '', i.note || ''].filter(Boolean).join(' / '));
     });
-    expByCurrency((S.acc && S.acc.expenses) || []).forEach(function (g) { rows.push([m, 'expense_total', '', '', g.total, g.currency, '']); });
+    if (Number(a.orders_usd) > 0) add('income', 'paid site orders', a.orders_usd, 'USD', pl.orders, num(a.orders_count) + ' orders');
+    (a.expenses || []).forEach(function (e) {
+      var r = accRate(e.currency);
+      add('expense', (e.recurring ? 'monthly since ' + e.spent_on : e.spent_on || '') + ' ' + (e.label || ''), e.amount, String(e.currency || '').toUpperCase(),
+        r === null ? '' : Number(e.amount) * r, [e.category || 'other', e.note || ''].filter(Boolean).join(' / '));
+    });
     rows.push([]);
-    rows.push(['note', 'cash received and net are not tracked: no payments table and no settlement data']);
+    rows.push(['month', 'income_in_base', 'expenses_in_base', 'net_in_base', 'base_currency']);
+    accTrend().rows.forEach(function (r) { rows.push([r.month, round2(r.income), round2(r.spent), round2(r.net), base]); });
+    var miss = pl.miss;
+    if (miss.length) { rows.push([]); rows.push(['note', 'no exchange rate for ' + miss.join(' ') + ': left out of the base totals']); }
     return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
   }
   function downloadCsv(name, text) {
@@ -1365,7 +1595,7 @@
       if (act === 'user-menu') { setMenu(t.getAttribute('aria-expanded') !== 'true'); return; }
       if (act === 'drawer') { setDrawer(!S.drawer); }
       else if (act === 'drawer-close') { setDrawer(false); }
-      else if (act === 'refresh') { S.plans = null; boot(); }
+      else if (act === 'refresh') { S.plans = null; S.acc = null; S.accErr = ''; boot(); }
       else if (act === 'logout') {
         var c = U.sb();
         if (c) c.auth.signOut();
@@ -1376,25 +1606,37 @@
       else if (act === 'cancel') { S.pending = {}; paintUsers(); }
       else if (act === 'sf-clear') { S.sf = Object.assign({}, SF_EMPTY); paintSessions(true); }
       else if (act === 'save') commit();
-      else if (act === 'plan-new') { S.planFrom = '[data-act="plan-new"]'; S.planEdit = Object.assign({}, PLAN_EMPTY); paintModal(); }
+      else if (act === 'plan-new') { S.planEdit = Object.assign({}, PLAN_EMPTY); openModal('[data-act="plan-new"]'); }
       else if (act === 'plan-edit') {
         var pid = t.getAttribute('data-id');
-        S.planFrom = '[data-act="plan-edit"][data-id="' + pid.replace(/["\\]/g, '') + '"]';
         S.planEdit = (S.plans || []).filter(function (x) { return x.id === pid; })[0] || null;
-        paintModal();
+        openModal('[data-act="plan-edit"][data-id="' + pid.replace(/["\\]/g, '') + '"]', '#a-plan-form input[name="name"]');
       }
-      else if (act === 'plan-cancel') closePlan();
+      else if (act === 'plan-cancel' || act === 'modal-cancel') closeModal();
       else if (act === 'plan-delete') deletePlan(t.getAttribute('data-id'));
       else if (act === 'acc-csv') downloadCsv('sadara-accounts-' + (S.accMonth || monthKey()) + '.csv', accountsCsv());
-      else if (act === 'exp-new') { S.expEdit = { spent_on: (S.accMonth && S.accMonth !== monthKey() ? S.accMonth + '-01' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)), label: '', amount: '', currency: 'EGP', note: '' }; paintMain(); }
-      else if (act === 'exp-edit') {
-        var eid = t.getAttribute('data-id');
-        S.expEdit = ((S.acc && S.acc.expenses) || []).filter(function (x) { return String(x.id) === String(eid); })[0] || null;
-        paintMain();
+      else if (act === 'inc-new' || act === 'exp-new') {
+        S.accModal = { kind: act === 'inc-new' ? 'income' : 'expense', row: null };
+        openModal('[data-act="' + act + '"]', 'form input[name="label"]');
       }
-      else if (act === 'exp-cancel') { S.expEdit = null; paintMain(); }
-      else if (act === 'exp-delete') deleteExpense(t.getAttribute('data-id'));
+      else if (act === 'inc-edit' || act === 'exp-edit') {
+        var rid = String(t.getAttribute('data-id'));
+        var list = ((S.acc && S.acc[act === 'inc-edit' ? 'income' : 'expenses']) || []);
+        var row = list.filter(function (x) { return String(x.id) === rid; })[0];
+        if (row) {
+          S.accModal = { kind: act === 'inc-edit' ? 'income' : 'expense', row: row };
+          openModal('[data-act="' + act + '"][data-id="' + rid.replace(/["\\]/g, '') + '"]', 'form input[name="label"]');
+        }
+      }
+      else if (act === 'fx-edit') { S.accModal = { kind: 'fx' }; openModal('.a-pagehead [data-act="fx-edit"]'); }
+      else if (act === 'inc-delete' || act === 'exp-delete') accDelete(act, t.getAttribute('data-id'));
     });
+    var tipOn = function (e) { var h = e.target.closest && e.target.closest('[data-tm]'); if (h) chartTip(h, true); };
+    var tipOff = function (e) { if (e.target.closest && e.target.closest('[data-tm]')) chartTip(null, false); };
+    shell.addEventListener('mouseover', tipOn);
+    shell.addEventListener('focusin', tipOn);
+    shell.addEventListener('mouseout', tipOff);
+    shell.addEventListener('focusout', tipOff);
     shell.addEventListener('change', function (e) {
       if (e.target.matches('select[data-sf]')) {
         S.sf[e.target.getAttribute('data-sf')] = e.target.value;
@@ -1408,6 +1650,7 @@
       if (e.target.id === 'a-acc-month') {
         S.accMonth = e.target.value || monthKey();
         S.acc = null;
+        S.accErr = '';
         loadAccounts();
         paintMain();
       }
@@ -1426,10 +1669,16 @@
         if (b) b.innerHTML = usersBody();
       }
     });
+    // on the document, once: wire() runs again for every new shell (the refresh button), and a second
+    // listener would save every form twice
+    if (document.__admSubmit) return;
+    document.__admSubmit = true;
     document.addEventListener('submit', function (e) {
       if (e.target.getAttribute('id') === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
       if (e.target.getAttribute('id') === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
       if (e.target.getAttribute('id') === 'a-exp-form') { e.preventDefault(); saveExpense(e.target); }
+      if (e.target.getAttribute('id') === 'a-inc-form') { e.preventDefault(); saveIncome(e.target); }
+      if (e.target.getAttribute('id') === 'a-fx-form') { e.preventDefault(); saveFx(e.target); }
     });
   }
 
@@ -1443,6 +1692,8 @@
     S.view = fromHash();
     S.drawer = false;
     S.planEdit = null;
+    S.accModal = null;
+    S.accDel = '';
     renderShell();
     window.scrollTo(0, 0);
     if (S.view === 'users' && S.users === null) loadUsers();
@@ -1467,7 +1718,7 @@
       if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); return; }
     }
-    if (e.key === 'Escape' && S.planEdit && S.view === 'plans') { closePlan(); return; }
+    if (e.key === 'Escape' && document.querySelector('#a-modal-slot .a-modal')) { closeModal(); return; }
     if (e.key === 'Escape' && S.drawer) setDrawer(false);
   });
 
