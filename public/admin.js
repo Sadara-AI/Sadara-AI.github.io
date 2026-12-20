@@ -729,6 +729,7 @@
       if (r.error) { S.users = null; S.usersError = r.error.message; }
       else { S.users = r.data || []; S.usersError = ''; }
       if (S.view === 'users') paintUsers();
+      if (S.view === 'accounts') paintMain();
     });
     c.rpc('admin_audit_list').then(function (r) {
       S.audit = r.data || [];
@@ -1212,6 +1213,7 @@
       '<button class="a-btn a-btn--secondary" data-act="acc-csv">' + ico('receipt') + 'تنزيل CSV</button>');
     var note = '<div class="a-alert a-alert--info" role="note">' + ico('alert') +
       '<span>المقبوضات النقدية وصافي الربح غير متتبَّعين بعد: لا يوجد جدول مدفوعات ولا بيانات تسوية، والاشتراك السنوي يُحصّل مرة واحدة. تظهر هذه الأرقام عند تفعيل الدفع.</span></div>';
+    if (S.users === null || S.users === undefined) loadUsers();
     if (S.acc === null || S.acc === undefined) {
       if (!S.accErr) loadAccounts();
       return head + note + '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>';
