@@ -326,7 +326,7 @@ export const plansEn: Record<string, Pick<Plan, 'name' | 'blurb' | 'credits' | '
 /** Same order and length as stats in data.ts. */
 export const statsEn: { n: string; l: string }[] = [
   { n: '12', l: 'models' },
-  { n: '6', l: 'ready-made poses' },
+  { n: '9', l: 'ready-made poses' },
   { n: '18', l: 'studio and outdoor backgrounds' },
   { n: '30 sec', l: 'average time per image' },
 ]
