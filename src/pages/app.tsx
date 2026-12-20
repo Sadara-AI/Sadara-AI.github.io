@@ -72,7 +72,7 @@ function RecentSessions() {
         const ids = list.map((s) => String(s.id))
         if (ids.length) {
           const im = await cl.sb.from('images').select('session_id,url,thumb_url,created_at')
-            .in('session_id', ids).order('created_at', { ascending: true })
+            .in('session_id', ids).is('deleted_at', null).order('created_at', { ascending: true })
           ;((im.data || []) as { session_id?: string; url?: string | null; thumb_url?: string | null }[]).forEach((x) => {
             const k = String(x.session_id || '')
             if (!k) return
@@ -220,7 +220,7 @@ function RecentImages() {
     if (cl.status === 'out') { setItems([]); return }
     if (cl.status !== 'in' || !cl.sb) return
     let alive = true
-    cl.sb.from('images').select('id,url,thumb_url,created_at').eq('user_id', cl.user!.id)
+    cl.sb.from('images').select('id,url,thumb_url,created_at').eq('user_id', cl.user!.id).is('deleted_at', null)
       .order('created_at', { ascending: false }).limit(6)
       .then(async (r: { data?: Record<string, unknown>[] }) => {
         const rows = r.data || []

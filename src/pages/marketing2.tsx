@@ -321,7 +321,7 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <h2>How we use images</h2>
               <p>The images you upload are used only to create the looks you request. We do not use your images to train models, and we do not show them to other stores.</p>
               <h2>Retention period</h2>
-              <p>Images stay in your account for as long as the account exists. To have an image deleted sooner, contact us through the help page and we will delete it.</p>
+              <p>Images stay in your account for as long as the account exists. You can delete any image yourself from My images: open it and choose Delete. The file is removed for good.</p>
               <h2>Deleting your account</h2>
               <p>Deleting your account removes the original images and the results within 30 days, and the deletion cannot be undone.</p>
               <h2>Children</h2>
@@ -351,7 +351,7 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
               <h2>كيف نستخدم الصور</h2>
               <p>تُستخدم الصور التي ترفعها لإنشاء الإطلالات التي تطلبها فقط. لا نستخدم صورك في تدريب النماذج، ولا نعرضها على متاجر أخرى.</p>
               <h2>مدة الحفظ</h2>
-              <p>تبقى الصور محفوظة في حسابك ما دام الحساب قائماً. لحذف صورة قبل ذلك، تواصل معنا من صفحة الدعم وسنحذفها.</p>
+              <p>تبقى الصور محفوظة في حسابك ما دام الحساب قائماً، ويمكنك حذف أي صورة بنفسك من «صوري»: افتحها واختر «حذف»، فيُزال الملف نهائياً.</p>
               <h2>حذف الحساب</h2>
               <p>حذف الحساب يزيل الصور الأصلية والنتائج خلال 30 يوماً، ولا يمكن التراجع عن الحذف.</p>
               <h2>الأطفال</h2>

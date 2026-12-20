@@ -473,6 +473,9 @@ export function MyGallery() {
   const [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [note, setNote] = useState('')
+  // the image waiting for the second click on «حذف»: one step asks, the next deletes
+  const [delAsk, setDelAsk] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [fmt, setFmt] = useState<Fmt>('orig')
   const [busy, setBusy] = useState(false)
   // the saved file name is shown on its own so bidi does not scramble it
@@ -513,7 +516,8 @@ export function MyGallery() {
   useEffect(() => {
     if (cl.status === 'out') { setMine([]); return }
     if (cl.status !== 'in') return
-    let q = cl.sb.from('images').select('*').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(500)
+    // a deleted image keeps its row for the figures, but it is gone for its owner
+    let q = cl.sb.from('images').select('*').eq('user_id', cl.user!.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(500)
     if (loIso) q = q.gte('created_at', loIso)
     if (hiIso) q = q.lte('created_at', hiIso)
     q
@@ -676,6 +680,29 @@ export function MyGallery() {
     setMine((m) => (m || []).map((x) => (x.id === p.id ? { ...x, pub: next } : x)))
     setNote(next ? t('الصورة الآن ظاهرة في المعرض العام.', 'The image now shows in the public gallery.') : t('الصورة خاصة مرة أخرى.', 'The image is private again.'))
   }
+
+  // deleting is two clicks in the viewer; the row is marked on the server, then both files leave storage
+  const delImage = async (p: Pic) => {
+    if (p.demo || deleting) return
+    if (delAsk !== p.id) { setDelAsk(p.id); setSaved(null); setNote(''); return }
+    setDeleting(true)
+    const r = await cl.sb.rpc('delete_my_image', { p_id: p.id })
+    const res = (r.data || {}) as { ok?: boolean; paths?: string[] }
+    if (r.error || !res.ok) {
+      setDeleting(false); setDelAsk(null)
+      setNote(t('تعذّر حذف الصورة. حاول مرة أخرى.', 'Could not delete the image. Please try again.'))
+      return
+    }
+    if (res.paths?.length) { try { await cl.sb.storage.from('generated').remove(res.paths) } catch { /* the row is already gone for its owner */ } }
+    setDeleting(false); setDelAsk(null)
+    setSel((s) => s.filter((x) => x !== p.id))
+    setMine((m) => (m || []).filter((x) => x.id !== p.id))
+    // the viewer stays open on the next image, or closes when it was the last one
+    setOpen((i) => (i === null || list.length <= 1 ? null : Math.min(i, list.length - 2)))
+    setNote(t('تم حذف الصورة نهائياً.', 'The image was deleted for good.'))
+  }
+  // moving to another image, or closing, cancels a waiting delete
+  useEffect(() => { setDelAsk(null) }, [open])
 
   const download = async (items: Pic[]) => {
     const ok = items.filter((p) => p.url)
@@ -933,6 +960,12 @@ export function MyGallery() {
                   ))}
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : t('تنزيل', 'Download')}</button>
+                {!cur.demo && (
+                  <button type="button" className={`btn btn--sm lb__del${delAsk === cur.id ? ' is-ask' : ''}`} disabled={deleting} onClick={() => delImage(cur)}
+                    aria-label={delAsk === cur.id ? t('تأكيد حذف الصورة نهائياً', 'Confirm deleting the image for good') : t('حذف الصورة', 'Delete the image')}>
+                    <Ico name="trash" />{deleting ? '…' : delAsk === cur.id ? t('تأكيد الحذف؟', 'Confirm delete?') : t('حذف', 'Delete')}
+                  </button>
+                )}
                 <button type="button" className="iconbtn" onClick={closeLb} aria-label={t('إغلاق', 'Close')} autoFocus><Ico name="x" /></button>
               </div>
             </div>

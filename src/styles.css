@@ -1508,3 +1508,8 @@ body:has(.lb) { overflow: hidden; }
 .qopt--locked:hover { border-color: var(--clay); }
 .qopt--locked small { color: var(--clay); }
 .qopt__lock { width: 13px; height: 13px; vertical-align: -1px; }
+
+/* deleting an image in the viewer: a quiet ghost button, clay once it asks for the second click */
+.lb__del { background: var(--white); border: 1px solid var(--line-2); color: var(--ink-2); }
+.lb__del:hover { border-color: var(--clay); color: var(--clay); }
+.lb__del.is-ask { background: var(--clay-soft); border-color: var(--clay); color: var(--clay-2); }
