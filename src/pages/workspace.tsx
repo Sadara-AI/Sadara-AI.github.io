@@ -15,7 +15,7 @@ const LEDGER_PAGE = 10
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, QUALITY, RATIO_OPTS, poses as POSES } from './studio'
-import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, usePlans, money, type LivePlan, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, usePlans, planPrice, priceText, useCountry, IMAGE_CREDITS, imagesAr, type LivePlan, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -1533,7 +1533,11 @@ export function Billing() {
   }, [cl, page])
 
   const plans = usePlans()
+  // prices in the visitor's currency, as on /pricing (the same remembered country)
+  const [country] = useCountry()
   const cur = planInfo(acct?.plan || 'free', plans)
+  const curPrice = planPrice(cur, country)
+  const fits = (q: keyof typeof IMAGE_CREDITS) => Math.floor(credits / IMAGE_CREDITS[q])
   const credits = acct?.credits ?? 0
   const pct = cur.allowance ? Math.min(100, Math.round((credits / cur.allowance) * 100)) : 0
   const target = pick && pick !== cur.id ? plans.find((p) => p.id === pick) : null
@@ -1570,7 +1574,7 @@ export function Billing() {
             <>
               <div className="bill__plan">
                 <b>{planText(cur, lang).name}</b>
-                <span>{cur.monthly ? <><span dir="ltr">{money(cur.monthly, cur.currency)}</span> {t('/ شهر', '/ month')}</> : t('مجاناً', 'Free')}</span>
+                <span>{curPrice.monthly ? <>{priceText(curPrice.monthly, curPrice.currency, lang === 'en')} {t('/ شهر', '/ month')}</> : t('مجاناً', 'Free')}</span>
               </div>
               <div className="bill__bal">
                 <div><small>{t('الرصيد المتبقي', 'Credits left')}</small><b>{credits}</b></div>
@@ -1580,8 +1584,8 @@ export function Billing() {
               <div className="meter" role="img" aria-label={t(`متبقٍ ${pct}% من الرصيد الشهري`, `${pct}% of monthly credits left`)}><i style={{ width: `${pct}%` }} /></div>
               <p className="tiny muted" style={{ marginTop: 8 }}>
                 {lang === 'en'
-                  ? `Your credits cover about ${Math.floor(credits / 30)} ${Math.floor(credits / 30) === 1 ? 'image' : 'images'} in HD or 2K, or ${Math.floor(credits / 60)} in 4K.`
-                  : <>يكفي رصيدك لنحو {Math.floor(credits / 30)} صورة بجودة HD أو 2K، أو {Math.floor(credits / 60)} بدقة 4K.</>}
+                  ? `Your credits cover about ${fits('HD')} ${fits('HD') === 1 ? 'image' : 'images'} in HD, ${fits('2K')} in 2K or ${fits('4K')} in 4K.`
+                  : `يكفي رصيدك لنحو ${imagesAr(fits('HD'))} بجودة HD، أو ${fits('2K')} بدقة 2K، أو ${fits('4K')} بدقة 4K.`}
               </p>
             </>
           )}
@@ -1596,7 +1600,7 @@ export function Billing() {
               return (
                 <button key={p.id} type="button" role="radio" aria-checked={on} className={`bill__opt${on ? ' is-on' : ''}`} onClick={() => { setPick(p.id); setNote('') }}>
                   <span><b>{planText(p, lang).name}</b><small>{planText(p, lang).credits}</small></span>
-                  <span className="bill__price">{p.monthly ? <span dir="ltr">{money(p.monthly, p.currency)}</span> : t('مجاناً', 'Free')}{p.monthly ? <small>{t('/ شهر', '/ month')}</small> : null}</span>
+                  <span className="bill__price">{p.monthly ? priceText(planPrice(p, country).monthly, planPrice(p, country).currency, lang === 'en') : t('مجاناً', 'Free')}{p.monthly ? <small>{t('/ شهر', '/ month')}</small> : null}</span>
                   {isCur && <span className="tag">{t('باقتك', 'Your plan')}</span>}
                 </button>
               )

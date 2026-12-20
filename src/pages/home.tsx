@@ -480,8 +480,8 @@ export function Home() {
                 <span className="eyebrow" style={{ color: 'rgba(247,244,239,.7)' }}>{t('تجربة مجانية', 'Free trial')}</span>
                 <h2 style={{ marginTop: 12 }}>{t('5 صور مجانية، بدون بطاقة', '5 free images, no card')}</h2>
                 <p className="lead" style={{ marginTop: 12, color: 'rgba(247,244,239,.8)' }}>
-                  {t('أنشئ حساباً مجانياً وتحصل على 150 رصيداً كل شهر، تكفي 5 صور بجودة HD لمنتجاتك أنت. لا بطاقة مطلوبة، ولا التزام.',
-                  'Create a free account and get 150 credits every month, enough for 5 HD images of your own products. No card required, no commitment.')}
+                  {t('أنشئ حساباً مجانياً وتحصل على 150 رصيداً عند التسجيل، تكفي 5 صور بجودة HD لمنتجاتك أنت. لا بطاقة مطلوبة، ولا التزام.',
+                  'Create a free account and get 150 credits when you sign up, enough for 5 HD images of your own products. No card required, no commitment.')}
                 </p>
               </div>
               <div className="row gap-12 wrapflex" style={{ justifyContent: 'flex-end' }}>

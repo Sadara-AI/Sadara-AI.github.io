@@ -1,22 +1,13 @@
 import { useState } from 'react'
 import { faqs, looks, models } from '../data'
 import { faqsEn } from '../en'
-import { money, planPrice, useCountry, usePlans, type Country } from '../cloud'
+import { IMAGE_CREDITS, imagesAr, planPrice, priceText, useCountry, usePlans, type Country } from '../cloud'
 import { Accordion, PageHead } from '../components'
 import { Link, useLang, useT } from '../i18n'
 
 export { Home } from './home'
 export { UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './marketing2'
 
-// local currencies read as their usual short form in each language; dollars stay "$20"
-function priceText(n: number, cur: string, en: boolean): string {
-  const v = Math.round(n * 100) / 100
-  if (cur === 'SAR') return en ? `SAR ${v.toLocaleString('en-US')}` : `${v.toLocaleString('en-US')} ر.س`
-  if (cur === 'EGP') return en ? `EGP ${v.toLocaleString('en-US')}` : `${v.toLocaleString('en-US')} ج.م`
-  return money(n, cur)
-}
-// 1 صورة واحدة, 2 صورتان, 3 to 10 «N صور», 11 and up «N صورة»
-const imagesAr = (n: number) => (n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتان' : n <= 10 ? `${n} صور` : `${n} صورة`)
 const COUNTRIES: { id: Country | ''; ar: string; en: string }[] = [
   { id: 'SA', ar: 'السعودية', en: 'Saudi Arabia' },
   { id: 'EG', ar: 'مصر', en: 'Egypt' },
@@ -38,7 +29,7 @@ export function Pricing() {
   const priced = plans.map((p) => planPrice(p, country))
   // what a new account gets once: the starter plan's credits, at 30 credits an HD image
   const free = (plans.find((p) => p.id === 'starter') || { allowance: 150 }).allowance || 150
-  const freeImgs = Math.max(1, Math.floor(free / 30))
+  const freeImgs = Math.max(1, Math.floor(free / IMAGE_CREDITS.HD))
   const savings = priced.map((x) => (x.monthly > 0 && x.yearTotal > 0 ? Math.max(0, Math.round((1 - x.yearTotal / (x.monthly * 12)) * 100)) : 0)).filter((x) => x > 0)
   const save = savings.length ? Math.max(...savings) : 0
   const saveLabel = !save ? '' : savings.every((x) => x === save) ? t(`وفّر ${save}%`, `Save ${save}%`) : t(`وفّر حتى ${save}%`, `Save up to ${save}%`)
@@ -53,7 +44,7 @@ export function Pricing() {
         <div className="wrap">
           <div className="row between wrapflex" style={{ marginBottom: 26, gap: 14 }}>
             <div className="row gap-8 small muted">
-              <span>{t('الرصيد للصورة: HD ‏30 · 2K ‏40 · 4K ‏90 رصيداً', 'Credits per image: HD 30 · 2K 40 · 4K 90')}</span>
+              <span>{t(`الرصيد للصورة: HD ‏${IMAGE_CREDITS.HD} · 2K ‏${IMAGE_CREDITS['2K']} · 4K ‏${IMAGE_CREDITS['4K']} رصيداً`, `Credits per image: HD ${IMAGE_CREDITS.HD} · 2K ${IMAGE_CREDITS['2K']} · 4K ${IMAGE_CREDITS['4K']}`)}</span>
             </div>
             <div className="row gap-8 wrapflex">
             {offered.length > 1 && (

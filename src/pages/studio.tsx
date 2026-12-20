@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
+import { IMAGE_CREDITS, isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -83,9 +83,9 @@ const MODEL_GROUPS = ['الكل', 'نساء', 'رجال', 'أطفال'] as const
 const SUITS: Record<string, string[]> = { 'عبايات': ['عبايات', 'محتشمة'], 'فساتين': ['فساتين'], 'بولو': ['بولو', 'تيشيرتات'], 'أطقم': ['أطقم', 'كتان'] }
 const PAGE = 12
 export const QUALITY = [
-  { id: 'HD', cost: 30, note: L('مناسبة للمعاينة والسوشيال', 'Good for previews and social media') },
-  { id: '2K', cost: 40, note: L('الأنسب لصفحة المنتج', 'Best for the product page') },
-  { id: '4K', cost: 90, note: L('للطباعة والتكبير', 'For print and zooming in') },
+  { id: 'HD', cost: IMAGE_CREDITS.HD, note: L('مناسبة للمعاينة والسوشيال', 'Good for previews and social media') },
+  { id: '2K', cost: IMAGE_CREDITS['2K'], note: L('الأنسب لصفحة المنتج', 'Best for the product page') },
+  { id: '4K', cost: IMAGE_CREDITS['4K'], note: L('للطباعة والتكبير', 'For print and zooming in') },
 ]
 /**
  * Image shapes a store can pick. The generate function answers {action:'config'} with the ones the active image

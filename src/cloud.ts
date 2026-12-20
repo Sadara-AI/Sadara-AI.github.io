@@ -463,6 +463,21 @@ export function planInfo(code: string, list: LivePlan[] = livePlans || STATIC_PL
   return list.find((x) => x.id === id) ?? STATIC_PLANS.find((x) => x.id === id) ?? list[0] ?? STATIC_PLANS[0]
 }
 
+/** Credits one image costs, by quality. The server charges with creditCost() in the generate function:
+ *  change both together. */
+export const IMAGE_CREDITS: Record<'HD' | '2K' | '4K', number> = { HD: 30, '2K': 40, '4K': 90 }
+
+/** A plan price as people read it: "$19", "69 ر.س" / "SAR 69", "699 ج.م" / "EGP 699". */
+export function priceText(n: number, cur: string, en: boolean): string {
+  const v = Math.round(n * 100) / 100
+  if (cur === 'SAR') return en ? `SAR ${v.toLocaleString('en-US')}` : `${v.toLocaleString('en-US')} ر.س`
+  if (cur === 'EGP') return en ? `EGP ${v.toLocaleString('en-US')}` : `${v.toLocaleString('en-US')} ج.م`
+  return money(n, cur)
+}
+
+/** Arabic count of images: 1 صورة واحدة, 2 صورتان, 3 to 10 «N صور», 11 and up «N صورة». */
+export const imagesAr = (n: number) => (n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتان' : n >= 3 && n <= 10 ? `${n} صور` : `${n} صورة`)
+
 /** "$20" for dollars, "20 SAR" for any other currency. */
 export function money(n: number, cur = 'USD'): string {
   const v = Math.round(n * 100) / 100
