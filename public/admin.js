@@ -1192,7 +1192,7 @@
 
   function expForm(e) {
     var editing = !!(e && e.id);
-    var v = e || { spent_on: (S.accMonth || monthKey()) + '-01', label: '', amount: '', currency: 'EGP', note: '' };
+    var v = e || { spent_on: (S.accMonth && S.accMonth !== monthKey() ? S.accMonth + '-01' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)), label: '', amount: '', currency: 'EGP', note: '' };
     return '<div class="a-card__pad"><form class="a-form a-settings" id="a-exp-form" novalidate>' +
       '<div class="a-fields">' +
         inp('spent_on', 'التاريخ', 'date', '', '', v.spent_on, true) +
@@ -1337,7 +1337,7 @@
       else if (act === 'plan-cancel') { S.planEdit = null; paintMain(); }
       else if (act === 'plan-delete') deletePlan(t.getAttribute('data-id'));
       else if (act === 'acc-csv') downloadCsv('sadara-accounts-' + (S.accMonth || monthKey()) + '.csv', accountsCsv());
-      else if (act === 'exp-new') { S.expEdit = { spent_on: (S.accMonth || monthKey()) + '-01', label: '', amount: '', currency: 'EGP', note: '' }; paintMain(); }
+      else if (act === 'exp-new') { S.expEdit = { spent_on: (S.accMonth && S.accMonth !== monthKey() ? S.accMonth + '-01' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)), label: '', amount: '', currency: 'EGP', note: '' }; paintMain(); }
       else if (act === 'exp-edit') {
         var eid = t.getAttribute('data-id');
         S.expEdit = ((S.acc && S.acc.expenses) || []).filter(function (x) { return String(x.id) === String(eid); })[0] || null;
