@@ -404,7 +404,7 @@ export function Products() {
 /* my images                                                           */
 /* ------------------------------------------------------------------ */
 
-type Pic = { id: string; url: string; full?: string; path?: string; pub?: boolean; title: string; sub: string; date?: string | null; demo: boolean; sid?: string }
+type Pic = { id: string; url: string; full?: string; path?: string; title: string; sub: string; date?: string | null; demo: boolean; sid?: string }
 
 type Fmt = 'orig' | 'jpg' | 'png' | 'webp'
 const FMT_LABEL: Record<Fmt, string> = { orig: 'الأصلي', jpg: 'JPG', png: 'PNG', webp: 'WebP' }
@@ -473,7 +473,7 @@ export function MyGallery() {
   const [sel, setSel] = useState<string[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [note, setNote] = useState('')
-  // the image waiting for the second click on «حذف»: one step asks, the next deletes
+  // the image whose delete popup is open: «حذف» asks in a dialog, only its own button deletes
   const [delAsk, setDelAsk] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [fmt, setFmt] = useState<Fmt>('orig')
@@ -546,7 +546,6 @@ export function MyGallery() {
             })(),
             full: isHttps(raw) ? raw : signed[path] || '',
             path,
-            pub: !!im.is_public,
             title: im.kind === 'sample' ? 'صورة عيّنة' : 'صورة مولّدة',
             sub: String(im.resolution || '').toUpperCase() === 'SAMPLE' ? 'عيّنة مجانية' : String(im.resolution || ''),
             date: (im.created_at as string) || null,
@@ -672,19 +671,9 @@ export function MyGallery() {
   const visJobs = sid ? jobs.filter((j) => String(j.session_id || '') === sid) : jobs
   const switchTab = (t: 'mine' | 'demo') => { setTab(t); setSel([]); setNote('') }
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  // gallery is opt-in: an image stays private until its owner publishes it
-  const setPublic = async (p: Pic) => {
-    const next = !p.pub
-    const r = await cl.sb.rpc('set_image_public', { p_image: p.id, p_public: next })
-    if (r.error) { setNote(t('تعذّر تحديث ظهور الصورة. حاول مرة أخرى.', 'Could not change who can see this image. Please try again.')); return }
-    setMine((m) => (m || []).map((x) => (x.id === p.id ? { ...x, pub: next } : x)))
-    setNote(next ? t('الصورة الآن ظاهرة في المعرض العام.', 'The image now shows in the public gallery.') : t('الصورة خاصة مرة أخرى.', 'The image is private again.'))
-  }
-
-  // deleting is two clicks in the viewer; the row is marked on the server, then both files leave storage
+  // deleting asks first in a popup; the row is marked on the server, then both files leave storage
   const delImage = async (p: Pic) => {
     if (p.demo || deleting) return
-    if (delAsk !== p.id) { setDelAsk(p.id); setSaved(null); setNote(''); return }
     setDeleting(true)
     const r = await cl.sb.rpc('delete_my_image', { p_id: p.id })
     const res = (r.data || {}) as { ok?: boolean; paths?: string[] }
@@ -699,7 +688,10 @@ export function MyGallery() {
     setMine((m) => (m || []).filter((x) => x.id !== p.id))
     // the viewer stays open on the next image, or closes when it was the last one
     setOpen((i) => (i === null || list.length <= 1 ? null : Math.min(i, list.length - 2)))
-    setNote(t('تم حذف الصورة نهائياً.', 'The image was deleted for good.'))
+    // the confirmation leaves on its own after 3 seconds, unless another message has replaced it
+    const done = t('تم حذف الصورة نهائياً.', 'The image was deleted for good.')
+    setNote(done)
+    window.setTimeout(() => setNote((n) => (n === done ? '' : n)), 3000)
   }
   // moving to another image, or closing, cancels a waiting delete
   useEffect(() => { setDelAsk(null) }, [open])
@@ -758,13 +750,15 @@ export function MyGallery() {
     const nextKey = lang === 'en' ? 'ArrowRight' : 'ArrowLeft'
     const prevKey = lang === 'en' ? 'ArrowLeft' : 'ArrowRight'
     const onKey = (e: KeyboardEvent) => {
+      // with the delete popup open, Esc closes only the popup and the arrows stay put
+      if (delAsk) { if (e.key === 'Escape' && !deleting) setDelAsk(null); return }
       if (e.key === 'Escape') { setOpen(null); setNote(''); setSaved(null) }
       if (e.key === nextKey) setOpen((i) => (i === null ? i : Math.min(list.length - 1, i + 1)))
       if (e.key === prevKey) setOpen((i) => (i === null ? i : Math.max(0, i - 1)))
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, list.length, lang])
+  }, [open, list.length, lang, delAsk, deleting])
 
   const cur = open !== null ? list[open] : null
   const picked = list.filter((p) => sel.includes(p.id))
@@ -925,11 +919,6 @@ export function MyGallery() {
                   {p.url ? <img src={p.url} alt="" loading="lazy" /> : <span className="gal__ph"><Ico name="image" /><small>{t('عيّنة بدون ملف', 'Sample with no file')}</small></span>}
                 </button>
                 <button type="button" className="gal__sel" aria-pressed={on} aria-label={on ? t('إلغاء التحديد', 'Deselect') : t('تحديد', 'Select')} onClick={() => toggle(p.id)}>{on && <Ico name="check" />}</button>
-                {!p.demo && (
-                  <button type="button" className={'gal__pub' + (p.pub ? ' is-on' : '')} aria-pressed={!!p.pub} aria-label={p.pub ? t('إخفاء من المعرض العام', 'Hide from the public gallery') : t('إظهار في المعرض العام', 'Show in the public gallery')} onClick={() => setPublic(p)}>
-                    <small>{p.pub ? t('في المعرض', 'In gallery') : t('خاصة', 'Private')}</small>
-                  </button>
-                )}
                 <div className="gal__cap"><b>{tx(p.title)}</b><small>{p.demo ? tx(p.sub) : `${fd(p.date)}${p.sub ? ' · ' + tx(p.sub) : ''}`}</small></div>
               </div>
             )
@@ -961,13 +950,28 @@ export function MyGallery() {
                 </select>
                 <button type="button" className="btn btn--clay btn--sm" disabled={!cur.url || busy} onClick={() => download([cur])}><Ico name="download" />{busy ? '…' : t('تنزيل', 'Download')}</button>
                 {!cur.demo && (
-                  <button type="button" className={`btn btn--sm lb__del${delAsk === cur.id ? ' is-ask' : ''}`} disabled={deleting} onClick={() => delImage(cur)}
-                    aria-label={delAsk === cur.id ? t('تأكيد حذف الصورة نهائياً', 'Confirm deleting the image for good') : t('حذف الصورة', 'Delete the image')}>
-                    <Ico name="trash" />{deleting ? '…' : delAsk === cur.id ? t('تأكيد الحذف؟', 'Confirm delete?') : t('حذف', 'Delete')}
+                  <button type="button" className="btn btn--sm lb__del" disabled={deleting} aria-haspopup="dialog"
+                    onClick={() => { setSaved(null); setNote(''); setDelAsk(cur.id) }} aria-label={t('حذف الصورة', 'Delete the image')}>
+                    <Ico name="trash" />{t('حذف', 'Delete')}
                   </button>
                 )}
                 <button type="button" className="iconbtn" onClick={closeLb} aria-label={t('إغلاق', 'Close')} autoFocus><Ico name="x" /></button>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {/* the delete question opens over the viewer; a click outside or Esc closes it and deletes nothing */}
+      {cur && delAsk === cur.id && createPortal(
+        <div className="confirm confirm--top" role="alertdialog" aria-modal="true" aria-labelledby="del-img-t" aria-describedby="del-img-p"
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !deleting) setDelAsk(null) }}>
+          <div className="confirm__box">
+            <b className="confirm__t" id="del-img-t">{t('هل تريد حذف هذه الصورة؟', 'Delete this image?')}</b>
+            <span className="confirm__p" id="del-img-p">{t('سيُحذف الملف نهائياً من حسابك، ولا يمكن استرجاعه.', 'The file is removed from your account for good and cannot be recovered.')}</span>
+            <div className="confirm__acts">
+              <button type="button" className="btn btn--danger btn--sm" disabled={deleting} onClick={() => delImage(cur)}>{deleting ? t('جارٍ الحذف…', 'Deleting…') : t('احذف', 'Delete')}</button>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={deleting} onClick={() => setDelAsk(null)} autoFocus>{t('إلغاء', 'Cancel')}</button>
             </div>
           </div>
         </div>,
