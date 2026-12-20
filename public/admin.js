@@ -288,8 +288,10 @@
         '<div class="a-body">' + topbar() + '<main class="a-main" id="a-main"><div class="a-rise">' + view() + '</div>' +
           '<footer class="a-foot">استوديو صدارة · لوحة الإدارة · آخر تحديث ' + when(new Date().toISOString()) + '</footer>' +
         '</main></div>' +
+        '<div id="a-modal-slot"></div>' +
       '</div>';
     wire();
+    paintModal();
   }
 
   function view() {
@@ -935,14 +937,41 @@
 
   /* ---------- plans ---------- */
   // The plans the studio sells, as rows in public.plans. Saving here writes the plan itself: it does not
-  // touch any account's plan or credits (that is still the users page), and the public pricing page reads
-  // the static list in src/data.ts, so nothing a visitor sees changes from this screen yet.
+  // touch any account's plan or credits (that is still the users page). The pricing page, billing and the
+  // app sidebar read the active rows (usePlans() in src/cloud.ts), with src/data.ts only as their fallback.
   var PLAN_EMPTY = { id: '', name: '', latin: '', blurb: '', monthly: 0, yearly: 0, currency: 'USD', credits: 0, featured: false, active: true, sort: 0 };
 
   function paintMain() {
     var m = document.getElementById('a-main');
     if (m) m.innerHTML = '<div class="a-rise">' + view() + '</div>';
+    paintModal();
   }
+
+  // The plan form opens in a popup over the page. It lives in #a-modal-slot, outside .a-rise,
+  // whose transform animation would otherwise pin a position:fixed child to the page instead of the screen.
+  function paintModal() {
+    var slot = document.getElementById('a-modal-slot');
+    if (!slot) return;
+    var open = S.view === 'plans' && !!S.planEdit;
+    var wasOpen = !!slot.firstChild;
+    slot.innerHTML = open
+      ? '<div class="a-modal" role="dialog" aria-modal="true" aria-labelledby="a-plan-title">' +
+          '<button class="a-modal__scrim" type="button" data-act="plan-cancel" aria-label="إغلاق" tabindex="-1"></button>' +
+          '<div class="a-modal__box">' + planForm(S.planEdit) + '</div></div>'
+      : '';
+    document.body.style.overflow = open ? 'hidden' : (S.drawer ? 'hidden' : '');
+    if (open && !wasOpen) {
+      var f = slot.querySelector(S.planFrom && S.planFrom.indexOf('plan-edit') > -1 ? '#a-plan-form input[name="name"]' : '#a-plan-form input');
+      if (f) f.focus({ preventScroll: true });
+    }
+    if (!open && wasOpen && S.planFrom) {
+      var back = document.querySelector(S.planFrom);
+      if (back) back.focus({ preventScroll: true });
+      S.planFrom = '';
+    }
+  }
+
+  function closePlan() { S.planEdit = null; paintModal(); }
 
   function loadPlans() {
     if (!U.sb()) return;
@@ -960,7 +989,7 @@
   function planRow(p) {
     var cur = esc(p.currency || 'USD');
     return '<tr>' +
-      '<td><b>' + esc(p.name || p.id) + '</b><div class="a-cell-sub">' + esc(p.latin || '') + (p.blurb ? ' · ' + esc(p.blurb) : '') + '</div></td>' +
+      '<td class="a-plancell"><b>' + esc(p.name || p.id) + '</b><div class="a-cell-sub" title="' + esc((p.latin || '') + (p.blurb ? ' · ' + p.blurb : '')) + '">' + esc(p.latin || '') + (p.blurb ? ' · ' + esc(p.blurb) : '') + '</div></td>' +
       '<td><span class="a-code" dir="ltr">' + esc(p.id) + '</span></td>' +
       '<td class="num" dir="ltr">' + cur + ' ' + num(p.monthly) + '</td>' +
       '<td class="num" dir="ltr">' + cur + ' ' + num(p.yearly) + '</td>' +
@@ -973,7 +1002,7 @@
 
   function viewPlans() {
     var head = pageHead('الخطط',
-      'الباقات التي يبيعها الاستوديو. الحفظ هنا يكتب الخطة نفسها في قاعدة البيانات، ولا يغيّر باقة أي حساب قائم ولا صفحة الأسعار العامة.',
+      'الباقات التي يبيعها الاستوديو. الحفظ هنا يغيّر صفحة الأسعار وصفحة الرصيد والشريط الجانبي في التطبيق عند تحميلها التالي، ولا يغيّر باقة أي حساب ولا رصيده.',
       '<button class="a-btn a-btn--primary" data-act="plan-new">' + ico('plus') + 'خطة جديدة</button>');
     if (S.plans === null || S.plans === undefined) { loadPlans(); return head + '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>'; }
     if (S.plansErr) return head + '<div class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(S.plansErr) + '</span></div>';
@@ -983,8 +1012,7 @@
       : empty('receipt', 'لا خطط بعد', 'أضف أول خطة، وستظهر هنا وفي أي شاشة تقرأ الخطط.');
     return head +
       '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'الخطط (' + S.plans.length + ')</h2></div>' +
-      '<div class="a-card__flush">' + list + '</div></section>' +
-      (S.planEdit ? planForm(S.planEdit) : '');
+      '<div class="a-card__flush">' + list + '</div></section>';
   }
 
   function inp(key, label, type, ph, hint, val, ltr) {
@@ -994,7 +1022,7 @@
       (has ? ' value="' + esc(String(val)) + '"' : '') +
       (ph ? ' placeholder="' + esc(ph) + '"' : '') +
       (ltr ? ' dir="ltr"' : '') +
-      (type === 'number' ? ' min="0"' : '') +
+      (type === 'number' ? ' min="0" step="any"' : '') +
       ' autocomplete="off" data-lpignore="true" data-1p-ignore />' +
       (hint ? '<small>' + hint + '</small>' : '') + '</label>';
   }
@@ -1005,7 +1033,7 @@
     var box = function (key, label, on) {
       return '<label class="a-check"><input type="checkbox" name="' + key + '"' + (on ? ' checked' : '') + ' /><span>' + label + '</span></label>';
     };
-    return '<section class="a-card" id="a-plan-card"><div class="a-card__head"><h2 class="a-h2">' + ico(editing ? 'settings' : 'plus') + (editing ? 'تعديل خطة' : 'خطة جديدة') + '</h2>' +
+    return '<section class="a-card" id="a-plan-card"><div class="a-card__head"><h2 class="a-h2" id="a-plan-title">' + ico(editing ? 'settings' : 'plus') + (editing ? 'تعديل خطة' : 'خطة جديدة') + '</h2>' +
         '<button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="plan-cancel">إلغاء</button></div>' +
       '<form class="a-form a-settings" id="a-plan-form" novalidate>' +
         '<div class="a-fields">' +
@@ -1014,7 +1042,8 @@
           inp('latin', 'الاسم اللاتيني', 'text', 'Pro', '', v.latin) +
           inp('blurb', 'سطر الوصف', 'text', 'للمتاجر الصغيرة', '', v.blurb) +
           inp('monthly', 'السعر الشهري', 'number', '20', '', v.monthly, true) +
-          inp('yearly', 'السعر السنوي', 'number', '15', '', v.yearly, true) +
+          inp('yearly', 'السعر السنوي', 'number', '180', 'سعر السنة كاملة. يُحسب من الشهري والخصم، أو اكتبه فيُحسب الشهري.', v.yearly, true) +
+          inp('discount', 'خصم السنوي %', 'number', '25', 'لا يُحفظ: يُستنتج من السعرين، ويعيد حساب السنوي إذا غيّرته.', planDiscount(v), true) +
           inp('currency', 'العملة', 'text', 'USD', 'ثلاثة أحرف، مثل USD أو EGP أو SAR.', v.currency, true) +
           inp('credits', 'الرصيد الشهري', 'number', '1200', 'كم رصيداً يحصل عليه المشترك كل شهر.', v.credits, true) +
           inp('sort', 'الترتيب', 'number', '1', 'الأصغر يظهر أولاً.', v.sort, true) +
@@ -1026,6 +1055,24 @@
       '</form></section>';
   }
 
+  // yearly is the price of a whole year; the discount is how far it sits below 12 monthly payments
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function planDiscount(v) {
+    var m = Number(v && v.monthly) || 0, y = Number(v && v.yearly) || 0;
+    if (m <= 0) return '';
+    return round2((1 - y / (m * 12)) * 100);
+  }
+  function planCalc(input) {
+    var f = input.form, el = f.elements;
+    var m = Number(el.monthly.value), y = Number(el.yearly.value), d = Number(el.discount.value) || 0;
+    var k = 1 - d / 100;
+    if (input.name === 'monthly' || input.name === 'discount') {
+      if (el.monthly.value !== '' && m >= 0 && k >= 0) el.yearly.value = round2(m * 12 * k);
+    } else if (input.name === 'yearly') {
+      if (el.yearly.value !== '' && y >= 0 && k > 0) el.monthly.value = round2(y / (12 * k));
+    }
+  }
+
   function planArgs(el) {
     var g = function (k) { return el.elements[k] ? el.elements[k].value.trim() : ''; };
     return {
@@ -1033,7 +1080,8 @@
       p_monthly: Number(g('monthly') || 0), p_yearly: Number(g('yearly') || 0),
       p_currency: (g('currency') || 'USD').toUpperCase(),
       p_credits: Math.round(Number(g('credits') || 0)),
-      p_features: [],
+      // the form has no field for features yet, so an edit keeps the list the plan already has
+      p_features: (S.planEdit && Array.isArray(S.planEdit.features)) ? S.planEdit.features : [],
       p_featured: !!(el.elements.featured && el.elements.featured.checked),
       p_active: !!(el.elements.active && el.elements.active.checked),
       p_sort: Math.round(Number(g('sort') || 0))
@@ -1328,13 +1376,14 @@
       else if (act === 'cancel') { S.pending = {}; paintUsers(); }
       else if (act === 'sf-clear') { S.sf = Object.assign({}, SF_EMPTY); paintSessions(true); }
       else if (act === 'save') commit();
-      else if (act === 'plan-new') { S.planEdit = Object.assign({}, PLAN_EMPTY); paintMain(); }
+      else if (act === 'plan-new') { S.planFrom = '[data-act="plan-new"]'; S.planEdit = Object.assign({}, PLAN_EMPTY); paintModal(); }
       else if (act === 'plan-edit') {
         var pid = t.getAttribute('data-id');
+        S.planFrom = '[data-act="plan-edit"][data-id="' + pid.replace(/["\\]/g, '') + '"]';
         S.planEdit = (S.plans || []).filter(function (x) { return x.id === pid; })[0] || null;
-        paintMain();
+        paintModal();
       }
-      else if (act === 'plan-cancel') { S.planEdit = null; paintMain(); }
+      else if (act === 'plan-cancel') closePlan();
       else if (act === 'plan-delete') deletePlan(t.getAttribute('data-id'));
       else if (act === 'acc-csv') downloadCsv('sadara-accounts-' + (S.accMonth || monthKey()) + '.csv', accountsCsv());
       else if (act === 'exp-new') { S.expEdit = { spent_on: (S.accMonth && S.accMonth !== monthKey() ? S.accMonth + '-01' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)), label: '', amount: '', currency: 'EGP', note: '' }; paintMain(); }
@@ -1364,6 +1413,7 @@
       }
     });
     shell.addEventListener('input', function (e) {
+      if (e.target.form && e.target.form.getAttribute('id') === 'a-plan-form' && /^(monthly|yearly|discount)$/.test(e.target.name)) { planCalc(e.target); return; }
       if (e.target.id === 'a-sq') {
         S.sf.qRaw = e.target.value;
         S.sf.q = e.target.value.trim().toLowerCase();
@@ -1392,6 +1442,7 @@
     if (!S.session) return;
     S.view = fromHash();
     S.drawer = false;
+    S.planEdit = null;
     renderShell();
     window.scrollTo(0, 0);
     if (S.view === 'users' && S.users === null) loadUsers();
@@ -1416,6 +1467,7 @@
       if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); return; }
     }
+    if (e.key === 'Escape' && S.planEdit && S.view === 'plans') { closePlan(); return; }
     if (e.key === 'Escape' && S.drawer) setDrawer(false);
   });
 
