@@ -38,7 +38,6 @@ The vanilla runtime has these parts:
   It exposes `window.SadaraCloud` (`sb()`, `ready()`). React reaches it only through `useCloud()` in `src/cloud.ts`.
 - `admin.js` with `admin.css` is the whole owner dashboard at `/admin`. It is loaded by `cloud.js`, not by React, and React renders `null` on that route.
 - `fix.css` holds global overrides.
-- `demo.js` and `flow.js` are older helpers. `flow.js` is not loaded anywhere.
 
 **How the layers talk to each other**
 - The overview stat cards, the recent sessions table and the sidebar/header credits are React now (`StatCards` and
@@ -82,7 +81,6 @@ functions/auth/google/*.js   Cloudflare Pages Functions for "Continue with Googl
                      cookie, redirect to Google) and callback (code -> ID token with the Pages secret GOOGLE_CLIENT_SECRET,
                      handed to /login#sd_google; cloud.js signs in with signInWithIdToken). Without the secret, or on any
                      other host (localhost), the button uses Supabase's own Google sign-in.
-scripts/place-media.mjs   npm prebuild hook: copies the root photos into public/img
 supabase/functions/generate/index.ts   the live `generate` Edge Function (prompt, casting list CAST, credit cost).
                      Keep it identical to what is deployed; its CAST keys must match the model ids in src/data.ts.
 supabase/sql/         SQL run by hand in Supabase > SQL Editor, dated, kept as the record of each database change
@@ -91,8 +89,7 @@ supabase/templates/   the four Auth email templates (Arabic first, short English
                      Edit here first, then paste; mail goes out through Resend SMTP from hello@sadara-ai.com.
 scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json
 scripts/check-digits.mjs   digit guard: no Arabic-Indic digits in shipped source (not run by the build; run it yourself)
-*.jpg (repo root)    photography; place-media.mjs copies it into public/img before every build
-src/src/             STALE duplicate of src. Do not edit it and do not import from it.
+public/img/*.jpg     photography (models, looks, products, backgrounds, pose cards), committed and served as /img/...
 ```
 
 The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrations`, `/studio`, `/about`, `/faq`,
@@ -244,7 +241,6 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
 
 ### Look at it in the browser: every UI change, every time
 1. Start the dev server with `npx vite --port 5180 --strictPort`, or reuse one that is already running. Images load from `public/img/`.
-   If that folder is missing, run `node scripts/place-media.mjs` (the build runs it for you). It is local only and git-ignored.
 2. Open every route you changed, plus any route that shares the component you changed.
 3. Check it at desktop width (about 1440px) **and** at 420px.
    - Check RTL alignment.
@@ -317,8 +313,8 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
   so you never push over commits you have not seen.
 - Work on a branch. **Never commit or push to `main` unless the user asks.** A push to `main` is a production deploy.
 - Commit only when asked. Write imperative commit messages that describe the change.
-- Never commit `dist/`, `node_modules/`, `public/img/` (copied photos) or `tsconfig.tsbuildinfo`.
-- Do not delete or rename `public/_redirects`, `public/_headers` or `scripts/place-media.mjs`; the Cloudflare deploy depends on them.
+- Never commit `dist/`, `node_modules/` or `tsconfig.tsbuildinfo`. Photos are committed in `public/img/`.
+- Do not delete or rename `public/_redirects` or `public/_headers`; the Cloudflare deploy depends on them.
   Build settings (command, output folder, production branch, domain) are changed in the Cloudflare dashboard, not in the repo.
 
 ---
