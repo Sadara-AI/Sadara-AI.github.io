@@ -329,6 +329,7 @@ export type LivePlan = {
   monthly: number     // price per month on monthly billing
   yearTotal: number   // price of a whole year on yearly billing (data.ts keeps the per-month figure instead)
   currency: string
+  prices: Partial<Record<Country, LocalPrice>>   // the owner's own price in Saudi Arabia and Egypt, when set
   allowance: number   // monthly credits
   credits: string     // the credits line, Arabic
   featured: boolean
@@ -336,6 +337,8 @@ export type LivePlan = {
   en: { name: string; blurb: string; credits: string; features: string[] }
 }
 export type PlanInfo = LivePlan
+export type Country = 'SA' | 'EG'
+export type LocalPrice = { currency: string; monthly: number; yearly: number }
 
 const allowanceOf = (p: Plan) => parseInt(p.credits.replace(/[^0-9 ]/g, '').trim(), 10) || 0
 
@@ -349,7 +352,7 @@ function creditsLine(n: number, lang: 'ar' | 'en'): string {
 function fromStatic(p: Plan): LivePlan {
   const e = plansEn[p.id]
   return {
-    id: p.id, name: p.name, latin: p.latin, blurb: p.blurb, monthly: p.monthly, yearTotal: p.yearly * 12, currency: 'USD',
+    id: p.id, name: p.name, latin: p.latin, blurb: p.blurb, monthly: p.monthly, yearTotal: p.yearly * 12, currency: 'USD', prices: {},
     allowance: allowanceOf(p), credits: p.credits, featured: !!p.featured, features: p.features,
     en: { name: e?.name || p.latin, blurb: e?.blurb || '', credits: e?.credits || p.credits, features: e?.features || p.features },
   }
@@ -376,6 +379,7 @@ function fromRow(r: any): LivePlan {
     monthly: Math.max(0, Number(r.monthly) || 0),
     yearTotal: Math.max(0, Number(r.yearly) || 0),
     currency: String(r.currency || 'USD').toUpperCase(),
+    prices: localPrices(r.prices),
     allowance,
     credits: same ? s!.credits : creditsLine(allowance, 'ar'),
     featured: !!r.featured,
@@ -387,6 +391,20 @@ function fromRow(r: any): LivePlan {
       features: features.map((f: string) => { const i = s ? s.features.indexOf(f) : -1; return (i > -1 && se?.features[i]) || f }),
     },
   }
+}
+
+// the prices column as typed in the admin: only a country with a monthly price above 0 counts
+const COUNTRY_CUR: Record<Country, string> = { SA: 'SAR', EG: 'EGP' }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function localPrices(raw: any): Partial<Record<Country, LocalPrice>> {
+  const out: Partial<Record<Country, LocalPrice>> = {}
+  if (!raw || typeof raw !== 'object') return out
+  ;(Object.keys(COUNTRY_CUR) as Country[]).forEach((c) => {
+    const v = raw[c]
+    const m = Math.max(0, Number(v && v.monthly) || 0)
+    if (m > 0) out[c] = { currency: COUNTRY_CUR[c], monthly: m, yearly: Math.max(0, Number(v.yearly) || 0) }
+  })
+  return out
 }
 
 let livePlans: LivePlan[] | null = null
@@ -402,8 +420,11 @@ function loadPlans() {
     U.ready(() => {
       const c = U.sb()
       if (!c) return
-      c.from('plans').select('id,name,latin,blurb,monthly,yearly,currency,credits,features,featured,sort')
-        .eq('active', true).order('sort', { ascending: true })
+      // without the prices column (its SQL not run yet) the query is asked again without it
+      const ask = (cols: string) => c.from('plans').select(cols).eq('active', true).order('sort', { ascending: true })
+      const base = 'id,name,latin,blurb,monthly,yearly,currency,credits,features,featured,sort'
+      ask(base + ',prices')
+        .then((r: { error?: unknown; data?: unknown[] | null }) => (r.error ? ask(base) : r))
         .then((r: { error?: unknown; data?: unknown[] | null }) => {
           if (r.error || !Array.isArray(r.data) || !r.data.length) return
           livePlans = r.data.map(fromRow)
@@ -436,6 +457,66 @@ export function planInfo(code: string, list: LivePlan[] = livePlans || STATIC_PL
 export function money(n: number, cur = 'USD'): string {
   const v = Math.round(n * 100) / 100
   return cur === 'USD' ? `$${v}` : `${v} ${cur}`
+}
+
+/** The price a plan shows in one country: its local price when the owner set one, else its own (dollar) price. */
+export function planPrice(p: LivePlan, c: Country | ''): { monthly: number; yearTotal: number; currency: string } {
+  const l = c ? p.prices[c] : undefined
+  return l ? { monthly: l.monthly, yearTotal: l.yearly, currency: l.currency } : { monthly: p.monthly, yearTotal: p.yearTotal, currency: p.currency }
+}
+
+/** A country is offered on the pricing page once every paid plan has a price there (no mixed currencies). */
+export function countryPriced(list: LivePlan[], c: Country): boolean {
+  const paid = list.filter((p) => p.monthly > 0)
+  return paid.length > 0 && paid.every((p) => !!p.prices[c])
+}
+
+/* The visitor's country for prices: a choice made on the page (sadara.country), else Cloudflare's guess from
+   /api/country, else the time zone (localhost, or the call failed). '' means any other country. */
+const COUNTRY_KEY = 'sadara.country'
+let country: Country | '' | null = null
+const countrySubs = new Set<() => void>()
+function zoneCountry(): Country | '' {
+  try {
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+    return z === 'Asia/Riyadh' ? 'SA' : z === 'Africa/Cairo' ? 'EG' : ''
+  } catch { return '' }
+}
+const asCountry = (v: unknown): Country | '' => (v === 'SA' || v === 'EG' ? v : '')
+function setCountryNow(c: Country | '') { country = c; countrySubs.forEach((f) => f()) }
+let countryAsked = false
+function loadCountry() {
+  if (countryAsked) return
+  countryAsked = true
+  let saved: string | null = null
+  try { saved = localStorage.getItem(COUNTRY_KEY) } catch { /* private mode */ }
+  if (saved !== null) { setCountryNow(saved === 'other' ? '' : asCountry(saved)); return }
+  setCountryNow(zoneCountry())
+  fetch('/api/country', { credentials: 'omit' })
+    .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
+    .then((d) => {
+      if (!d || typeof d.country !== 'string' || !d.country) return
+      // a choice made while the call was in flight wins
+      try { if (localStorage.getItem(COUNTRY_KEY) !== null) return } catch { /* ignore */ }
+      setCountryNow(asCountry(d.country))
+    })
+    .catch(() => { /* the time zone guess stays */ })
+}
+
+/** [country, choose]: the country prices are shown for; choosing remembers it in sadara.country. */
+export function useCountry(): [Country | '', (c: Country | '') => void] {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const f = () => bump((x) => x + 1)
+    countrySubs.add(f)
+    loadCountry()
+    return () => { countrySubs.delete(f) }
+  }, [])
+  const choose = (c: Country | '') => {
+    try { localStorage.setItem(COUNTRY_KEY, c || 'other') } catch { /* ignore */ }
+    setCountryNow(c)
+  }
+  return [country ?? zoneCountry(), choose]
 }
 
 /** Whole-number saving of yearly billing against 12 monthly payments; 0 when there is none. */

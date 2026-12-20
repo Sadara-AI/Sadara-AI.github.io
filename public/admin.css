@@ -475,3 +475,4 @@
 /* Cloudflare Turnstile slot on the owner login; empty unless Cloudflare asks for a click */
 :where(#adm) .a-captcha { display: flex; justify-content: center; }
 :where(#adm) .a-captcha:empty { display: none; }
+.a-plan-note { margin: 0; padding: 0 20px; color: var(--secondary); font-size: .8rem; line-height: 1.7; }

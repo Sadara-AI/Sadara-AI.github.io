@@ -1091,7 +1091,13 @@
   // The plans the studio sells, as rows in public.plans. Saving here writes the plan itself: it does not
   // touch any account's plan or credits (that is still the users page). The pricing page, billing and the
   // app sidebar read the active rows (usePlans() in src/cloud.ts), with src/data.ts only as their fallback.
-  var PLAN_EMPTY = { id: '', name: '', latin: '', blurb: '', monthly: 0, yearly: 0, currency: 'USD', credits: 0, featured: false, active: true, sort: 0 };
+  var PLAN_EMPTY = { id: '', name: '', latin: '', blurb: '', monthly: 0, yearly: 0, currency: 'USD', credits: 0, featured: false, active: true, sort: 0, prices: {} };
+  // the countries with their own price; any other country sees the plan's own price and currency
+  var PLAN_COUNTRIES = [{ id: 'SA', cur: 'SAR', name: 'السعودية', unit: 'ر.س' }, { id: 'EG', cur: 'EGP', name: 'مصر', unit: 'ج.م' }];
+  function localPrice(p, c) {
+    var v = p && p.prices && p.prices[c];
+    return v && Number(v.monthly) > 0 ? { monthly: Number(v.monthly), yearly: Number(v.yearly) || 0 } : null;
+  }
 
   function paintMain() {
     var m = document.getElementById('a-main');
@@ -1147,8 +1153,10 @@
     return '<tr>' +
       '<td class="a-plancell"><b>' + esc(p.name || p.id) + '</b><div class="a-cell-sub" title="' + esc((p.latin || '') + (p.blurb ? ' · ' + p.blurb : '')) + '">' + esc(p.latin || '') + (p.blurb ? ' · ' + esc(p.blurb) : '') + '</div></td>' +
       '<td><span class="a-code" dir="ltr">' + esc(p.id) + '</span></td>' +
-      '<td class="num" dir="ltr">' + cur + ' ' + num(p.monthly) + '</td>' +
-      '<td class="num" dir="ltr">' + cur + ' ' + num(p.yearly) + '</td>' +
+      '<td class="num" dir="ltr">' + cur + ' ' + num(p.monthly) +
+        PLAN_COUNTRIES.map(function (c) { var l = localPrice(p, c.id); return l ? '<div class="a-cell-sub">' + c.cur + ' ' + num(l.monthly) + '</div>' : ''; }).join('') + '</td>' +
+      '<td class="num" dir="ltr">' + cur + ' ' + num(p.yearly) +
+        PLAN_COUNTRIES.map(function (c) { var l = localPrice(p, c.id); return l ? '<div class="a-cell-sub">' + c.cur + ' ' + num(l.yearly) + '</div>' : ''; }).join('') + '</td>' +
       '<td class="num" dir="ltr">' + num(p.credits) + '</td>' +
       '<td class="num" dir="ltr">' + num(planSubs(p.id)) + '</td>' +
       '<td>' + (p.active ? badge('مفعّلة', 'ok') : badge('مؤرشفة')) + (p.featured ? ' ' + badge('مميّزة', 'accent') : '') + '</td>' +
@@ -1197,10 +1205,20 @@
           inp('name', 'الاسم بالعربية', 'text', 'الاحترافية', '', v.name) +
           inp('latin', 'الاسم اللاتيني', 'text', 'Pro', '', v.latin) +
           inp('blurb', 'سطر الوصف', 'text', 'للمتاجر الصغيرة', '', v.blurb) +
-          inp('monthly', 'السعر الشهري', 'number', '20', '', v.monthly, true) +
-          inp('yearly', 'السعر السنوي', 'number', '180', 'سعر السنة كاملة. يُحسب من الشهري والخصم، أو اكتبه فيُحسب الشهري.', v.yearly, true) +
-          inp('discount', 'خصم السنوي %', 'number', '25', 'لا يُحفظ: يُستنتج من السعرين، ويعيد حساب السنوي إذا غيّرته.', planDiscount(v), true) +
-          inp('currency', 'العملة', 'text', 'USD', 'ثلاثة أحرف، مثل USD أو EGP أو SAR.', v.currency, true) +
+          inp('monthly', 'السعر الشهري (باقي الدول)', 'number', '20', '', v.monthly, true) +
+          inp('yearly', 'السعر السنوي (باقي الدول)', 'number', '180', 'سعر السنة كاملة. يُحسب من الشهري والخصم، أو اكتبه فيُحسب الشهري.', v.yearly, true) +
+          inp('discount', 'خصم السنوي %', 'number', '25', 'لا يُحفظ: يُستنتج من السعرين، ويعيد حساب السنوي في كل الدول إذا غيّرته.', planDiscount(v), true) +
+          inp('currency', 'العملة (باقي الدول)', 'text', 'USD', 'ثلاثة أحرف، مثل USD.', v.currency, true) +
+        '</div>' +
+        '<p class="a-plan-note">سعر كل دولة بعملتها. اتركه فارغاً لتُعرض فيها أسعار باقي الدول؛ وتظهر الدولة في صفحة الأسعار حين يكون لكل خطة مدفوعة سعر فيها.</p>' +
+        '<div class="a-fields">' +
+          PLAN_COUNTRIES.map(function (c) {
+            var l = localPrice(v, c.id), k = c.id.toLowerCase();
+            return inp(k + '_monthly', 'الشهري في ' + c.name + ' (' + c.unit + ')', 'number', '', '', l ? l.monthly : '', true) +
+              inp(k + '_yearly', 'السنوي في ' + c.name + ' (' + c.unit + ')', 'number', '', '', l ? l.yearly : '', true);
+          }).join('') +
+        '</div>' +
+        '<div class="a-fields">' +
           inp('credits', 'الرصيد الشهري', 'number', '1200', 'كم رصيداً يحصل عليه المشترك كل شهر.', v.credits, true) +
           inp('sort', 'الترتيب', 'number', '1', 'الأصغر يظهر أولاً.', v.sort, true) +
         '</div>' +
@@ -1227,6 +1245,14 @@
     } else if (input.name === 'yearly') {
       if (el.yearly.value !== '' && y >= 0 && k > 0) el.monthly.value = round2(y / (12 * k));
     }
+    // each country's pair follows the same discount
+    PLAN_COUNTRIES.forEach(function (c) {
+      var mk = c.id.toLowerCase() + '_monthly', yk = c.id.toLowerCase() + '_yearly';
+      var lm = el[mk], ly = el[yk];
+      if (!lm || !ly) return;
+      if ((input.name === mk || input.name === 'discount') && lm.value !== '' && Number(lm.value) >= 0 && k >= 0) ly.value = round2(Number(lm.value) * 12 * k);
+      else if (input.name === yk && ly.value !== '' && Number(ly.value) >= 0 && k > 0) lm.value = round2(Number(ly.value) / (12 * k));
+    });
   }
 
   function planArgs(el) {
@@ -1240,7 +1266,13 @@
       p_features: (S.planEdit && Array.isArray(S.planEdit.features)) ? S.planEdit.features : [],
       p_featured: !!(el.elements.featured && el.elements.featured.checked),
       p_active: !!(el.elements.active && el.elements.active.checked),
-      p_sort: Math.round(Number(g('sort') || 0))
+      p_sort: Math.round(Number(g('sort') || 0)),
+      // an empty monthly price means no local price in that country
+      p_prices: PLAN_COUNTRIES.reduce(function (o, c) {
+        var k = c.id.toLowerCase(), m = Number(g(k + '_monthly') || 0);
+        if (m > 0) o[c.id] = { currency: c.cur, monthly: m, yearly: Number(g(k + '_yearly') || 0) };
+        return o;
+      }, {})
     };
   }
 
@@ -1847,7 +1879,7 @@
       }
     });
     shell.addEventListener('input', function (e) {
-      if (e.target.form && e.target.form.getAttribute('id') === 'a-plan-form' && /^(monthly|yearly|discount)$/.test(e.target.name)) { planCalc(e.target); return; }
+      if (e.target.form && e.target.form.getAttribute('id') === 'a-plan-form' && /^(monthly|yearly|discount|sa_monthly|sa_yearly|eg_monthly|eg_yearly)$/.test(e.target.name)) { planCalc(e.target); return; }
       if (e.target.id === 'a-sq') {
         S.sf.qRaw = e.target.value;
         S.sf.q = e.target.value.trim().toLowerCase();

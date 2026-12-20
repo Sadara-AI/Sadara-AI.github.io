@@ -1,12 +1,27 @@
 import { useState } from 'react'
 import { faqs, looks, models } from '../data'
 import { faqsEn } from '../en'
-import { money, usePlans, yearlySaving } from '../cloud'
+import { countryPriced, money, planPrice, useCountry, usePlans, type Country } from '../cloud'
 import { Accordion, PageHead } from '../components'
 import { Link, useLang, useT } from '../i18n'
 
 export { Home } from './home'
 export { UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './marketing2'
+
+// local currencies read as their usual short form in each language; dollars stay "$20"
+function priceText(n: number, cur: string, en: boolean): string {
+  const v = Math.round(n * 100) / 100
+  if (cur === 'SAR') return en ? `SAR ${v.toLocaleString('en-US')}` : `${v.toLocaleString('en-US')} ر.س`
+  if (cur === 'EGP') return en ? `EGP ${v.toLocaleString('en-US')}` : `${v.toLocaleString('en-US')} ج.م`
+  return money(n, cur)
+}
+// 1 صورة واحدة, 2 صورتان, 3 to 10 «N صور», 11 and up «N صورة»
+const imagesAr = (n: number) => (n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتان' : n <= 10 ? `${n} صور` : `${n} صورة`)
+const COUNTRIES: { id: Country | ''; ar: string; en: string }[] = [
+  { id: 'SA', ar: 'السعودية', en: 'Saudi Arabia' },
+  { id: 'EG', ar: 'مصر', en: 'Egypt' },
+  { id: '', ar: 'دول أخرى', en: 'Other countries' },
+]
 
 export function Pricing() {
   const [yearly, setYearly] = useState(false)
@@ -17,7 +32,15 @@ export function Pricing() {
   const payFaqs = faqList.filter((_, i) => faqs[i].group === 'الحساب والدفع' || faqs[i].group === 'الاستخدام')
   // plans come from the database (admin «الخطط»); the yearly badge follows their real prices
   const plans = usePlans()
-  const savings = plans.map(yearlySaving).filter((x) => x > 0)
+  // a country is offered once every paid plan has a price there; until then its visitors see the dollar prices
+  const [picked, choose] = useCountry()
+  const offered = COUNTRIES.filter((c) => !c.id || countryPriced(plans, c.id))
+  const country: Country | '' = picked && countryPriced(plans, picked) ? picked : ''
+  const priced = plans.map((p) => planPrice(p, country))
+  // what a new account gets: the starter plan's monthly credits, at 30 credits a standard image
+  const free = (plans.find((p) => p.id === 'starter') || { allowance: 150 }).allowance || 150
+  const freeImgs = Math.max(1, Math.floor(free / 30))
+  const savings = priced.map((x) => (x.monthly > 0 && x.yearTotal > 0 ? Math.max(0, Math.round((1 - x.yearTotal / (x.monthly * 12)) * 100)) : 0)).filter((x) => x > 0)
   const save = savings.length ? Math.max(...savings) : 0
   const saveLabel = !save ? '' : savings.every((x) => x === save) ? t(`وفّر ${save}%`, `Save ${save}%`) : t(`وفّر حتى ${save}%`, `Save up to ${save}%`)
   return (
@@ -33,16 +56,26 @@ export function Pricing() {
             <div className="row gap-8 small muted">
               <span>{t('الرصيد: الصورة القياسية 30 رصيداً · 4K ‏60 رصيداً', 'Credits: standard image 30 credits · 4K 60 credits')}</span>
             </div>
+            <div className="row gap-8 wrapflex">
+            {offered.length > 1 && (
+              <div className="toggle" role="group" aria-label={t('الدولة', 'Country')}>
+                {offered.map((c) => (
+                  <button key={c.id || 'other'} aria-pressed={country === c.id} onClick={() => choose(c.id)}>{t(c.ar, c.en)}</button>
+                ))}
+              </div>
+            )}
             <div className="toggle">
               <button aria-pressed={!yearly} onClick={() => setYearly(false)}>{t('شهرياً', 'Monthly')}</button>
               <button aria-pressed={yearly} onClick={() => setYearly(true)}>{t('سنوياً', 'Yearly')} {saveLabel && <em>{saveLabel}</em>}</button>
             </div>
+            </div>
           </div>
 
           <div className="plans">
-            {plans.map((p) => {
+            {plans.map((p, i) => {
               // the yearly price is shown per month, with the whole year under it
-              const price = yearly && p.yearTotal > 0 ? Math.round((p.yearTotal / 12) * 100) / 100 : p.monthly
+              const pp = priced[i]
+              const price = yearly && pp.yearTotal > 0 ? Math.round((pp.yearTotal / 12) * 100) / 100 : pp.monthly
               const tx = en ? p.en : p
               return (
                 <div key={p.id} className={`plan ${p.featured ? 'plan--featured' : ''}`}>
@@ -55,10 +88,10 @@ export function Pricing() {
                     {tx.blurb && <p className="small muted" style={{ marginTop: 4 }}>{tx.blurb}</p>}
                   </div>
                   <div className="plan__price">
-                    {price === 0 ? t('مجاناً', 'Free') : money(price, p.currency)}
+                    {price === 0 ? t('مجاناً', 'Free') : priceText(price, pp.currency, en)}
                     {price > 0 && <small>{t('/ شهر', '/ month')}</small>}
                   </div>
-                  {price > 0 && yearly && p.yearTotal > 0 && <div className="tiny muted" style={{ marginTop: -8 }}>{t(`تُدفع سنوياً (${money(p.yearTotal, p.currency)})`, `Billed yearly (${money(p.yearTotal, p.currency)})`)}</div>}
+                  {price > 0 && yearly && pp.yearTotal > 0 && <div className="tiny muted" style={{ marginTop: -8 }}>{t(`تُدفع سنوياً (${priceText(pp.yearTotal, pp.currency, false)})`, `Billed yearly (${priceText(pp.yearTotal, pp.currency, true)})`)}</div>}
                   <div className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{tx.credits}</div>
                   <ul className="checklist" style={{ flex: 1 }}>
                     {tx.features.map((f) => <li key={f}>{f}</li>)}
@@ -73,10 +106,10 @@ export function Pricing() {
 
           <div className="notice" style={{ marginTop: 22 }}>
             {en ? (
-              <><b>Free trial:</b> one free image when you sign up, on the Starter plan.
+              <><b>Free trial:</b> one free image on the home page without an account, then {freeImgs} free {freeImgs === 1 ? 'image' : 'images'} ({free} credits) when you sign up, on the Starter plan.
               No card needed, and no commitment.</>
             ) : (
-              <><b>تجربة مجانية:</b> صورة واحدة مجاناً عند التسجيل، على باقة المبتدئة.
+              <><b>تجربة مجانية:</b> صورة مجانية من الصفحة الرئيسية بدون حساب، ثم {imagesAr(freeImgs)} مجاناً ({free} رصيداً) عند التسجيل، على باقة المبتدئة.
             لا نطلب بطاقة، ولا يوجد أي التزام.</>
             )}
           </div>

@@ -54,7 +54,8 @@ The vanilla runtime has these parts:
 src/App.tsx          routes
 src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() (plan code and credits, cached 30s),
                      usePlans() + planInfo() (the plans from public.plans, data.ts as the fallback; used by /pricing,
-                     billing and the sidebar), local UI prefs (sadara.prefs, sadara.store),
+                     billing and the sidebar), planPrice() + useCountry() (a plan's price in SA/EG from plans.prices,
+                     set in /admin «الخطط»; a country shows on /pricing only when every paid plan has a price there), local UI prefs (sadara.prefs, sadara.store),
                      storeDomain(), isHttps(), fmtDate()
 src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pairs, tNow(), Link/NavLink/Navigate/useNav
                      that keep the /en prefix, localPath(), LangSwitch, DocLang (html lang/dir)
@@ -81,6 +82,9 @@ functions/auth/google/*.js   Cloudflare Pages Functions for "Continue with Googl
                      cookie, redirect to Google) and callback (code -> ID token with the Pages secret GOOGLE_CLIENT_SECRET,
                      handed to /login#sd_google; cloud.js signs in with signInWithIdToken). Without the secret, or on any
                      other host (localhost), the button uses Supabase's own Google sign-in.
+functions/api/country.js   Pages Function: the visitor's country code from Cloudflare, so /pricing opens on Saudi
+                     (SAR), Egyptian (EGP) or the plan's own (dollar) prices; useCountry() in cloud.ts, with a
+                     time-zone guess on localhost and the visitor's own pick kept in sadara.country.
 supabase/functions/generate/index.ts   the live `generate` Edge Function (prompt, casting list CAST, credit cost).
                      Keep it identical to what is deployed; its CAST keys must match the model ids in src/data.ts.
 supabase/sql/         SQL run by hand in Supabase > SQL Editor, dated, kept as the record of each database change
