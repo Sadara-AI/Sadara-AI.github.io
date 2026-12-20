@@ -1212,6 +1212,8 @@ body:has(.lb) { overflow: hidden; }
 .bill__h { font-family: var(--body); font-size: 1rem; font-weight: 600; margin: 28px 0 12px; }
 .bill__plus { color: var(--pine); font-variant-numeric: tabular-nums; }
 .bill__minus { color: var(--clay-2); font-variant-numeric: tabular-nums; }
+.bill__note { color: var(--clay-2); }
+.bill__sub { display: block; margin-top: 2px; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) { .bill { grid-template-columns: 1fr; } }
 @media (max-width: 420px) { .bill__bal { grid-template-columns: 1fr 1fr; } .bill__bal div:first-child { grid-column: 1 / -1; } }
 

@@ -1460,7 +1460,12 @@ export function Settings() {
 /* billing                                                             */
 /* ------------------------------------------------------------------ */
 
-type Move = { id: string; delta: number; label: string; date: string | null }
+/** One line of «حركة الرصيد»: a whole photo session (every image's charge and refund together) or a single entry. */
+type Move = {
+  id: string; delta: number; label: string; date: string | null
+  session: string | null; images: number; failed: number; charged: number; refunded: number
+  thumb: string | null; model: string | null; background: string | null; quality: string | null
+}
 
 /** Turns a ledger reason code into Arabic; unknown codes fall back to add/charge. */
 function moveLabel(raw: unknown, delta: number) {
@@ -1481,6 +1486,7 @@ export function Billing() {
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
   const [usedMonth, setUsedMonth] = useState(0)
+  const nav = useNav()
   const [pick, setPick] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const t = useT()
@@ -1488,33 +1494,43 @@ export function Billing() {
   const lang = useLang()
   const fd = useFmtDate()
 
+  // one page of the history, grouped by session on the server (my_credit_history), plus this month's net spend
   useEffect(() => {
     if (cl.status === 'out') { setMoves([]); setTotal(0); return }
     if (cl.status !== 'in') return
-    const from = page * LEDGER_PAGE
-    cl.sb.from('credit_ledger').select('*', { count: 'exact' }).eq('user_id', cl.user!.id)
-      .order('created_at', { ascending: false }).range(from, from + LEDGER_PAGE - 1)
-      .then((r: { error?: unknown; data?: Record<string, unknown>[]; count?: number | null }) => {
-        if (r.error) { setMoves([]); return }
-        const rows = r.data || []
+    const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0)
+    cl.sb.rpc('my_credit_history', { p_offset: page * LEDGER_PAGE, p_limit: LEDGER_PAGE, p_since: start.toISOString() })
+      .then(async (r: { error?: unknown; data?: { total?: number; used_since?: number; rows?: Record<string, unknown>[] } | null }) => {
+        if (r.error || !r.data) { setMoves([]); return }
+        const rows = r.data.rows || []
+        // thumbnails live in the private bucket: sign the paths for an hour, as «صوري» does
+        const paths = rows.map((m) => String(m.thumb || '')).filter((u) => u && !isHttps(u))
+        const signed: Record<string, string> = {}
+        if (paths.length) {
+          try {
+            const sg = await cl.sb.storage.from('generated').createSignedUrls(paths, 3600)
+            ;(sg.data || []).forEach((x: { path?: string; signedUrl?: string }) => { if (x.path && x.signedUrl) signed[x.path] = x.signedUrl })
+          } catch { /* the row keeps its camera icon */ }
+        }
         // a page that emptied (rows removed elsewhere) steps back instead of showing nothing
         if (!rows.length && page > 0) { setPage((x) => Math.max(0, x - 1)); return }
-        setTotal(typeof r.count === 'number' ? r.count : 0)
+        setTotal(Number(r.data.total) || 0)
+        setUsedMonth(Math.max(0, Number(r.data.used_since) || 0))
         setMoves(rows.map((m, i) => {
-          const delta = Number(m.delta) || 0
-          return { id: String(m.id ?? i), delta, label: moveLabel(m.reason ?? m.kind ?? m.source ?? m.note, delta), date: (m.created_at as string) || null }
+          const delta = Number(m.net) || 0
+          const raw = String(m.thumb || '')
+          const thumb = isHttps(raw) ? raw : signed[raw] || null
+          return {
+            id: String(m.id ?? i), delta, label: moveLabel(m.reason, delta), date: (m.at as string) || null,
+            session: m.session_id ? String(m.session_id) : null,
+            images: Number(m.images) || 0, failed: Number(m.failed) || 0,
+            charged: Number(m.charged) || 0, refunded: Number(m.refunded) || 0, thumb,
+            model: m.model ? String(m.model) : null, background: m.background ? String(m.background) : null,
+            quality: m.quality ? String(m.quality) : null,
+          }
         }))
-      })
+      }, () => setMoves([]))
   }, [cl, page])
-
-  // this month's spend is its own sum: the table only holds one page of rows now
-  useEffect(() => {
-    if (cl.status !== 'in' || !cl.sb) return
-    const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0)
-    cl.sb.from('credit_ledger').select('delta').eq('user_id', cl.user!.id).lt('delta', 0).gte('created_at', start.toISOString()).limit(1000)
-      .then((r: { data?: { delta?: number }[] }) => { setUsedMonth((r.data || []).reduce((a, m) => a - Number(m.delta || 0), 0)) })
-      .catch(() => { /* the header figure stays as it was */ })
-  }, [cl])
 
   const plans = usePlans()
   const cur = planInfo(acct?.plan || 'free', plans)
@@ -1605,15 +1621,38 @@ export function Billing() {
           <div className="table__empty"><b>{t('لا حركات رصيد بعد', 'No credit activity yet')}</b><span>{t('كل إضافة أو خصم من رصيدك يظهر هنا.', 'Every credit added to or taken from your balance shows here.')}</span></div>
         ) : (
           <table className="table">
-            <thead><tr><th>{t('التاريخ', 'Date')}</th><th>{t('البيان', 'Description')}</th><th style={{ textAlign: 'end' }}>{t('الرصيد', 'Credits')}</th></tr></thead>
+            <thead><tr><th>{t('البيان', 'Description')}</th><th className="hide-sm">{t('التاريخ', 'Date')}</th><th style={{ textAlign: 'end' }}>{t('الرصيد', 'Credits')}</th></tr></thead>
             <tbody>
-              {moves.map((m) => (
-                <tr key={m.id}>
-                  <td className="muted small">{fd(m.date)}</td>
-                  <td>{tx(m.label)}</td>
-                  <td style={{ textAlign: 'end' }}><b className={m.delta >= 0 ? 'bill__plus' : 'bill__minus'} dir="ltr">{m.delta > 0 ? '+' : ''}{m.delta}</b></td>
-                </tr>
-              ))}
+              {moves.map((m) => {
+                const href = m.session ? `/app/gallery?session=${m.session}` : ''
+                const who = m.model ? models.find((x) => x.id === m.model) : null
+                const facts = [who ? t(who.name) : '', m.background ? tx(m.background) : '', m.quality || ''].filter(Boolean).join(' · ')
+                return (
+                  <tr key={m.id} className={href ? 'dshoot-row' : undefined}
+                    onClick={href ? (e) => { if (!(e.target as HTMLElement).closest('a')) nav(href) } : undefined}>
+                    <td>
+                      <div className="dshoot">
+                        <span className="dshoot__thumb">{m.thumb ? <img src={m.thumb} alt="" loading="lazy" /> : <Ico name={href ? 'camera' : m.delta >= 0 ? 'plus' : 'minus'} />}</span>
+                        <span className="dshoot__txt">
+                          {href
+                            ? <b><Link to={href} className="dshoot__link">{t('جلسة تصوير', 'Photo session')} · {nImages(m.images, lang)}</Link></b>
+                            : <b>{tx(m.label)}</b>}
+                          {facts && <small>{facts}</small>}
+                          {m.refunded > 0 && <small className="bill__note">{m.failed > 0
+                            ? t(`تعذّر ${m.failed === 1 ? 'إنشاء صورة واحدة' : m.failed === 2 ? 'إنشاء صورتين' : `إنشاء ${m.failed} صور`}، واسترجعنا ${m.refunded} رصيداً`, `${m.failed} failed, ${m.refunded} credits refunded`)
+                            : t(`لم تكتمل، واسترجعنا ${m.refunded} رصيداً`, `Did not finish, ${m.refunded} credits refunded`)}</small>}
+                          <small className="show-sm"><bdi>{fd(m.date)}</bdi></small>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="hide-sm muted small" style={{ whiteSpace: 'nowrap' }}>{fd(m.date)}</td>
+                    <td style={{ textAlign: 'end' }}>
+                      <b className={m.delta >= 0 ? 'bill__plus' : 'bill__minus'} dir="ltr">{m.delta > 0 ? '+' : ''}{m.delta}</b>
+                      {m.refunded > 0 && m.charged > 0 && <small className="bill__sub" dir="ltr">−{m.charged} / +{m.refunded}</small>}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}

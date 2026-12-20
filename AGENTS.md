@@ -70,7 +70,7 @@ src/styles.css       design tokens and every component class
 src/data.ts          demo models / looks / products / faqs / posts, and the fallback plans (the live ones are
                      public.plans, edited in /admin «الخطط»)
 src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard),
-                     workspace (billing: real plan, credits and credit_ledger history; products (list/grid, confirmed delete)
+                     workspace (billing: real plan, credits, and the credit history grouped per session by the my_credit_history RPC, each row linking to that session; products (list/grid, confirmed delete)
                      + Shopify import, my images + viewer + one session's page, settings: account, password,
                      integrations, language, security; Identity page: store identity saved to the account), studio (the 4-step
                      wizard; a shoot is one session row; each pose is a job inside it, 3 at a time, with its own tile and retry)
