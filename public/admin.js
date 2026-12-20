@@ -614,7 +614,7 @@
             '<button class="a-step" data-act="credits" data-delta="-50" aria-label="خصم 50 رصيد">' + ico('minus') + '</button>' +
             '<b dir="ltr">' + num(credits) + '</b>' +
             '<button class="a-step" data-act="credits" data-delta="50" aria-label="إضافة 50 رصيد">' + ico('plus') + '</button>' +
-          '</span>' + (pend.delta ? '<small class="a-delta" dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</small>' : '') + '</td>' +
+          '</span>' + (pend.delta ? '<small class="a-delta"><bdi dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</bdi>' + (pend.fromPlan ? ' رصيد الخطة' : '') + '</small>' : '') + '</td>' +
           '<td>' + (u.role === 'admin' ? badge('مالك', 'accent') : '<span class="a-dim">' + esc(u.role || 'user') + '</span>') + '</td>' +
           '<td class="a-dim">' + when(u.created_at) + '</td>' +
           '<td>' + badge(suspended ? 'موقوف' : 'نشط', suspended ? 'err' : 'ok') + (pend.status ? '<small class="a-delta">معلّق</small>' : '') + '</td>' +
@@ -752,10 +752,22 @@
       var next = el.getAttribute('data-status');
       if (next === user.status) delete p.status; else p.status = next;
     } else if (act === 'plan') {
-      if (el.value === user.plan) delete p.plan; else p.plan = el.value;
+      // a new plan brings its monthly credits: the balance becomes that plan's allowance (still adjustable with ±50
+      // before saving); going back to the current plan drops the change
+      if (el.value === user.plan) { delete p.plan; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
+      else {
+        p.plan = el.value;
+        var info = (S.plans || []).filter(function (x) { return x.id === el.value; })[0];
+        if (info && info.credits != null) {
+          p.delta = Math.round(Number(info.credits) || 0) - Number(user.credits || 0);
+          p.fromPlan = true;
+          if (!p.delta) delete p.delta;
+        } else toast('تعذّر قراءة رصيد الخطة، فلم يتغيّر الرصيد. عدّله يدوياً.', 'err');
+      }
     } else {
       p.delta = (p.delta || 0) + parseInt(el.getAttribute('data-delta'), 10);
       if (!p.delta) delete p.delta;
+      delete p.fromPlan;
     }
     paintUsers();
   }
@@ -1726,6 +1738,7 @@
     renderShell();
     window.scrollTo(0, 0);
     if (S.view === 'users' && S.users === null) loadUsers();
+    if (S.view === 'users' && !S.plans) loadPlans();
     if (S.view === 'plans' && !S.plans) loadPlans();
     if (S.view === 'accounts') loadAccounts();
   });
@@ -1782,6 +1795,7 @@
             S.view = fromHash();
             renderShell();
             loadUsers();
+            if (!S.plans) loadPlans();
             loadOr();
           });
         }).catch(function () { renderLogin('تعذر قراءة البيانات.'); });
