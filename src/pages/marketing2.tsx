@@ -11,7 +11,7 @@ export function UseCases() {
     { t: L('الفساتين والسهرة', 'Dresses and eveningwear'), d: L('ساتان ومخمل وتفاصيل دقيقة تحتاج إضاءة تحفظ لمعة القماش.', 'Satin, velvet and fine details that need lighting which keeps the sheen of the fabric.'), img: '/img/look-05.jpg' },
     { t: L('الملابس الرجالية', 'Menswear'), d: L('قمصان وأثواب وبدلات، بوقفات مستقيمة وكادر رسمي.', 'Shirts, thobes and suits, with upright poses and formal framing.'), img: '/img/look-polo.jpg' },
     { t: L('ملابس الأطفال', 'Kidswear'), d: L('مقاسات صغيرة ووضعيات هادئة، دون الحاجة إلى جلسة تصوير مع طفل.', 'Small sizes and calm poses, with no need for a photo session with a child.'), img: '/img/look-07.jpg' },
-    { t: L('الرياضة والأداء', 'Sports and performance'), d: L('أقمشة تقنية تحتاج وضوحاً في الخطوط والقصّات.', 'Technical fabrics that need clear lines and cuts.'), img: '/img/look-06.jpg' },
+    { t: L('الرياضة والأداء', 'Sports and performance'), d: L('أقمشة تقنية تحتاج وضوحاً في الخطوط والقصّات.', 'Technical fabrics that need clear lines and cuts.'), img: '/img/look-sport.jpg' },
     { t: L('الكتالوج الموسمي', 'Seasonal catalog'), d: L('تشكيلة كاملة بنفس الهوية في يوم واحد، لا في شهر.', 'A full collection in the same style in one day, not one month.'), img: '/img/look-04.jpg' },
   ]
   return (
@@ -172,7 +172,7 @@ export function About() {
           </div>
           )}
           <div>
-            <div className="plate plate--3x4"><img src="/img/look-02.jpg" alt={t('من تصوير الاستوديو', 'Shot in the studio')} loading="lazy" decoding="async" /></div>
+            <div className="plate plate--3x4"><img src="/img/model-10.jpg" alt={t('عارض بثوب وشماغ من تصوير الاستوديو', 'A model in a thobe and shemagh, shot in the studio')} loading="lazy" decoding="async" /></div>
             <div className="stats" style={{ marginTop: 16, gridTemplateColumns: '1fr 1fr' }}>
               {statList.slice(0, 2).map((s) => <div className="stat" key={s.l}><b>{s.n}</b><span>{s.l}</span></div>)}
             </div>

@@ -31,11 +31,11 @@ export type Product = {
 }
 
 export const models: Model[] = [
-  { id: 'm1', gender: 'f', name: 'ليان', country: 'السعودية', group: 'نساء', img: '/img/model-01.jpg', height: '172 سم', note: 'فساتين سهرة وساتان' },
+  { id: 'm1', gender: 'f', name: 'ليان', country: 'السعودية', group: 'نساء', img: '/img/model-01b.jpg', height: '172 سم', note: 'فساتين سهرة وساتان' },
   { id: 'm2', gender: 'f', name: 'مريم', country: 'مصر', group: 'نساء', img: '/img/model-04.jpg', height: '168 سم', note: 'عبايات وأزياء محتشمة' },
   { id: 'm3', gender: 'f', name: 'هيا', country: 'الكويت', group: 'نساء', img: '/img/model-05.jpg', height: '174 سم', note: 'كتان وأطقم صيفية' },
   { id: 'm4', gender: 'f', name: 'دانة', country: 'الإمارات', group: 'نساء', img: '/img/model-07.jpg', height: '175 سم', note: 'مخمل وإطلالات مسائية' },
-  { id: 'm5', gender: 'f', name: 'نور', country: 'الأردن', group: 'نساء', img: '/img/model-08.jpg', height: '165 سم', note: 'ملابس رياضية وأداء' },
+  { id: 'm5', gender: 'f', name: 'نور', country: 'الأردن', group: 'نساء', img: '/img/model-08b.jpg', height: '165 سم', note: 'ملابس رياضية وأداء' },
   { id: 'm6', gender: 'm', name: 'فيصل', country: 'قطر', group: 'رجال', img: '/img/model-02.jpg', height: '176 سم', note: 'أثواب وبشوت' },
   { id: 'm7', gender: 'm', name: 'عمر', country: 'مصر', group: 'رجال', img: '/img/model-06.jpg', height: '178 سم', note: 'تيشيرتات وبولو' },
   { id: 'm8', gender: 'f', name: 'جنى', country: 'السعودية', group: 'أطفال', img: '/img/model-03.jpg', height: '115 سم', note: 'فساتين بناتي 6-9 سنوات' },
@@ -47,11 +47,11 @@ export const models: Model[] = [
 
 export const looks: Look[] = [
   { id: 'l1', title: 'إطلالة حجرية دافئة', bg: 'خلفية حجرية', garment: 'عباية سوداء مطرزة', img: '/img/look-abaya.jpg', tag: 'الأكثر استخداماً' },
-  { id: 'l2', title: 'إطلالة خارجية نهارية', bg: 'شارع نهاري', garment: 'فستان ساتان كريمي', img: '/img/look-02.jpg' },
+  { id: 'l2', title: 'إطلالة ساتان', bg: 'استوديو بيج', garment: 'فستان ساتان كريمي', img: '/img/look-satin.jpg' },
   { id: 'l3', title: 'إطلالة رجالية', bg: 'جدار خرساني', garment: 'بولو بيكيه زيتي', img: '/img/look-polo.jpg' },
   { id: 'l4', title: 'إطلالة رملية', bg: 'كثبان رملية', garment: 'طقم كتان بيج', img: '/img/look-04.jpg' },
   { id: 'l5', title: 'إطلالة مسائية', bg: 'استوديو داكن', garment: 'فستان مخمل عنّابي', img: '/img/look-05.jpg' },
-  { id: 'l6', title: 'إطلالة رياضية', bg: 'صالة رياضية', garment: 'طقم رياضي رمادي', img: '/img/look-06.jpg' },
+  { id: 'l6', title: 'إطلالة رياضية', bg: 'استوديو رمادي', garment: 'طقم رياضي رمادي', img: '/img/look-sport.jpg' },
   { id: 'l7', title: 'إطلالة أطفال', bg: 'استوديو بيج', garment: 'تيشيرت أطفال', img: '/img/look-07.jpg' },
   { id: 'l8', title: 'إطلالة محتشمة', bg: 'جدار طيني', garment: 'طقم تراكوتا', img: '/img/look-08.jpg' },
 ]

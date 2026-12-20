@@ -435,7 +435,7 @@ export function Home() {
           </div>
           <div>
             <span className="eyebrow">{t('هوية المتجر', 'Store identity')}</span>
-            <h2 style={{ marginTop: 12 }}>{t('اضبط الهوية مرة واحدة وتبقى', 'Set your identity once, and it sticks')}</h2>
+            <h2 style={{ marginTop: 12 }}>{t('حدّد أسلوب متجرك مرة واحدة، وتلتزم به كل الصور', 'Set your store\'s style once, and every image follows it')}</h2>
             <p className="lead" style={{ marginTop: 12 }}>
               {t('ثبّت العارض والخلفية والكادر في «هوية المتجر»، ليتبع كل منتج جديد نفس الأسلوب. الشبكة كلها تبدو كعلامة واحدة، لا كصور من مصادر مختلفة.',
               'Lock the model, background and framing in Store identity, so every new product follows the same style. Your whole grid looks like one brand, not photos from different sources.')}

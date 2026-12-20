@@ -66,6 +66,7 @@ export const EN_DICT: Record<string, string> = {
   // look titles
   'إطلالة حجرية دافئة': 'Warm stone look',
   'إطلالة خارجية نهارية': 'Daytime outdoor look',
+  'إطلالة ساتان': 'Satin look',
   'إطلالة رجالية': "Men's look",
   'إطلالة رملية': 'Desert look',
   'إطلالة مسائية': 'Evening look',
