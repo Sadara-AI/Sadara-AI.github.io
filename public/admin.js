@@ -12,6 +12,7 @@
     { id: 'users', label: 'المستخدمون', icon: 'users' },
     { id: 'sessions', label: 'الجلسات', icon: 'camera' },
     { id: 'plans', label: 'الخطط', icon: 'receipt' },
+    { id: 'accounts', label: 'الحسابات', icon: 'coins' },
     { id: 'settings', label: 'الإعدادات', icon: 'settings' }
   ];
 
@@ -294,6 +295,7 @@
   function view() {
     if (S.view === 'users') return viewUsers();
     if (S.view === 'plans') return viewPlans();
+    if (S.view === 'accounts') return viewAccounts();
     if (S.view === 'sessions') return viewSessions();
     if (S.view === 'settings') return viewSettings();
     return viewOverview();
@@ -1067,6 +1069,222 @@
     });
   }
 
+  /* ---------- accounts: one month of the studio's money, as far as it is actually recorded ---------- */
+  var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+  function monthKey(d) {
+    var x = d ? new Date(d) : new Date();
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0');
+  }
+  function monthLabel(key) {
+    var p = String(key || '').split('-');
+    return (MONTHS_AR[Number(p[1] || 1) - 1] || '') + ' ' + (p[0] || '');
+  }
+  function money(v, cur) { return (cur || 'USD') + ' ' + num(Math.round(Number(v || 0) * 100) / 100); }
+
+  function loadAccounts() {
+    if (!U.sb()) return;
+    if (!S.accMonth) S.accMonth = monthKey();
+    return U.sb().rpc('admin_accounts_month', { p_month: S.accMonth + '-01' }).then(function (r) {
+      if (r.error) { S.acc = null; S.accErr = r.error.message; }
+      else { S.acc = r.data || {}; S.accErr = ''; }
+      if (S.view === 'accounts') paintMain();
+    });
+  }
+
+  // subscribers and subscription value are counted here from the same user list the plans page uses,
+  // so a free account counts under المبتدئة on both screens
+  function accPlanRows() {
+    var plans = (S.acc && S.acc.plans) || [];
+    var users = S.users || [];
+    return plans.map(function (p) {
+      var ids = p.id === 'starter' ? ['starter', 'free'] : [p.id];
+      var n = users.filter(function (u) {
+        return ids.indexOf(u.plan) > -1 && String(u.status || 'active') !== 'suspended';
+      }).length;
+      var monthly = Number(p.monthly || 0);
+      return { id: p.id, name: p.name || p.id, monthly: monthly, currency: (p.currency || 'USD').toUpperCase(), subscribers: n, value: n * monthly };
+    });
+  }
+  function accTotals(rows) {
+    var out = [];
+    rows.forEach(function (p) {
+      var row = out.filter(function (x) { return x.currency === p.currency; })[0];
+      if (!row) { row = { currency: p.currency, value: 0, subscribers: 0 }; out.push(row); }
+      row.value += p.value; row.subscribers += p.subscribers;
+    });
+    return out;
+  }
+  function expByCurrency(list) {
+    var out = [];
+    (list || []).forEach(function (e) {
+      var c = String(e.currency || 'USD').toUpperCase();
+      var row = out.filter(function (x) { return x.currency === c; })[0];
+      if (!row) { row = { currency: c, total: 0, count: 0 }; out.push(row); }
+      row.total += Number(e.amount || 0); row.count += 1;
+    });
+    out.sort(function (a, b) { return b.total - a.total; });
+    return out;
+  }
+
+  function accValueCard() {
+    var rows = accPlanRows();
+    var totals = accTotals(rows);
+    var body = rows.length
+      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>الخطة</th><th>المشتركون</th><th>السعر الشهري</th><th>قيمة الاشتراكات شهرياً</th></tr></thead><tbody>' +
+        rows.map(function (p) {
+          return '<tr><td><b>' + esc(p.name) + '</b><div class="a-cell-sub"><span class="a-code" dir="ltr">' + esc(p.id) + '</span></div></td>' +
+            '<td class="num" dir="ltr">' + num(p.subscribers) + '</td>' +
+            '<td class="num" dir="ltr">' + money(p.monthly, p.currency) + '</td>' +
+            '<td class="num" dir="ltr">' + money(p.value, p.currency) + '</td></tr>';
+        }).join('') +
+        totals.map(function (t) {
+          return '<tr><td><b>إجمالي قيمة الاشتراكات الحالية</b></td><td class="num" dir="ltr">' + num(t.subscribers) + '</td><td></td>' +
+            '<td class="num" dir="ltr"><b>' + money(t.value, t.currency) + '</b></td></tr>';
+        }).join('') +
+        '</tbody></table></div>'
+      : empty('receipt', 'لا خطط في الجدول', 'أضف الخطط من صفحة الخطط، وستظهر قيمتها هنا.');
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('coins') + 'قيمة الاشتراكات الحالية</h2></div>' +
+      '<div class="a-card__flush">' + body + '</div>' +
+      '<div class="a-card__foot a-muted">قيمة الاشتراكات بسعر قائمة الخطط للحسابات القائمة الآن. ليست نقداً محصّلاً ولا مدفوعاً.</div></section>';
+  }
+
+  function accCreditsCard() {
+    var spent = Number((S.acc && S.acc.credits_spent) || 0);
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('activity') + 'الرصيد في ' + esc(monthLabel(S.accMonth)) + '</h2></div>' +
+      '<div class="a-card__pad"><div class="a-stats">' +
+        '<div class="a-stat"><div class="a-stat__top"><span class="a-stat__label">الرصيد المستهلك</span><span class="a-stat__ico">' + ico('activity') + '</span></div>' +
+        '<div class="a-stat__value" dir="ltr">' + num(spent) + '</div>' +
+        '<div class="a-stat__sub">وحدات رصيد استُهلكت في الشهر: مهام مكتملة ولم تُسترد.</div></div>' +
+        '<div class="a-stat"><div class="a-stat__top"><span class="a-stat__label">الرصيد المبيع</span><span class="a-stat__ico">' + ico('coins') + '</span></div>' +
+        '<div class="a-stat__value" dir="ltr">—</div>' +
+        '<div class="a-stat__sub">غير متتبَّع: لا يوجد جدول مدفوعات يسجّل ما دُفع مقابل الرصيد.</div></div>' +
+      '</div></div></section>';
+  }
+
+  function expRow(e) {
+    var id = String(e.id || '');
+    return '<tr><td class="num" dir="ltr">' + esc(e.spent_on || '') + '</td>' +
+      '<td><b>' + esc(e.label || '') + '</b>' + (e.note ? '<div class="a-cell-sub">' + esc(e.note) + '</div>' : '') + '</td>' +
+      '<td class="num" dir="ltr">' + money(e.amount, String(e.currency || 'USD').toUpperCase()) + '</td>' +
+      '<td><button class="a-btn a-btn--sm a-btn--ghost" data-act="exp-edit" data-id="' + esc(id) + '">تعديل</button> ' +
+      '<button class="a-btn a-btn--sm a-btn--danger-ghost" data-act="exp-delete" data-id="' + esc(id) + '">حذف</button></td></tr>';
+  }
+
+  function accExpenseCard() {
+    var list = (S.acc && S.acc.expenses) || [];
+    var totals = expByCurrency(list);
+    var body = list.length
+      ? '<div class="a-tablewrap"><table class="a-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th></th></tr></thead><tbody>' +
+        list.map(expRow).join('') + '</tbody></table></div>'
+      : empty('receipt', 'لا مصروفات مسجّلة في هذا الشهر', 'سجّل أول مصروف، وسيظهر هنا وفي ملف CSV.');
+    var totalsLine = totals.length
+      ? '<div class="a-card__foot"><div class="a-fields">' + totals.map(function (t) {
+          return '<div class="a-field"><span>إجمالي المصروفات</span><b dir="ltr">' + money(t.total, t.currency) + '</b><small class="a-muted">' + num(t.count) + ' بند</small></div>';
+        }).join('') + '</div></div>'
+      : '';
+    return '<section class="a-card"><div class="a-card__head"><h2 class="a-h2">' + ico('receipt') + 'المصروفات المسجّلة</h2>' +
+      '<button class="a-btn a-btn--primary a-btn--sm" data-act="exp-new">' + ico('plus') + 'مصروف جديد</button></div>' +
+      '<div class="a-card__flush">' + body + '</div>' + totalsLine +
+      (S.expEdit ? expForm(S.expEdit) : '') + '</section>';
+  }
+
+  function expForm(e) {
+    var editing = !!(e && e.id);
+    var v = e || { spent_on: (S.accMonth || monthKey()) + '-01', label: '', amount: '', currency: 'EGP', note: '' };
+    return '<div class="a-card__pad"><form class="a-form a-settings" id="a-exp-form" novalidate>' +
+      '<div class="a-fields">' +
+        inp('spent_on', 'التاريخ', 'date', '', '', v.spent_on, true) +
+        inp('label', 'البند', 'text', 'اشتراك استضافة', '', v.label) +
+        inp('amount', 'المبلغ', 'number', '0', '', v.amount, true) +
+        inp('currency', 'العملة', 'text', 'EGP', 'ثلاثة أحرف، مثل EGP أو USD أو SAR.', v.currency, true) +
+        inp('note', 'ملاحظة', 'text', 'اختياري', '', v.note) +
+      '</div>' +
+      '<div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ المصروف</button>' +
+        '<button class="a-btn a-btn--ghost" type="button" data-act="exp-cancel">إلغاء</button></div>' +
+    '</form></div>';
+  }
+
+  function viewAccounts() {
+    var head = pageHead('الحسابات',
+      'شهر واحد من حسابات الاستوديو: قيمة الاشتراكات الحالية، الرصيد المستهلك، والمصروفات المسجّلة.',
+      '<input class="a-input" type="month" id="a-acc-month" value="' + esc(S.accMonth || monthKey()) + '" dir="ltr" />' +
+      '<button class="a-btn a-btn--secondary" data-act="acc-csv">' + ico('receipt') + 'تنزيل CSV</button>');
+    var note = '<div class="a-alert a-alert--info" role="note">' + ico('alert') +
+      '<span>المقبوضات النقدية وصافي الربح غير متتبَّعين بعد: لا يوجد جدول مدفوعات ولا بيانات تسوية، والاشتراك السنوي يُحصّل مرة واحدة. تظهر هذه الأرقام عند تفعيل الدفع.</span></div>';
+    if (S.acc === null || S.acc === undefined) {
+      if (!S.accErr) loadAccounts();
+      return head + note + '<div class="a-loading"><span class="a-spin a-spin--lg"></span>جارٍ التحميل...</div>';
+    }
+    if (S.accErr) return head + note + '<div class="a-alert" role="alert">' + ico('alert') + '<span>' + esc(S.accErr) + '</span></div>';
+    return head + note + accValueCard() + accCreditsCard() + accExpenseCard();
+  }
+
+  function expArgs(el) {
+    var g = function (k) { return el.elements[k] ? el.elements[k].value.trim() : ''; };
+    return {
+      p_id: (S.expEdit && S.expEdit.id) || null,
+      p_spent_on: g('spent_on'),
+      p_label: g('label'),
+      p_amount: Number(g('amount') || 0),
+      p_currency: (g('currency') || 'EGP').toUpperCase(),
+      p_note: g('note') || null
+    };
+  }
+  function saveExpense(el) {
+    var btn = el.querySelector('button[type=submit]');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="a-spin"></span>جارٍ الحفظ...'; }
+    var a = expArgs(el);
+    U.sb().rpc('admin_expense_save', a).then(function (r) {
+      if (btn) { btn.disabled = false; btn.innerHTML = ico('check') + 'حفظ المصروف'; }
+      if (r.error) { toast('تعذّر حفظ المصروف: ' + r.error.message, 'err'); return; }
+      toast('حُفظ المصروف');
+      S.expEdit = null;
+      loadAccounts();
+    }).catch(function () {
+      if (btn) { btn.disabled = false; btn.innerHTML = ico('check') + 'حفظ المصروف'; }
+      toast('تعذّر حفظ المصروف.', 'err');
+    });
+  }
+  function deleteExpense(id) {
+    U.sb().rpc('admin_expense_delete', { p_id: id }).then(function (r) {
+      if (r.error) { toast('تعذّر حذف المصروف: ' + r.error.message, 'err'); return; }
+      toast('حُذف المصروف');
+      S.expEdit = null;
+      loadAccounts();
+    });
+  }
+
+  function csvCell(v) {
+    var s = String(v === null || v === undefined ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function accountsCsv() {
+    var m = S.accMonth || monthKey();
+    var rows = [['month', 'section', 'plan_id', 'plan_name', 'subscribers', 'monthly_price', 'currency', 'subscription_value']];
+    accPlanRows().forEach(function (p) { rows.push([m, 'plan', p.id, p.name, p.subscribers, p.monthly, p.currency, p.value]); });
+    accTotals(accPlanRows()).forEach(function (t) { rows.push([m, 'plan_total', '', '', t.subscribers, '', t.currency, t.value]); });
+    rows.push([m, 'credits_spent', '', '', '', '', 'credits', (S.acc && S.acc.credits_spent) || 0]);
+    rows.push([]);
+    rows.push(['month', 'section', 'spent_on', 'label', 'amount', 'currency', 'note']);
+    ((S.acc && S.acc.expenses) || []).forEach(function (e) {
+      rows.push([m, 'expense', e.spent_on, e.label, e.amount, String(e.currency || '').toUpperCase(), e.note || '']);
+    });
+    expByCurrency((S.acc && S.acc.expenses) || []).forEach(function (g) { rows.push([m, 'expense_total', '', '', g.total, g.currency, '']); });
+    rows.push([]);
+    rows.push(['note', 'cash received and net are not tracked: no payments table and no settlement data']);
+    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  }
+  function downloadCsv(name, text) {
+    var blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
   /* ---------- events ---------- */
   function setDrawer(open) {
     S.drawer = !!open;
@@ -1116,6 +1334,15 @@
       }
       else if (act === 'plan-cancel') { S.planEdit = null; paintMain(); }
       else if (act === 'plan-delete') deletePlan(t.getAttribute('data-id'));
+      else if (act === 'acc-csv') downloadCsv('sadara-accounts-' + (S.accMonth || monthKey()) + '.csv', accountsCsv());
+      else if (act === 'exp-new') { S.expEdit = { spent_on: (S.accMonth || monthKey()) + '-01', label: '', amount: '', currency: 'EGP', note: '' }; paintMain(); }
+      else if (act === 'exp-edit') {
+        var eid = t.getAttribute('data-id');
+        S.expEdit = ((S.acc && S.acc.expenses) || []).filter(function (x) { return String(x.id) === String(eid); })[0] || null;
+        paintMain();
+      }
+      else if (act === 'exp-cancel') { S.expEdit = null; paintMain(); }
+      else if (act === 'exp-delete') deleteExpense(t.getAttribute('data-id'));
     });
     shell.addEventListener('change', function (e) {
       if (e.target.matches('select[data-sf]')) {
@@ -1127,6 +1354,12 @@
         return;
       }
       if (e.target.matches('select[data-act="plan"]')) stage(e.target);
+      if (e.target.id === 'a-acc-month') {
+        S.accMonth = e.target.value || monthKey();
+        S.acc = null;
+        loadAccounts();
+        paintMain();
+      }
     });
     shell.addEventListener('input', function (e) {
       if (e.target.id === 'a-sq') {
@@ -1144,6 +1377,7 @@
     document.addEventListener('submit', function (e) {
       if (e.target.getAttribute('id') === 'a-settings') { e.preventDefault(); saveSettings(e.target); }
       if (e.target.getAttribute('id') === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
+      if (e.target.getAttribute('id') === 'a-exp-form') { e.preventDefault(); saveExpense(e.target); }
     });
   }
 
