@@ -150,6 +150,7 @@
 /* "clear the stored key" opt-in under a key field */
 .a-field > .a-check { font-weight: 400; font-size: .76rem; color: var(--secondary); cursor: pointer; }
 .a-check input { margin: 0; accent-color: var(--accent); }
+:where(#adm) .a-input[readonly] { background: var(--bg); color: var(--secondary); }
 
 /* ---------- shell ---------- */
 .a-shell { min-height: 100vh; }

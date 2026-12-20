@@ -1426,15 +1426,23 @@
       Object.keys(rates).forEach(add);
       ((S.acc && S.acc.income) || []).forEach(function (i) { add(i.currency); });
       ((S.acc && S.acc.expenses) || []).forEach(function (e) { add(e.currency); });
+      var st = (S.acc && S.acc.settings) || {}, auto = st.rates_auto !== false;
+      var status = st.rates_error
+        ? '<div class="a-alert a-alert--warn" role="status">' + ico('alert') + '<span>تعذّر آخر تحديث تلقائي (' + esc(when(st.rates_checked_at)) + '): ' + esc(st.rates_error) + '. الأسعار المعروضة هي آخر أسعار محفوظة.</span></div>'
+        : (st.rates_at ? '<p class="a-muted a-form__note" role="status">أسعار يوم ' + esc(when(st.rates_at)) + '، من <a class="a-link" href="https://www.exchangerate-api.com" target="_blank" rel="noopener">ExchangeRate-API</a>.</p>' : '');
       return '<section class="a-card">' + modalHead('أسعار الصرف') +
         '<form class="a-form a-settings" id="a-fx-form" novalidate><div class="a-fields">' +
           sel('base', 'العملة الأساسية', curs.map(function (c) { return [c, c]; }), base, 'كل الإجماليات والأرباح تُعرض بها.') +
-        '</div><div class="a-fields">' +
+          '<label class="a-check"><input type="checkbox" name="auto"' + (auto ? ' checked' : '') + ' /><span>تحديث تلقائي يومي: تُجلب الأسعار كل يوم بعد منتصف الليل (UTC)</span></label>' +
+        '</div>' + status + '<div class="a-fields a-fx-rates">' +
           curs.map(function (c) {
-            return inp('rate_' + c, 'سعر 1 ' + c + ' بالعملة الأساسية', 'number', '', c === base ? 'هذه العملة الأساسية: سعرها 1 ولا يُحفظ.' : 'اتركه فارغاً إن لم تستخدمها.', c === base ? '' : rates[c], true);
+            var h = inp('rate_' + c, 'سعر 1 ' + c + ' بالعملة الأساسية', 'number', '', c === base ? 'هذه العملة الأساسية: سعرها 1 ولا يُحفظ.' : (auto ? 'يُحدَّث تلقائياً.' : 'اتركه فارغاً إن لم تستخدمها.'), c === base ? '' : rates[c], true);
+            return auto ? h.replace('<input ', '<input readonly ') : h;
           }).join('') +
-        '</div><p class="a-muted a-form__note">المبالغ تُحفظ بعملتها الأصلية، والسعر يُطبّق على كل الأشهر عند العرض. إن غيّرت العملة الأساسية فأعد كتابة الأسعار بها.</p>' +
-        '<div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الأسعار</button></div></form></section>';
+        '</div><p class="a-muted a-form__note">المبالغ تُحفظ بعملتها الأصلية، والسعر يُطبّق على كل الأشهر عند العرض. ' +
+          (auto ? 'مع التحديث التلقائي تُجلب أسعار العملة الأساسية الجديدة فور الحفظ.' : 'إن غيّرت العملة الأساسية فأعد كتابة الأسعار بها.') + '</p>' +
+        '<div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'حفظ الأسعار</button>' +
+          '<button class="a-btn a-btn--secondary" type="button" data-act="fx-refresh">' + ico('refresh') + 'تحديث الآن</button></div></form></section>';
     }
     return '';
   }
@@ -1498,11 +1506,25 @@
     });
     if (bad) { toast('سعر ' + bad + ' يجب أن يكون أكبر من صفر.', 'err'); return; }
     busyBtn(el, true, 'حفظ الأسعار');
-    U.sb().rpc('admin_acc_settings_save', { p_base: base, p_rates: rates }).then(function (r) {
+    var auto = !!(el.elements.auto && el.elements.auto.checked);
+    U.sb().rpc('admin_acc_settings_save', { p_base: base, p_rates: rates, p_auto: auto }).then(function (r) {
       busyBtn(el, false, 'حفظ الأسعار');
       if (r.error) { toast('تعذّر حفظ الأسعار: ' + r.error.message, 'err'); return; }
-      accSaved('حُفظت أسعار الصرف');
+      if (r.data && r.data.rates_error) { toast('حُفظت الإعدادات، لكن تعذّر جلب الأسعار: ' + r.data.rates_error, 'err'); S.accModal = null; paintModal(); loadAccounts(); return; }
+      accSaved(auto ? 'حُفظت الإعدادات وحُدّثت الأسعار' : 'حُفظت أسعار الصرف');
     }, function () { busyBtn(el, false, 'حفظ الأسعار'); toast('تعذّر حفظ الأسعار.', 'err'); });
+  }
+  // «تحديث الآن»: fetch today's rates on the server, then redraw the popup with them
+  function refreshFx(btn) {
+    btn.disabled = true;
+    U.sb().rpc('admin_fx_refresh').then(function (r) {
+      btn.disabled = false;
+      if (r.error) { toast('تعذّر تحديث الأسعار: ' + r.error.message, 'err'); return; }
+      if (r.data && r.data.rates_error) { toast('تعذّر جلب الأسعار: ' + r.data.rates_error, 'err'); }
+      else toast('حُدّثت أسعار الصرف');
+      if (S.acc) S.acc.settings = r.data || S.acc.settings;
+      paintModal(); paintMain();
+    }, function () { btn.disabled = false; toast('تعذّر تحديث الأسعار.', 'err'); });
   }
 
   // two clicks: the first arms the button for 4 seconds, the second deletes
@@ -1628,6 +1650,7 @@
           openModal('[data-act="' + act + '"][data-id="' + rid.replace(/["\\]/g, '') + '"]', 'form input[name="label"]');
         }
       }
+      else if (act === 'fx-refresh') refreshFx(t);
       else if (act === 'fx-edit') { S.accModal = { kind: 'fx' }; openModal('.a-pagehead [data-act="fx-edit"]'); }
       else if (act === 'inc-delete' || act === 'exp-delete') accDelete(act, t.getAttribute('data-id'));
     });
@@ -1638,6 +1661,12 @@
     shell.addEventListener('mouseout', tipOff);
     shell.addEventListener('focusout', tipOff);
     shell.addEventListener('change', function (e) {
+      // the typed rates are only editable while the daily update is off
+      if (e.target.name === 'auto' && e.target.closest('#a-fx-form')) {
+        var on = e.target.checked;
+        Array.prototype.forEach.call(e.target.form.querySelectorAll('.a-fx-rates input'), function (i) { i.readOnly = on; });
+        return;
+      }
       if (e.target.matches('select[data-sf]')) {
         S.sf[e.target.getAttribute('data-sf')] = e.target.value;
         // the clear button appears or goes with the first and last filter, so the toolbar is redrawn then too
