@@ -89,7 +89,7 @@
     return new Date(+m[1], +m[2] - 1, +m[3], keep ? r.getHours() : 12, keep ? r.getMinutes() : 0, keep ? r.getSeconds() : 0).toISOString();
   }
   // a row has something to save
-  function staged(p) { return !!(p.plan || p.delta || p.status || p.month || p.unpaid || 'since' in p || 'until' in p); }
+  function staged(p) { return !!(p.plan || p.delta || p.status || p.month || 'unpaid' in p || 'since' in p || 'until' in p); }
   function initials(email) {
     var s = String(email || '?').split('@')[0].replace(/[^a-zA-Z0-9؀-ۿ]/g, '');
     return (s.slice(0, 2) || '?').toUpperCase();
@@ -643,8 +643,7 @@
       '<thead><tr><th>المستخدم</th><th>الباقة</th><th>البداية</th><th>النهاية</th><th>الدفع</th><th class="num">الرصيد</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
       rows.map(function (u) {
         var pend = S.pending[u.id] || {};
-        // «غير مدفوع» waiting to be saved: the row already shows the free plan it moves to
-        var plan = pend.unpaid ? 'free' : (pend.plan || u.plan);
+        var plan = pend.plan || u.plan;
         var credits = Number(u.credits || 0) + (pend.delta || 0);
         var status = pend.status || u.status;
         var suspended = status === 'suspended';
@@ -654,7 +653,7 @@
           '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(u.email)) + '</span>' +
             // the owner gets a tag beside the name; every other account is a store (no role column)
             '<span><b>' + esc(u.full_name || '—') + (u.role === 'admin' ? ' ' + badge('مالك', 'accent') : '') + '</b><small dir="ltr">' + esc(u.email || '—') + '</small></span></span></td>' +
-          '<td><select class="a-select' + (pend.plan || pend.unpaid ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
+          '<td><select class="a-select' + (pend.plan ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
             ['free', 'pro', 'business'].map(function (p) {
               return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
             }).join('') + '</select></td>' + planDates(u, plan, pend, per) + payCell(u, plan, pend, per) +
@@ -706,13 +705,16 @@
   // the payment column: where the paid month stands (the month itself is recorded from the row's menu)
   function payCell(u, plan, pend, per) {
     var state;
-    if (pend.unpaid) state = badge('غير مدفوع', 'err');
-    else if (pend.month) state = badge('شهر جديد', 'accent');
+    // not paid (plan_unpaid, or «غير مدفوع» waiting to be saved) wins over the month: the plan and its dates stay
+    var unpaid = 'unpaid' in pend ? pend.unpaid : !!(per && per.unpaid);
+    if (pend.month) state = badge('شهر جديد', 'accent');
+    else if (plan !== 'free' && S.periods && unpaid) state = badge('غير مدفوع', 'err') + ('unpaid' in pend ? '<small class="a-delta">معلّق</small>' : '');
+    else if ('unpaid' in pend && plan !== 'free') state = badge('مدفوع', 'ok') + '<small class="a-delta">معلّق</small>';
     else if (plan === 'free' || !S.periods) state = '<span class="a-dim">—</span>';
     else if (per && per.until && plan === u.plan) {
       var soon = new Date(per.until).getTime() - Date.now() < 3 * 86400000;
       state = soon ? badge('ينتهي قريباً', 'warn') : badge('مدفوع', 'ok');
-    } else state = '<span title="باقة مدفوعة دون شهر مسجّل: سجّل الدفع بزر شهر مدفوع">' + badge('بلا دفع', 'warn') + '</span>';
+    } else state = '<span title="باقة دون شهر مسجّل: سجّله من القائمة بشهر مدفوع">' + badge('بلا شهر', 'warn') + '</span>';
     return '<td class="a-pay">' + state + '</td>';
   }
 
@@ -728,14 +730,17 @@
     var suspended = (pend.status || u.status) === 'suspended';
     var items = '';
     // a paid month (admin_plan_month) needs a paid plan and the plan-periods SQL
-    if (!pend.unpaid && plan !== 'free' && S.periods) {
+    if (plan !== 'free' && S.periods) {
       items += '<button type="button" role="menuitem" class="a-menu__item" data-act="month" data-id="' + esc(id) + '">' +
         ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء الشهر المدفوع' : 'شهر مدفوع') + '</button>';
     }
-    // a saved paid plan that was not paid: it ends now and the account moves to the free plan
-    if (u.plan !== 'free' && S.periods && !pend.plan) {
-      items += '<button type="button" role="menuitem" class="a-menu__item" data-act="unpaid" data-id="' + esc(id) + '" title="تنتهي الباقة الآن وينتقل الحساب إلى الباقة المجانية، ويبقى رصيده">' +
-        ico(pend.unpaid ? 'x' : 'alert') + (pend.unpaid ? 'تراجع عن غير مدفوع' : 'غير مدفوع') + '</button>';
+    // the payment status only: the plan, its dates and the credits stay (not while a paid month is pending, which pays it)
+    if (plan !== 'free' && S.periods && !pend.month) {
+      var per3 = S.periods[id];
+      var unpaidNow = 'unpaid' in pend ? pend.unpaid : !!(per3 && per3.unpaid);
+      items += '<button type="button" role="menuitem" class="a-menu__item" data-act="unpaid" data-id="' + esc(id) + '" title="' +
+        (unpaidNow ? 'يعود الدفع إلى مدفوع، دون تغيير الباقة أو التواريخ' : 'يبقى الحساب على باقته وتواريخه ورصيده، ويُعلَّم الدفع غير مدفوع') + '">' +
+        ico(unpaidNow ? 'check' : 'alert') + (unpaidNow ? 'تعليم كمدفوع' : 'غير مدفوع') + '</button>';
     }
     if (items) items += '<div class="a-menu__sep"></div>';
     items += '<button type="button" role="menuitem" class="a-menu__item' + (suspended ? '' : ' a-menu__item--danger') + '" data-act="status" data-id="' + esc(id) + '" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
@@ -801,7 +806,7 @@
     }
     if (act === 'set_plan' || act === 'admin_set_plan') return at('غيّر الخطة إلى ', 'Changed the plan to ') + planWord(d.plan || d.p_plan);
     if (act === 'plan_dates') return at('عدّل مدة الاشتراك: ', 'Edited the subscription: ') + (d.since ? day(d.since) + at(' حتى ', ' to ') : at('حتى ', 'until ')) + day(d.until);
-    if (act === 'plan_end') return at('أنهى الباقة لعدم الدفع (', 'Ended the plan as not paid (') + planWord(d.plan) + at(')، فانتقل الحساب إلى المجانية', '), the account moved to free');
+    if (act === 'plan_unpaid') return d.unpaid ? at('علّم الدفع غير مدفوع (', 'Marked as not paid (') + planWord(d.plan) + ')' : at('علّم الدفع مدفوعاً (', 'Marked as paid (') + planWord(d.plan) + ')';
     if (act === 'plan_month') return at('فعّل شهراً مدفوعاً من ', 'Granted a paid month of ') + planWord(d.plan) + (d.until ? at(' حتى ', ' until ') + day(d.until) : '');
     if (act === 'suspend' || (act === 'set_status' && String(d.status || d.p_status) === 'suspended')) return at('أوقف الحساب', 'Suspended the account');
     if (act === 'reactivate' || act === 'activate' || (act === 'set_status' && String(d.status || d.p_status) === 'active')) return at('فعّل الحساب من جديد', 'Reactivated the account');
@@ -816,7 +821,7 @@
     var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
     var st = String(d.status || d.p_status || '');
     if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates') return { icon: 'layers', tone: '' };
-    if (act === 'plan_end') return { icon: 'alert', tone: 'err' };
+    if (act === 'plan_unpaid') return d.unpaid ? { icon: 'alert', tone: 'err' } : { icon: 'check', tone: 'ok' };
     if (act === 'add_credits' || act === 'admin_add_credits') return { icon: Number(d.delta || 0) < 0 ? 'minus' : 'coins', tone: '' };
     if (act === 'suspend' || st === 'suspended' || act === 'delete_user' || act === 'delete') return { icon: 'ban', tone: 'err' };
     if (act === 'reactivate' || act === 'activate' || st === 'active') return { icon: 'check', tone: 'ok' };
@@ -826,7 +831,7 @@
   // They read as one line, in the order they happened.
   function auditType(a) {
     var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
-    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates' || act === 'plan_end') return 'plan';
+    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates' || act === 'plan_unpaid') return 'plan';
     if (act === 'add_credits' || act === 'admin_add_credits') return 'credits';
     if (act === 'suspend' || act === 'reactivate' || act === 'activate' || act === 'set_status' || d.status || d.p_status) return 'status';
     return 'other';
@@ -1000,7 +1005,7 @@
     // null until the plan-periods SQL is run: then the users table simply shows no paid months
     c.rpc('admin_plan_periods').then(function (r) {
       var m = null;
-      if (!r.error) { m = {}; (r.data || []).forEach(function (x) { m[x.id] = { since: x.plan_since || null, until: x.plan_until }; }); }
+      if (!r.error) { m = {}; (r.data || []).forEach(function (x) { m[x.id] = { since: x.plan_since || null, until: x.plan_until, unpaid: !!x.plan_unpaid }; }); }
       S.periods = m;
       if (S.view === 'users') paintUsers();
     });
@@ -1021,19 +1026,17 @@
     var p = S.pending[id];
     var act = el.getAttribute('data-act');
     if (act === 'unpaid') {
-      // the paid month ends now: free plan, no dates, credits kept (admin_end_plan); it replaces any other plan change
-      if (p.unpaid) delete p.unpaid;
-      else {
-        p.unpaid = true;
-        delete p.month; delete p.plan; delete p.since; delete p.until;
-        if (p.fromPlan) { delete p.delta; delete p.fromPlan; }
-      }
+      // only the payment status flips (admin_set_unpaid); the plan, its dates and the credits stay
+      var per2 = S.periods ? S.periods[id] : null;
+      var saved = !!(per2 && per2.unpaid);
+      var now2 = 'unpaid' in p ? p.unpaid : saved;
+      if (!now2 === saved) delete p.unpaid; else p.unpaid = !now2;
     } else if (act === 'month') {
       // one paid month of the chosen plan: the balance becomes its monthly credits, as a plan change does
       if (p.month) { delete p.month; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
         p.month = true;
-        delete p.since; delete p.until; delete p.unpaid;
+        delete p.since; delete p.until; delete p.unpaid; // a paid month marks the plan paid
         var go = function () {
           var mp = { plan: p.plan || user.plan };
           planCredits(user, mp);
@@ -1056,7 +1059,6 @@
       // a new plan brings its monthly credits: the balance becomes that plan's allowance (still adjustable with ±50
       // before saving); going back to the current plan drops the change
       if (p.month && el.value === 'free') delete p.month;
-      delete p.unpaid;
       delete p.since; delete p.until;
       if (el.value === user.plan) { delete p.plan; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
@@ -1106,8 +1108,7 @@
     ids.forEach(function (id) {
       var p = S.pending[id];
       // a paid month sets the plan, its end and the balance in one call; otherwise the plan and the credits as before
-      if (p.unpaid) call('admin_end_plan', { p_user: id });
-      else if (p.month) {
+      if (p.month) {
         var u0 = (S.users || []).filter(function (x) { return x.id === id; })[0];
         call('admin_plan_month', { p_user: id, p_plan: p.plan || (u0 && u0.plan) });
       } else {
@@ -1122,6 +1123,7 @@
           else call('admin_set_plan_dates', { p_user: id, p_since: since, p_until: until });
         }
       }
+      if ('unpaid' in p) call('admin_set_unpaid', { p_user: id, p_unpaid: !!p.unpaid });
       if (p.status) call('admin_set_status', { p_user: id, p_status: p.status });
     });
     chain.catch(function (e) { failed.push(e && e.message ? e.message : 'خطأ'); }).then(function () {
@@ -2131,6 +2133,7 @@
 
   document.addEventListener('click', function (e) {
     if (host && !e.target.closest('.a-usermenu')) setMenu(false);
+    if (S.rowMenu && !e.target.closest('#a-rowmenu, [data-act="rowmenu"]')) closeRowMenu(false);
   });
   window.addEventListener('scroll', function () { if (S.rowMenu) closeRowMenu(false); }, true);
   window.addEventListener('resize', function () { if (S.rowMenu) closeRowMenu(false); });
