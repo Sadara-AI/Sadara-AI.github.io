@@ -105,6 +105,8 @@ The routes are `/`, `/pricing`, `/models`, `/gallery`, `/use-cases`, `/integrati
 `/help`, `/whats-new`, `/blog`, `/blog/:slug`, `/privacy`, `/terms`, `/login`, `/signup`, `/forgot`, `/app`, `/app/studio`,
 `/app/products`, `/app/gallery`, `/app/identity`, `/app/billing`, `/app/settings` and `/admin`.
 Every route also exists under `/en` (English, left to right); `/admin` is Arabic only.
+A blog post needs nothing more than its entry in `posts` (src/data.ts) and `postsEn` (src/en.ts): postbuild writes its page in both
+languages and adds it to the sitemap, and Seo() takes its title and excerpt.
 When you add a public route, also add it to `seo.routes.json` (with its `en` title and description, and to `META`/`META_EN`
 in `App.tsx`) so postbuild writes a static page for both languages, and add both URLs to `public/sitemap.xml`.
 When you add a signed-in route (`/app/*`, `/admin`, auth pages), add it to `public/_redirects` instead,
@@ -246,7 +248,7 @@ The tokens are in `:root` in `src/styles.css`. The admin dashboard mirrors them 
 npx tsc -b                      # types must pass
 node --check public/cloud.js    # run this on every vanilla JS file you touched
 node scripts/check-digits.mjs   # digit guard; nothing runs it on deploy any more, so run it yourself
-npm run build                   # must end with "postbuild: N static route pages, ..." and "postbuild: 28 pages drawn to HTML"
+npm run build                   # must end with "postbuild: N static route pages, ..." and "postbuild: N pages drawn to HTML" (34 with 3 blog posts)
                                 #   with no "left empty" line (a page that throws during the pre-render is listed there)
 rm -f tsconfig.tsbuildinfo      # the build creates this file; do not commit it
 ```

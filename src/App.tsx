@@ -1,10 +1,10 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate as RouterNavigate, Route, Routes, useLocation } from 'react-router-dom'
 import { DocLang, Navigate, langOf, stripLang, useT, withLang } from './i18n'
-import { faqsEn } from './en'
+import { faqsEn, postsEn } from './en'
 import { SiteFooter, SiteHeader } from './components'
 import { useCloud } from './cloud'
-import { faqs } from './data'
+import { faqs, posts } from './data'
 import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './pages/marketing'
 import { useReveal } from './reveal'
 
@@ -112,12 +112,19 @@ const pagePath = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') || '/' : p
 /** The page's public address, written the way scripts/postbuild.mjs writes it (with a trailing slash). */
 const fullUrl = (p: string) => SITE + (p === '/' ? '/' : pagePath(p) + '/')
 
+/** A blog post's title and description (its excerpt), so a post is indexed like any other page. */
+function postMeta(bare: string, lang: string) {
+  const slug = /^\/blog\/([^/]+)$/.exec(bare)?.[1]
+  const post = slug ? (lang === 'en' ? postsEn : posts).find((p) => p.slug === slug) : undefined
+  return post ? { title: `${post.title} — ${lang === 'en' ? 'Sadara Studio' : 'استوديو صدارة'}`, description: post.excerpt } : undefined
+}
+
 function Seo() {
   const { pathname } = useLocation()
   useEffect(() => {
     const lang = langOf(pathname)
     const bare = pagePath(stripLang(pathname))
-    const meta = (lang === 'en' ? META_EN : META)[bare]
+    const meta = (lang === 'en' ? META_EN : META)[bare] ?? postMeta(bare, lang)
     const url = fullUrl(pagePath(pathname))
     // each page names its translation, so search engines show the right language
     for (const [hl, path] of [['ar', withLang(bare, 'ar')], ['en', withLang(bare, 'en')], ['x-default', withLang(bare, 'ar')]] as const) {

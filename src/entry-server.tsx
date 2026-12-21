@@ -5,6 +5,14 @@ import { StrictMode } from 'react'
 import { renderToPipeableStream } from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom/server'
 import { AppRoutes } from './App'
+import { posts } from './data'
+import { postsEn } from './en'
+
+/** Each blog post's address and search text, for postbuild to write a page per post in both languages. */
+export const blogPosts = posts.map((p) => {
+  const en = postsEn.find((e) => e.slug === p.slug)
+  return { slug: p.slug, ar: { title: p.title, excerpt: p.excerpt }, en: en ? { title: en.title, excerpt: en.excerpt } : null }
+})
 
 /** The page at `url` as HTML. Waits for lazy pages (the blog) so they are drawn in full, not as a spinner. */
 export function render(url: string): Promise<string> {

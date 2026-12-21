@@ -143,7 +143,7 @@ export function About() {
               </p>
               <h3>A small team, a focused product</h3>
               <p>
-                We work from Cairo and build for Arab store owners first: Arabic is the main language of the interface,
+                We build for Arab store owners first: Arabic is the main language of the interface,
                 and abayas, thobes and modest fashion are first-class use cases, not an exception.
               </p>
             </div>
@@ -166,7 +166,7 @@ export function About() {
             </p>
             <h3>فريق صغير، منتج مركّز</h3>
             <p>
-              نعمل من القاهرة، ونبني لأصحاب المتاجر العرب أولاً: العربية هي اللغة الأساسية للواجهة،
+              نبني لأصحاب المتاجر العرب أولاً: العربية هي اللغة الأساسية للواجهة،
               والعبايات والأثواب والأزياء المحتشمة حالات استخدام من الدرجة الأولى لا استثناء.
             </p>
           </div>

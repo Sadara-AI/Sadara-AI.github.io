@@ -48,11 +48,14 @@ function page(route, meta, lang) {
 const ROOT = '<div id="root"></div>'
 const SSR = resolve('dist-ssr/entry-server.js')
 let render = null
+let blogPosts = []
 if (existsSync(SSR)) {
   // DocLang's useLayoutEffect only runs in the browser; React's warning about it would repeat for every page
   const warn = console.error
   console.error = (...a) => { if (!String(a[0]).includes('useLayoutEffect does nothing on the server')) warn(...a) }
-  render = (await import(pathToFileURL(SSR).href)).render
+  const ssr = await import(pathToFileURL(SSR).href)
+  render = ssr.render
+  blogPosts = ssr.blogPosts ?? []
 }
 let drawn = 0
 const failed = []
@@ -81,6 +84,32 @@ for (const [route, meta] of Object.entries(routes)) {
     writeFileSync(join(dir, 'index.html'), await withContent(page(route, meta.en, 'en'), route === '/' ? '/en' : '/en' + route))
     written++
   }
+}
+
+// a page per blog post in each language (src/data.ts posts, src/en.ts postsEn), so /blog/<slug> answers 200 with
+// its own title, description and content instead of the 404 document
+const postUrls = []
+for (const post of blogPosts) {
+  const route = '/blog/' + post.slug
+  const ar = { title: `${post.ar.title} — استوديو صدارة`, description: post.ar.excerpt }
+  mkdirSync(join('dist', route), { recursive: true })
+  writeFileSync(join('dist', route, 'index.html'), await withContent(page(route, ar, 'ar'), route))
+  written++
+  postUrls.push(urlOf(route, 'ar'))
+  if (post.en) {
+    const en = { title: `${post.en.title} — Sadara Studio`, description: post.en.excerpt }
+    mkdirSync(join('dist', 'en', route), { recursive: true })
+    writeFileSync(join('dist', 'en', route, 'index.html'), await withContent(page(route, en, 'en'), '/en' + route))
+    written++
+    postUrls.push(urlOf(route, 'en'))
+  }
+}
+// the posts join the sitemap that public/sitemap.xml ships (the fixed pages are listed there by hand)
+if (postUrls.length && existsSync('dist/sitemap.xml')) {
+  const day = new Date().toISOString().slice(0, 10)
+  const entries = postUrls.map((u) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${day}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>\n`).join('')
+  const map = readFileSync('dist/sitemap.xml', 'utf8')
+  writeFileSync('dist/sitemap.xml', map.replace('</urlset>', entries + '</urlset>'))
 }
 
 if (existsSync('dist/index.html')) {
