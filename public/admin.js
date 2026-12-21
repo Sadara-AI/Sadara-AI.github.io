@@ -74,6 +74,22 @@
     d.setMonth(d.getMonth() + 1);
     return d.toISOString();
   }
+  // a date input's value (the browser's own day) and back: the time of day of the old value is kept, else noon
+  function ymd(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d)) return '';
+    var z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+  }
+  function fromYmd(v, ref) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+    if (!m) return null;
+    var r = ref ? new Date(ref) : null;
+    var keep = r && !isNaN(r);
+    return new Date(+m[1], +m[2] - 1, +m[3], keep ? r.getHours() : 12, keep ? r.getMinutes() : 0, keep ? r.getSeconds() : 0).toISOString();
+  }
+  // a row has something to save
+  function staged(p) { return !!(p.plan || p.delta || p.status || p.month || 'since' in p || 'until' in p); }
   function initials(email) {
     var s = String(email || '?').split('@')[0].replace(/[^a-zA-Z0-9؀-ۿ]/g, '');
     return (s.slice(0, 2) || '?').toUpperCase();
@@ -160,7 +176,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=9'; // raise with every admin.css change: browsers keep a version for days
+    l.href = '/admin.css?v=10'; // raise with every admin.css change: browsers keep a version for days
     document.head.appendChild(l);
   }
   function mount() {
@@ -606,7 +622,7 @@
     var n = 0;
     Object.keys(S.pending).forEach(function (k) {
       var p = S.pending[k];
-      if (p.plan || p.delta || p.status || p.month) n++;
+      if (staged(p)) n++;
     });
     return n;
   }
@@ -630,7 +646,7 @@
         var credits = Number(u.credits || 0) + (pend.delta || 0);
         var status = pend.status || u.status;
         var suspended = status === 'suspended';
-        var dirty = !!(pend.plan || pend.delta || pend.status || pend.month);
+        var dirty = staged(pend);
         // a paid month (admin_plan_month) is offered once the periods load, i.e. once the SQL for them is in place
         var per = S.periods ? S.periods[u.id] : null;
         var paid = plan !== 'free' && !!S.periods;
@@ -668,6 +684,18 @@
         cell('<span class="is-pending">' + esc(day(monthEnd(u, plan))) + '</span>');
     }
     if (plan === 'free' || !S.periods) return cell(dash) + cell(dash);
+    // the plan as saved: both days can be edited (admin_set_plan_dates), staged like every other change
+    if (plan === u.plan) {
+      var sv = 'since' in pend ? pend.since : ymd(per && per.since);
+      var uv = 'until' in pend ? pend.until : ymd(per && per.until);
+      var soon2 = !('until' in pend) && per && per.until && new Date(per.until).getTime() - Date.now() < 3 * 86400000;
+      var input = function (act, val, label, extra, changed) {
+        return '<input type="date" class="a-input a-dateinput' + (changed ? ' is-changed' : '') + (act === 'until' && soon2 ? ' is-soon' : '') +
+          '" data-act="' + act + '" value="' + esc(val) + '" aria-label="' + label + '"' + extra + (act === 'until' ? ' required' : '') + ' />';
+      };
+      return cell(input('since', sv, 'بداية الاشتراك', uv ? ' max="' + esc(uv) + '"' : '', 'since' in pend)) +
+        cell(input('until', uv, 'نهاية الاشتراك', sv ? ' min="' + esc(sv) + '"' : '', 'until' in pend));
+    }
     if (per && per.until && plan === u.plan) {
       var soon = new Date(per.until).getTime() - Date.now() < 3 * 86400000;
       return cell(per.since ? esc(day(per.since)) : dash) +
@@ -726,6 +754,7 @@
       return at('ضبط الرصيد دون تغيير', 'Adjusted credits without a change') + left;
     }
     if (act === 'set_plan' || act === 'admin_set_plan') return at('غيّر الخطة إلى ', 'Changed the plan to ') + planWord(d.plan || d.p_plan);
+    if (act === 'plan_dates') return at('عدّل مدة الاشتراك: ', 'Edited the subscription: ') + (d.since ? day(d.since) + at(' حتى ', ' to ') : at('حتى ', 'until ')) + day(d.until);
     if (act === 'plan_month') return at('فعّل شهراً مدفوعاً من ', 'Granted a paid month of ') + planWord(d.plan) + (d.until ? at(' حتى ', ' until ') + day(d.until) : '');
     if (act === 'suspend' || (act === 'set_status' && String(d.status || d.p_status) === 'suspended')) return at('أوقف الحساب', 'Suspended the account');
     if (act === 'reactivate' || act === 'activate' || (act === 'set_status' && String(d.status || d.p_status) === 'active')) return at('فعّل الحساب من جديد', 'Reactivated the account');
@@ -739,7 +768,7 @@
   function auditKind(a) {
     var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
     var st = String(d.status || d.p_status || '');
-    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month') return { icon: 'layers', tone: '' };
+    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates') return { icon: 'layers', tone: '' };
     if (act === 'add_credits' || act === 'admin_add_credits') return { icon: Number(d.delta || 0) < 0 ? 'minus' : 'coins', tone: '' };
     if (act === 'suspend' || st === 'suspended' || act === 'delete_user' || act === 'delete') return { icon: 'ban', tone: 'err' };
     if (act === 'reactivate' || act === 'activate' || st === 'active') return { icon: 'check', tone: 'ok' };
@@ -749,7 +778,7 @@
   // They read as one line, in the order they happened.
   function auditType(a) {
     var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
-    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month') return 'plan';
+    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates') return 'plan';
     if (act === 'add_credits' || act === 'admin_add_credits') return 'credits';
     if (act === 'suspend' || act === 'reactivate' || act === 'activate' || act === 'set_status' || d.status || d.p_status) return 'status';
     return 'other';
@@ -947,6 +976,7 @@
       if (p.month) { delete p.month; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
         p.month = true;
+        delete p.since; delete p.until;
         var go = function () {
           var mp = { plan: p.plan || user.plan };
           planCredits(user, mp);
@@ -956,6 +986,12 @@
         if (S.plans) go();
         else Promise.resolve(loadPlans()).then(function () { if (S.pending[id] === p && p.month) { go(); paintUsers(); } });
       }
+    } else if (act === 'since' || act === 'until') {
+      // a day typed by hand; back to the saved day drops the change, and the end cannot be emptied
+      var per0 = S.periods ? S.periods[id] : null;
+      var was = ymd(per0 && per0[act]);
+      if (el.value === was || (act === 'until' && !el.value)) delete p[act];
+      else p[act] = el.value;
     } else if (act === 'status') {
       var next = el.getAttribute('data-status');
       if (next === user.status) delete p.status; else p.status = next;
@@ -963,6 +999,7 @@
       // a new plan brings its monthly credits: the balance becomes that plan's allowance (still adjustable with ±50
       // before saving); going back to the current plan drops the change
       if (p.month && el.value === 'free') delete p.month;
+      delete p.since; delete p.until;
       if (el.value === user.plan) { delete p.plan; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
         p.plan = el.value;
@@ -996,7 +1033,7 @@
     if (!c) return;
     var ids = Object.keys(S.pending).filter(function (k) {
       var p = S.pending[k];
-      return p.plan || p.delta || p.status || p.month;
+      return staged(p);
     });
     if (!ids.length) return;
     S.saving = true;
@@ -1017,6 +1054,14 @@
       } else {
         if (p.plan) call('admin_set_plan', { p_user: id, p_plan: p.plan });
         if (p.delta) call('admin_add_credits', { p_user: id, p_delta: p.delta });
+        if ('since' in p || 'until' in p) {
+          var per1 = (S.periods && S.periods[id]) || {};
+          var since = 'since' in p ? fromYmd(p.since, per1.since) : (per1.since || null);
+          var until = 'until' in p ? fromYmd(p.until, per1.until) : (per1.until || null);
+          if (!until) failed.push('أدخل تاريخ نهاية الاشتراك.');
+          else if (since && since >= until) failed.push('تاريخ النهاية يجب أن يأتي بعد البداية.');
+          else call('admin_set_plan_dates', { p_user: id, p_since: since, p_until: until });
+        }
       }
       if (p.status) call('admin_set_status', { p_user: id, p_status: p.status });
     });
@@ -1954,7 +1999,7 @@
         if (again) again.focus({ preventScroll: true });
         return;
       }
-      if (e.target.matches('select[data-act="plan"]')) stage(e.target);
+      if (e.target.matches('select[data-act="plan"], input[data-act="since"], input[data-act="until"]')) stage(e.target);
       if (e.target.id === 'a-acc-month') {
         S.accMonth = e.target.value || monthKey();
         S.acc = null;

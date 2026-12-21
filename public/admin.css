@@ -333,6 +333,9 @@
 .a-table--users th, .a-table--users td { padding-inline: 10px; }
 .a-date .is-pending, .a-date .is-soon { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-strong); font-weight: 600; }
 .a-date .a-ico { width: 13px; height: 13px; }
+.a-dateinput { width: 110px; height: 32px; padding: 0 6px; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.a-dateinput.is-changed { border-color: var(--accent); background: var(--accent-soft); }
+.a-dateinput.is-soon { border-color: var(--warning); color: var(--warning); }
 .a-pay > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .a-pay .a-btn { white-space: nowrap; }
 .a-pay .a-btn .a-ico { width: 14px; height: 14px; }
