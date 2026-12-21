@@ -328,10 +328,11 @@
 .a-step:hover { background: var(--muted); color: var(--ink); }
 .a-step .a-ico { width: 14px; height: 14px; }
 .a-delta { display: block; margin-top: 3px; font-size: .72rem; font-weight: 600; color: var(--accent-strong); }
-/* users table: the plan's month under its dropdown, and the row's actions side by side */
-.a-planmeta { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; color: var(--secondary); white-space: nowrap; }
-.a-planmeta .a-ico { width: 12px; height: 12px; }
-.a-planmeta.is-pending, .a-planmeta.is-soon { color: var(--accent-strong); font-weight: 600; }
+/* users table: the paid month's start and end columns, and the row's actions side by side */
+.a-table td.a-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.a-table--users th, .a-table--users td { padding-inline: 10px; }
+.a-date .is-pending, .a-date .is-soon { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-strong); font-weight: 600; }
+.a-date .a-ico { width: 13px; height: 13px; }
 .a-rowacts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
 .a-rowacts .a-btn { white-space: nowrap; }
 .a-rowacts .a-btn .a-ico { width: 14px; height: 14px; }

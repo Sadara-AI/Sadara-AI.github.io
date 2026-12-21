@@ -68,7 +68,7 @@
   }
   // the end of a month granted now: renewing the same plan before it ends adds to its end (grant_plan_month in SQL)
   function monthEnd(user, plan) {
-    var until = S.periods && S.periods[user.id] ? new Date(S.periods[user.id]) : null;
+    var until = S.periods && S.periods[user.id] ? new Date(S.periods[user.id].until) : null;
     var from = until && user.plan === plan && until > new Date() ? until : new Date();
     var d = new Date(from.getTime());
     d.setMonth(d.getMonth() + 1);
@@ -623,7 +623,7 @@
     });
     if (!rows.length) return empty('search', 'لا مستخدمين مطابقين', 'جرّب بريداً أو اسماً آخر.');
     return '<div class="a-tablewrap"><table class="a-table a-table--users">' +
-      '<thead><tr><th>المستخدم</th><th>الباقة</th><th class="num">الرصيد</th><th>الدور</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
+      '<thead><tr><th>المستخدم</th><th>الباقة</th><th>البداية</th><th>النهاية</th><th class="num">الرصيد</th><th>الدور</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
       rows.map(function (u) {
         var pend = S.pending[u.id] || {};
         var plan = pend.plan || u.plan;
@@ -632,7 +632,7 @@
         var suspended = status === 'suspended';
         var dirty = !!(pend.plan || pend.delta || pend.status || pend.month);
         // a paid month (admin_plan_month) is offered once the periods load, i.e. once the SQL for them is in place
-        var until = S.periods ? S.periods[u.id] : null;
+        var per = S.periods ? S.periods[u.id] : null;
         var paid = plan !== 'free' && !!S.periods;
         return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty"' : '') + '>' +
           '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(u.email)) + '</span>' +
@@ -640,19 +640,19 @@
           '<td><select class="a-select' + (pend.plan ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
             ['free', 'pro', 'business'].map(function (p) {
               return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
-            }).join('') + '</select>' + planMeta(u, plan, pend, until) + '</td>' +
+            }).join('') + '</select></td>' + planDates(u, plan, pend, per) +
           '<td class="num"><span class="a-credits">' +
             '<button class="a-step" data-act="credits" data-delta="-50" aria-label="خصم 50 رصيد">' + ico('minus') + '</button>' +
             '<b dir="ltr">' + num(credits) + '</b>' +
             '<button class="a-step" data-act="credits" data-delta="50" aria-label="إضافة 50 رصيد">' + ico('plus') + '</button>' +
           '</span>' + (pend.delta ? '<small class="a-delta"><bdi dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</bdi>' + (pend.fromPlan ? ' رصيد الخطة' : '') + '</small>' : '') + '</td>' +
           '<td>' + (u.role === 'admin' ? badge('مالك', 'accent') : '<span class="a-dim">' + esc(ROLE_LABEL[u.role] || u.role || 'تاجر') + '</span>') + '</td>' +
-          '<td class="a-dim">' + when(u.created_at) + '</td>' +
+          '<td class="a-dim" title="' + esc(when(u.created_at)) + '">' + esc(day(u.created_at)) + '</td>' +
           '<td>' + badge(suspended ? 'موقوف' : 'نشط', suspended ? 'err' : 'ok') + (pend.status ? '<small class="a-delta">معلّق</small>' : '') + '</td>' +
           '<td class="end"><div class="a-rowacts">' +
             // after a payment: one month of the row's plan, the balance becomes its monthly credits (admin_plan_month)
             (paid ? '<button type="button" class="a-btn a-btn--sm a-btn--secondary' + (pend.month ? ' is-on' : '') + '" data-act="month" aria-pressed="' + !!pend.month + '" title="بعد استلام الدفع: شهر من هذه الباقة، والرصيد يصبح رصيدها الشهري">' +
-              ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء الشهر' : 'شهر مدفوع') + '</button>' : '') +
+              ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء' : 'شهر مدفوع') + '</button>' : '') +
             '<button class="a-btn a-btn--sm ' + (suspended ? 'a-btn--secondary' : 'a-btn--danger-ghost') + '" data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
             (suspended ? 'تنشيط' : 'إيقاف') + '</button></div></td>' +
         '</tr>';
@@ -660,17 +660,24 @@
   }
 
   var ROLE_LABEL = { merchant: 'تاجر', user: 'تاجر', admin: 'مالك' };
-  // the line under a plan: a month waiting to be saved, the end of the paid month, or a paid plan with no end
-  // (set with the dropdown alone). Nothing under the free plan.
-  function planMeta(u, plan, pend, until) {
-    if (pend.month) return '<small class="a-planmeta is-pending">' + ico('calendarPlus') + 'شهر مدفوع حتى ' + esc(day(monthEnd(u, plan))) + '</small>';
-    if (plan === 'free') return '';
-    if (!S.periods) return '';
-    if (until && plan === u.plan) {
-      var soon = new Date(until).getTime() - Date.now() < 3 * 86400000;
-      return '<small class="a-planmeta' + (soon ? ' is-soon' : '') + '">' + (soon ? 'تنتهي ' : 'مدفوعة حتى ') + esc(day(until)) + '</small>';
+  // the start and end columns: the month waiting to be saved, the paid month, or a paid plan with no end (set with the
+  // dropdown alone). Empty for the free plan, and until the plan-periods SQL is in place.
+  function planDates(u, plan, pend, per) {
+    var dash = '<span class="a-dim">—</span>';
+    var cell = function (html) { return '<td class="a-date">' + html + '</td>'; };
+    if (pend.month) {
+      var keep = per && plan === u.plan && new Date(per.until) > new Date();
+      var start = keep ? (per.since ? day(per.since) : '—') : day(new Date().toISOString());
+      return cell('<span class="is-pending">' + esc(start) + '</span>') +
+        cell('<span class="is-pending">' + esc(day(monthEnd(u, plan))) + '</span>');
     }
-    return '<small class="a-planmeta">بلا تاريخ انتهاء</small>';
+    if (plan === 'free' || !S.periods) return cell(dash) + cell(dash);
+    if (per && per.until && plan === u.plan) {
+      var soon = new Date(per.until).getTime() - Date.now() < 3 * 86400000;
+      return cell(per.since ? esc(day(per.since)) : dash) +
+        cell('<span' + (soon ? ' class="is-soon" title="تنتهي خلال 3 أيام"' : '') + '>' + esc(day(per.until)) + '</span>');
+    }
+    return cell(dash) + cell('<span class="a-dim">بلا نهاية</span>');
   }
 
   function saveBar() {
@@ -905,7 +912,7 @@
     // null until the plan-periods SQL is run: then the users table simply shows no paid months
     c.rpc('admin_plan_periods').then(function (r) {
       var m = null;
-      if (!r.error) { m = {}; (r.data || []).forEach(function (x) { m[x.id] = x.plan_until; }); }
+      if (!r.error) { m = {}; (r.data || []).forEach(function (x) { m[x.id] = { since: x.plan_since || null, until: x.plan_until }; }); }
       S.periods = m;
       if (S.view === 'users') paintUsers();
     });
