@@ -15,13 +15,13 @@ const COUNTRIES: { id: Country | ''; ar: string; en: string }[] = [
 ]
 
 export function Pricing() {
-  const [yearly, setYearly] = useState(false)
   const t = useT()
   const en = useLang() === 'en'
   // English FAQ only when it lines up with the Arabic list; filtering stays on the Arabic group
   const faqList = faqs.map((f, i) => (en && faqsEn.length === faqs.length ? faqsEn[i] : f))
   const payFaqs = faqList.filter((_, i) => faqs[i].group === 'الحساب والدفع' || faqs[i].group === 'الاستخدام')
-  // plans come from the database (admin «الخطط»); the yearly badge follows their real prices
+  // plans come from the database (admin «الخطط»). Monthly prices only (owner, 2026-12-21): yearly billing is hidden until
+  // payments take it; the yearly figures stay in public.plans
   const plans = usePlans()
   // the switcher always shows; a plan with no price set for the chosen country keeps its own (dollar) price
   const [country, choose] = useCountry()
@@ -30,9 +30,6 @@ export function Pricing() {
   // what a new account gets once: the starter plan's credits, at 30 credits an HD image
   const free = (plans.find((p) => p.id === 'starter') || { allowance: 150 }).allowance || 150
   const freeImgs = Math.max(1, Math.floor(free / IMAGE_CREDITS.HD))
-  const savings = priced.map((x) => (x.monthly > 0 && x.yearTotal > 0 ? Math.max(0, Math.round((1 - x.yearTotal / (x.monthly * 12)) * 100)) : 0)).filter((x) => x > 0)
-  const save = savings.length ? Math.max(...savings) : 0
-  const saveLabel = !save ? '' : savings.every((x) => x === save) ? t(`وفّر ${save}%`, `Save ${save}%`) : t(`وفّر حتى ${save}%`, `Save up to ${save}%`)
   return (
     <>
       <PageHead
@@ -54,20 +51,13 @@ export function Pricing() {
                 ))}
               </div>
             )}
-            <div className="toggle">
-              <button aria-pressed={!yearly} onClick={() => setYearly(false)}>{t('شهرياً', 'Monthly')}</button>
-              <button aria-pressed={yearly} onClick={() => setYearly(true)}>{t('سنوياً', 'Yearly')} {saveLabel && <em>{saveLabel}</em>}</button>
-            </div>
             </div>
           </div>
 
           <div className="plans">
             {plans.map((p, i) => {
-              // the yearly price is shown per month, with the whole year under it
               const pp = priced[i]
-              // riyals and pounds show the yearly price per month as a whole number (559 ج.م, not 559.17)
-              const perMonth = pp.yearTotal / 12
-              const price = yearly && pp.yearTotal > 0 ? (pp.currency === 'USD' ? Math.round(perMonth * 100) / 100 : Math.round(perMonth)) : pp.monthly
+              const price = pp.monthly
               const tx = en ? p.en : p
               return (
                 <div key={p.id} className={`plan ${p.featured ? 'plan--featured' : ''}`}>
@@ -83,7 +73,6 @@ export function Pricing() {
                     {price === 0 ? t('مجاناً', 'Free') : priceText(price, pp.currency, en)}
                     {price > 0 && <small>{t('/ شهر', '/ month')}</small>}
                   </div>
-                  {price > 0 && yearly && pp.yearTotal > 0 && <div className="tiny muted" style={{ marginTop: -8 }}>{t(`تُدفع سنوياً (${priceText(pp.yearTotal, pp.currency, false)})`, `Billed yearly (${priceText(pp.yearTotal, pp.currency, true)})`)}</div>}
                   <div className="small" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{tx.credits}</div>
                   <ul className="checklist" style={{ flex: 1 }}>
                     {tx.features.map((f) => <li key={f}>{f}</li>)}
