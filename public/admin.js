@@ -707,7 +707,8 @@
     var state;
     // not paid (plan_unpaid, or «غير مدفوع» waiting to be saved) wins over the month: the plan and its dates stay
     var unpaid = 'unpaid' in pend ? pend.unpaid : !!(per && per.unpaid);
-    if (pend.month) state = badge('شهر جديد', 'accent');
+    if (pend.month) state = badge('شهر جديد', 'accent') +
+      (pend.pay && pend.pay.amount > 0 ? '<small class="a-delta"><bdi dir="ltr">' + esc(num(pend.pay.amount) + ' ' + pend.pay.currency) + '</bdi> دخل</small>' : '');
     else if (plan !== 'free' && S.periods && unpaid) state = badge('غير مدفوع', 'err') + ('unpaid' in pend ? '<small class="a-delta">معلّق</small>' : '');
     else if ('unpaid' in pend && plan !== 'free') state = badge('مدفوع', 'ok') + '<small class="a-delta">معلّق</small>';
     else if (plan === 'free' || !S.periods) state = '<span class="a-dim">—</span>';
@@ -807,7 +808,8 @@
     if (act === 'set_plan' || act === 'admin_set_plan') return at('غيّر الخطة إلى ', 'Changed the plan to ') + planWord(d.plan || d.p_plan);
     if (act === 'plan_dates') return at('عدّل مدة الاشتراك: ', 'Edited the subscription: ') + (d.since ? day(d.since) + at(' حتى ', ' to ') : at('حتى ', 'until ')) + day(d.until);
     if (act === 'plan_unpaid') return d.unpaid ? at('علّم الدفع غير مدفوع (', 'Marked as not paid (') + planWord(d.plan) + ')' : at('علّم الدفع مدفوعاً (', 'Marked as paid (') + planWord(d.plan) + ')';
-    if (act === 'plan_month') return at('فعّل شهراً مدفوعاً من ', 'Granted a paid month of ') + planWord(d.plan) + (d.until ? at(' حتى ', ' until ') + day(d.until) : '');
+    if (act === 'plan_month') return at('فعّل شهراً مدفوعاً من ', 'Granted a paid month of ') + planWord(d.plan) + (d.until ? at(' حتى ', ' until ') + day(d.until) : '') +
+      (Number(d.amount) > 0 ? at('، ودخل ', ', income ') + n(d.amount) + ' ' + String(d.currency || '') : '');
     if (act === 'suspend' || (act === 'set_status' && String(d.status || d.p_status) === 'suspended')) return at('أوقف الحساب', 'Suspended the account');
     if (act === 'reactivate' || act === 'activate' || (act === 'set_status' && String(d.status || d.p_status) === 'active')) return at('فعّل الحساب من جديد', 'Reactivated the account');
     if (act === 'set_status') return at('غيّر حالة الحساب إلى ', 'Changed the account status to ') + String(d.status || d.p_status || '');
@@ -1032,10 +1034,12 @@
       var now2 = 'unpaid' in p ? p.unpaid : saved;
       if (!now2 === saved) delete p.unpaid; else p.unpaid = !now2;
     } else if (act === 'month') {
-      // one paid month of the chosen plan: the balance becomes its monthly credits, as a plan change does
-      if (p.month) { delete p.month; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
+      // one paid month of the chosen plan: the balance becomes its monthly credits, as a plan change does. Turned on
+      // from the payment popup (monthForm), which also brings what was paid (p.pay)
+      if (p.month) { delete p.month; delete p.pay; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
         p.month = true;
+        if (el.pay) p.pay = el.pay;
         delete p.since; delete p.until; delete p.unpaid; // a paid month marks the plan paid
         var go = function () {
           var mp = { plan: p.plan || user.plan };
@@ -1110,7 +1114,11 @@
       // a paid month sets the plan, its end and the balance in one call; otherwise the plan and the credits as before
       if (p.month) {
         var u0 = (S.users || []).filter(function (x) { return x.id === id; })[0];
-        call('admin_plan_month', { p_user: id, p_plan: p.plan || (u0 && u0.plan) });
+        var pay = p.pay || {};
+        call('admin_plan_month', {
+          p_user: id, p_plan: p.plan || (u0 && u0.plan), p_amount: pay.amount != null ? pay.amount : null,
+          p_currency: pay.currency || null, p_method: pay.method || null, p_received_on: pay.received_on || null
+        });
       } else {
         if (p.plan) call('admin_set_plan', { p_user: id, p_plan: p.plan });
         if (p.delta) call('admin_add_credits', { p_user: id, p_delta: p.delta });
@@ -1302,12 +1310,13 @@
     var slot = document.getElementById('a-modal-slot');
     if (!slot) return;
     var isPlan = S.view === 'plans' && !!S.planEdit, isAcc = S.view === 'accounts' && !!S.accModal;
-    var open = isPlan || isAcc;
+    var isMonth = S.view === 'users' && !!S.monthModal;
+    var open = isPlan || isAcc || isMonth;
     var wasOpen = !!slot.firstChild;
     slot.innerHTML = open
       ? '<div class="a-modal" role="dialog" aria-modal="true" aria-labelledby="' + (isPlan ? 'a-plan-title' : 'a-modal-title') + '">' +
           '<button class="a-modal__scrim" type="button" data-act="modal-cancel" aria-label="إغلاق" tabindex="-1"></button>' +
-          '<div class="a-modal__box">' + (isPlan ? planForm(S.planEdit) : accForm()) + '</div></div>'
+          '<div class="a-modal__box">' + (isPlan ? planForm(S.planEdit) : isMonth ? monthForm() : accForm()) + '</div></div>'
       : '';
     document.body.style.overflow = open ? 'hidden' : (S.drawer ? 'hidden' : '');
     if (open && !wasOpen) {
@@ -1323,7 +1332,7 @@
 
   // opens a popup and remembers what to focus inside it and which button to return focus to
   function openModal(from, focus) { S.modalFrom = from; S.modalFocus = focus || ''; paintModal(); }
-  function closeModal() { S.planEdit = null; S.accModal = null; paintModal(); }
+  function closeModal() { S.planEdit = null; S.accModal = null; S.monthModal = null; paintModal(); }
 
   function loadPlans() {
     if (!U.sb()) return;
@@ -1766,6 +1775,46 @@
     return '<div class="a-card__head"><h2 class="a-h2" id="a-modal-title">' + title + '</h2>' +
       '<button type="button" class="a-btn a-btn--sm a-btn--ghost" data-act="modal-cancel">إلغاء</button></div>';
   }
+  /* «شهر مدفوع»: what was paid, pre-filled with the plan's price; it becomes an income row when the month is saved
+     (admin_plan_month). The month itself still waits for حفظ التغييرات like every change in the table. */
+  var MONTH_CURS = ['USD', 'SAR', 'EGP'];
+  function planPriceIn(planId, cur) {
+    var p = (S.plans || []).filter(function (x) { return x.id === planId; })[0];
+    if (!p) return '';
+    if (cur === (p.currency || 'USD')) return Number(p.monthly) || 0;
+    var c = PLAN_COUNTRIES.filter(function (x) { return x.cur === cur; })[0];
+    var lp = c && localPrice(p, c.id);
+    return lp ? lp.monthly : '';
+  }
+  function monthForm() {
+    var m = S.monthModal || {};
+    var u = (S.users || []).filter(function (x) { return x.id === m.id; })[0] || {};
+    var plan = (S.plans || []).filter(function (x) { return x.id === m.plan; })[0] || {};
+    return '<section class="a-card">' + modalHead('شهر مدفوع') +
+      '<form class="a-form a-settings" id="a-month-form" novalidate><div class="a-fields">' +
+        '<p class="a-dim" style="margin:0;grid-column:1/-1">' + esc(u.email || '') + ' · ' + esc(plan.name || PLAN_LABEL[m.plan] || m.plan || '') +
+          ' · حتى ' + esc(day(monthEnd(u, m.plan))) + ' · الرصيد يصبح ' + num(plan.credits || 0) + '</p>' +
+        inp('amount', 'المبلغ المدفوع', 'number', '0', 'يُضاف إلى الدخل في «الحسابات». اكتب 0 لشهر هدية دون دخل.', m.amount, true) +
+        sel('currency', 'العملة', MONTH_CURS.map(function (c) { return [c, c]; }), m.currency || 'USD') +
+        sel('method', 'طريقة الدفع', PAY_METHODS, 'bank') +
+        inp('received_on', 'تاريخ الاستلام', 'date', '', '', todayIso(), true) +
+      '</div><div class="a-pagehead__actions"><button class="a-btn a-btn--primary" type="submit">' + ico('check') + 'إضافة الشهر</button></div>' +
+      '<p class="a-dim" style="margin:8px 0 0;font-size:.76rem">يُحفظ الشهر والدخل معاً عند «حفظ التغييرات».</p></form></section>';
+  }
+  function saveMonthForm(el) {
+    var m = S.monthModal || {};
+    var raw = formVal(el, 'amount');
+    var amt = raw === '' ? NaN : Number(raw);
+    if (!(amt >= 0)) { toast('اكتب المبلغ المدفوع، أو 0 لشهر هدية.', 'err'); return; }
+    var pay = { amount: Math.round(amt * 100) / 100, currency: formVal(el, 'currency') || 'USD', method: formVal(el, 'method') || 'bank', received_on: formVal(el, 'received_on') || todayIso() };
+    var id = m.id;
+    S.monthModal = null;
+    paintModal();
+    stage({ getAttribute: function (k) { return k === 'data-act' ? 'month' : k === 'data-id' ? id : null; }, closest: function () { return null; }, pay: pay });
+    var bk = document.querySelector('#a-users [data-act="rowmenu"][data-id="' + id + '"]');
+    if (bk) bk.focus({ preventScroll: true });
+  }
+
   function accForm() {
     var m = S.accModal || {}, v = m.row || {};
     if (m.kind === 'income') {
@@ -2007,6 +2056,16 @@
         history.replaceState(null, '', location.pathname);
         renderLogin(null);
       }
+      else if (act === 'month' && !((S.pending[t.getAttribute('data-id')] || {}).month) && t.closest('#a-rowmenu')) {
+        var mid = t.getAttribute('data-id');
+        var mu = (S.users || []).filter(function (x) { return x.id === mid; })[0];
+        var mplan = (S.pending[mid] && S.pending[mid].plan) || (mu && mu.plan);
+        var open2 = function () {
+          S.monthModal = { id: mid, plan: mplan, currency: 'USD', amount: planPriceIn(mplan, 'USD') };
+          openModal('#a-users [data-act="rowmenu"][data-id="' + mid + '"]', 'input[name=amount]');
+        };
+        if (S.plans) open2(); else Promise.resolve(loadPlans()).then(open2);
+      }
       else if (act === 'credits' || act === 'status' || act === 'month' || act === 'unpaid') {
         var fromMenu = !!t.closest('#a-rowmenu');
         stage(t);
@@ -2050,6 +2109,17 @@
     shell.addEventListener('mouseout', tipOff);
     shell.addEventListener('focusout', tipOff);
     shell.addEventListener('change', function (e) {
+      // the payment popup: a new currency brings the plan's price in it, unless the amount was typed by hand
+      if (e.target.name === 'currency' && e.target.form && e.target.form.id === 'a-month-form' && S.monthModal) {
+        var f = e.target.form, a = f.elements.amount;
+        if (!a.value || Number(a.value) === Number(S.monthModal.amount)) {
+          var v = planPriceIn(S.monthModal.plan, e.target.value);
+          a.value = v === '' ? '' : v;
+          S.monthModal.amount = v;
+        }
+        S.monthModal.currency = e.target.value;
+        return;
+      }
       if (e.target.matches('select[data-af]')) {
         S.af[e.target.getAttribute('data-af')] = e.target.value;
         S.auditShow = 10;
@@ -2103,6 +2173,7 @@
       if (e.target.getAttribute('id') === 'a-plan-form') { e.preventDefault(); savePlan(e.target); }
       if (e.target.getAttribute('id') === 'a-exp-form') { e.preventDefault(); saveExpense(e.target); }
       if (e.target.getAttribute('id') === 'a-inc-form') { e.preventDefault(); saveIncome(e.target); }
+      if (e.target.getAttribute('id') === 'a-month-form') { e.preventDefault(); saveMonthForm(e.target); }
       if (e.target.getAttribute('id') === 'a-fx-form') { e.preventDefault(); saveFx(e.target); }
     });
   }
