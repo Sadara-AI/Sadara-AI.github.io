@@ -199,6 +199,16 @@ export default function App() {
   const base = import.meta.env.BASE_URL
   return (
     <BrowserRouter basename={base === '/' ? undefined : base.replace(/\/$/, '')}>
+      <AppRoutes />
+    </BrowserRouter>
+  )
+}
+
+/** Every route, without the router: the browser wraps it in BrowserRouter, and the build-time
+ * pre-render (src/entry-server.tsx) in StaticRouter, so both draw the same pages. */
+export function AppRoutes() {
+  return (
+    <>
       <ScrollTop />
       <Seo />
       <SeoFaq />
@@ -238,7 +248,7 @@ export default function App() {
         <Route path="*" element={m(<NotFound />)} />
       </Routes>
       </Suspense>
-    </BrowserRouter>
+    </>
   )
 }
 

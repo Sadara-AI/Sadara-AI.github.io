@@ -1,27 +1,28 @@
 # Cloudflare Pages: the app is a single page app, so every app route has to
-# return the root document with a 200. The destination is / and not /index.html
-# because Pages answers /index.html with a 301 to /, which would bounce the
-# visitor back to the home page instead of rendering the route.
-/login          /  200
-/signup         /  200
-/forgot         /  200
-/app            /  200
-/app/studio     /  200
-/app/products   /  200
-/app/gallery    /  200
-/app/billing    /  200
-/app/identity   /  200
-/app/settings   /  200
-/admin          /  200
+# return the empty app document with a 200. That document is /app-shell/ (written by
+# scripts/postbuild.mjs), not / : the home page carries its own pre-rendered content.
+# The destination ends in a slash because Pages answers /app-shell/index.html with a
+# redirect, which would bounce the visitor instead of rendering the route.
+/login          /app-shell/ 200
+/signup         /app-shell/ 200
+/forgot         /app-shell/ 200
+/app            /app-shell/ 200
+/app/studio     /app-shell/ 200
+/app/products   /app-shell/ 200
+/app/gallery    /app-shell/ 200
+/app/billing    /app-shell/ 200
+/app/identity   /app-shell/ 200
+/app/settings   /app-shell/ 200
+/admin          /app-shell/ 200
 # English (src/i18n.tsx): the same app routes under /en
-/en/login          /  200
-/en/signup         /  200
-/en/forgot         /  200
-/en/app            /  200
-/en/app/studio     /  200
-/en/app/products   /  200
-/en/app/gallery    /  200
-/en/app/billing    /  200
-/en/app/identity   /  200
-/en/app/settings   /  200
+/en/login          /app-shell/ 200
+/en/signup         /app-shell/ 200
+/en/forgot         /app-shell/ 200
+/en/app            /app-shell/ 200
+/en/app/studio     /app-shell/ 200
+/en/app/products   /app-shell/ 200
+/en/app/gallery    /app-shell/ 200
+/en/app/billing    /app-shell/ 200
+/en/app/identity   /app-shell/ 200
+/en/app/settings   /app-shell/ 200
 /en/admin          /admin  301
