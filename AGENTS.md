@@ -15,7 +15,7 @@ studio. A store uploads one product photo and gets catalog images of that produc
 - **Backend:** Supabase (auth, tables, RPCs). The client is loaded from a CDN by `public/cloud.js`.
 - **Deploy:** Cloudflare Pages builds from Git with `npm run build` and serves `dist/`. Its build settings live in the
   Cloudflare dashboard; there is no workflow in `.github/`. **Every push to `main` goes to production.**
-- **Pages config in the repo:** `public/_redirects` (SPA fallback: each route without a static page returns `/` with a 200)
+- **Pages config in the repo:** `public/_redirects` (SPA fallback: each signed-in route returns the empty `/app-shell/` document with a 200)
   and `public/_headers` (cache rules and security headers). Both are copied into `dist/` by Vite.
 
 ### Two layers that share one page
@@ -51,7 +51,9 @@ The vanilla runtime has these parts:
 ### Files to know
 
 ```
-src/App.tsx          routes
+src/App.tsx          routes (AppRoutes is shared by the browser and the pre-render); Seo() looks META up through
+                     pagePath(), because Pages adds a trailing slash to every public URL
+src/entry-server.tsx build-time pre-render of one public page to HTML (StaticRouter + AppRoutes); never runs in the browser
 src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() (plan code and credits, cached 30s),
                      usePlans() + planInfo() (the plans from public.plans, data.ts as the fallback; used by /pricing,
                      billing and the sidebar), planPrice() + useCountry() (a plan's price in SA/EG from plans.prices,
@@ -76,7 +78,7 @@ src/pages/*.tsx      home, marketing, marketing2, content, auth, app (dashboard)
                      integrations, language, security; Identity page: store identity saved to the account), studio (the 4-step
                      wizard; a shoot is one session row; each pose is a job inside it, 3 at a time, with its own tile and retry)
 public/*.js|css      vanilla runtime (above)
-public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin
+public/_redirects    Cloudflare Pages SPA fallback for /login, /signup, /app/* and /admin, all to /app-shell/
 public/_headers      Cloudflare Pages cache and security headers
 functions/auth/google/*.js   Cloudflare Pages Functions for "Continue with Google" on studio.sadara-ai.com: start (state
                      cookie, redirect to Google) and callback (code -> ID token with the Pages secret GOOGLE_CLIENT_SECRET,
@@ -91,7 +93,10 @@ supabase/sql/         SQL run by hand in Supabase > SQL Editor, dated, kept as t
                      (for example job_costs + admin_stats). The live database has no migration tool; run the file, then commit it.
 supabase/templates/   the four Auth email templates (Arabic first, short English line), pasted into Supabase → Emails.
                      Edit here first, then paste; mail goes out through Resend SMTP from hello@sadara-ai.com.
-scripts/postbuild.mjs   writes a static HTML page per route, plus 404.html, from seo.routes.json
+scripts/postbuild.mjs   writes a static HTML page per route from seo.routes.json and draws each page's content into it
+                     (dist-ssr/entry-server.js, built by `npm run build`), plus the empty /app-shell/ and 404.html.
+                     Public pages render in Node at build time: no window/localStorage/document during render
+                     (only in effects and handlers), and nothing in render may depend on the build machine (time zone, clock).
 scripts/check-digits.mjs   digit guard: no Arabic-Indic digits in shipped source (not run by the build; run it yourself)
 public/img/*.jpg     photography (models, looks, products, backgrounds, pose cards), committed and served as /img/...
 ```
@@ -241,7 +246,8 @@ The tokens are in `:root` in `src/styles.css`. The admin dashboard mirrors them 
 npx tsc -b                      # types must pass
 node --check public/cloud.js    # run this on every vanilla JS file you touched
 node scripts/check-digits.mjs   # digit guard; nothing runs it on deploy any more, so run it yourself
-npm run build                   # must end with "postbuild: N static route pages, plus 404.html and .nojekyll"
+npm run build                   # must end with "postbuild: N static route pages, ..." and "postbuild: 28 pages drawn to HTML"
+                                #   with no "left empty" line (a page that throws during the pre-render is listed there)
 rm -f tsconfig.tsbuildinfo      # the build creates this file; do not commit it
 ```
 On Windows the digit guard reports `gate.js` because of backslash paths in its SKIP set.

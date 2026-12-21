@@ -545,7 +545,8 @@ export function useCountry(): [Country | '', (c: Country | '') => void] {
     try { localStorage.setItem(COUNTRY_KEY, c || 'other') } catch { /* ignore */ }
     setCountryNow(c)
   }
-  return [country ?? zoneCountry(), choose]
+  // the build-time pre-render has no visitor: it shows the plans' own prices, never the build machine's time zone
+  return [country ?? (typeof window === 'undefined' ? '' : zoneCountry()), choose]
 }
 
 /** Whole-number saving of yearly billing against 12 monthly payments; 0 when there is none. */
