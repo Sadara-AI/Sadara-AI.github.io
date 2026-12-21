@@ -160,7 +160,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=7';
+    l.href = '/admin.css?v=8'; // raise with every admin.css change: browsers keep a version for days
     document.head.appendChild(l);
   }
   function mount() {
