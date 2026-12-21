@@ -95,7 +95,7 @@ function SeoFaq() {
     const id = 'sd-faq-ld'
     const existing = document.getElementById(id)
     if (existing) existing.remove()
-    if (stripLang(pathname) !== '/faq') return
+    if (pagePath(stripLang(pathname)) !== '/faq') return
     const en = langOf(pathname) === 'en' && faqsEn.length === faqs.length
     const el = document.createElement('script')
     el.id = id
@@ -106,13 +106,19 @@ function SeoFaq() {
   return null
 }
 
+/** A route without its trailing slash: Cloudflare Pages answers /pricing with a redirect to /pricing/, and META is
+ * keyed without the slash, so the lookup must not depend on it (it once marked every page but the home noindex). */
+const pagePath = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') || '/' : p)
+/** The page's public address, written the way scripts/postbuild.mjs writes it (with a trailing slash). */
+const fullUrl = (p: string) => SITE + (p === '/' ? '/' : pagePath(p) + '/')
+
 function Seo() {
   const { pathname } = useLocation()
   useEffect(() => {
     const lang = langOf(pathname)
-    const bare = stripLang(pathname)
+    const bare = pagePath(stripLang(pathname))
     const meta = (lang === 'en' ? META_EN : META)[bare]
-    const url = SITE + (pathname === '/' ? '/' : pathname)
+    const url = fullUrl(pagePath(pathname))
     // each page names its translation, so search engines show the right language
     for (const [hl, path] of [['ar', withLang(bare, 'ar')], ['en', withLang(bare, 'en')], ['x-default', withLang(bare, 'ar')]] as const) {
       let alt = document.head.querySelector(`link[rel="alternate"][hreflang="${hl}"]`) as HTMLLinkElement | null
@@ -122,7 +128,7 @@ function Seo() {
         alt.hreflang = hl
         document.head.appendChild(alt)
       }
-      alt.href = SITE + (path === '/' ? '/' : path)
+      alt.href = fullUrl(path)
     }
     setMeta('property', 'og:locale', lang === 'en' ? 'en_US' : 'ar_SA')
     if (!meta) {
