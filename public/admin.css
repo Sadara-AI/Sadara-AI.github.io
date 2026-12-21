@@ -336,9 +336,12 @@
 .a-dateinput { width: 110px; height: 32px; padding: 0 6px; font-size: .78rem; font-variant-numeric: tabular-nums; }
 .a-dateinput.is-changed { border-color: var(--accent); background: var(--accent-soft); }
 .a-dateinput.is-soon { border-color: var(--warning); color: var(--warning); }
-.a-pay > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.a-pay .a-btn { white-space: nowrap; }
-.a-pay .a-btn .a-ico { width: 14px; height: 14px; }
+.a-pay { white-space: nowrap; }
+/* the row's ⋯ button and its floating menu */
+.a-rowbtn { width: 32px; height: 32px; margin-inline-start: auto; border-color: transparent; background: transparent; color: var(--secondary); }
+.a-rowbtn:hover, .a-rowbtn[aria-expanded='true'] { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.a-rowbtn .a-ico { width: 18px; height: 18px; }
+.a-menu.a-rowmenu { position: fixed; top: 0; inset-inline-end: auto; width: 200px; z-index: 60; }
 .a-rowacts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
 .a-rowacts .a-btn { white-space: nowrap; }
 .a-rowacts .a-btn .a-ico { width: 14px; height: 14px; }

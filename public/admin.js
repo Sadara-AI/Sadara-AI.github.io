@@ -89,7 +89,7 @@
     return new Date(+m[1], +m[2] - 1, +m[3], keep ? r.getHours() : 12, keep ? r.getMinutes() : 0, keep ? r.getSeconds() : 0).toISOString();
   }
   // a row has something to save
-  function staged(p) { return !!(p.plan || p.delta || p.status || p.month || 'since' in p || 'until' in p); }
+  function staged(p) { return !!(p.plan || p.delta || p.status || p.month || p.unpaid || 'since' in p || 'until' in p); }
   function initials(email) {
     var s = String(email || '?').split('@')[0].replace(/[^a-zA-Z0-9؀-ۿ]/g, '');
     return (s.slice(0, 2) || '?').toUpperCase();
@@ -121,6 +121,7 @@
     sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     calendarPlus: '<path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/>',
     layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
     arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
@@ -176,7 +177,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=10'; // raise with every admin.css change: browsers keep a version for days
+    l.href = '/admin.css?v=11'; // raise with every admin.css change: browsers keep a version for days
     document.head.appendChild(l);
   }
   function mount() {
@@ -642,22 +643,21 @@
       '<thead><tr><th>المستخدم</th><th>الباقة</th><th>البداية</th><th>النهاية</th><th>الدفع</th><th class="num">الرصيد</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
       rows.map(function (u) {
         var pend = S.pending[u.id] || {};
-        var plan = pend.plan || u.plan;
+        // «غير مدفوع» waiting to be saved: the row already shows the free plan it moves to
+        var plan = pend.unpaid ? 'free' : (pend.plan || u.plan);
         var credits = Number(u.credits || 0) + (pend.delta || 0);
         var status = pend.status || u.status;
         var suspended = status === 'suspended';
         var dirty = staged(pend);
-        // a paid month (admin_plan_month) is offered once the periods load, i.e. once the SQL for them is in place
         var per = S.periods ? S.periods[u.id] : null;
-        var paid = plan !== 'free' && !!S.periods;
         return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty"' : '') + '>' +
           '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(u.email)) + '</span>' +
             // the owner gets a tag beside the name; every other account is a store (no role column)
             '<span><b>' + esc(u.full_name || '—') + (u.role === 'admin' ? ' ' + badge('مالك', 'accent') : '') + '</b><small dir="ltr">' + esc(u.email || '—') + '</small></span></span></td>' +
-          '<td><select class="a-select' + (pend.plan ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
+          '<td><select class="a-select' + (pend.plan || pend.unpaid ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
             ['free', 'pro', 'business'].map(function (p) {
               return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
-            }).join('') + '</select></td>' + planDates(u, plan, pend, per) + payCell(u, plan, pend, per, paid) +
+            }).join('') + '</select></td>' + planDates(u, plan, pend, per) + payCell(u, plan, pend, per) +
           '<td class="num"><span class="a-credits">' +
             '<button class="a-step" data-act="credits" data-delta="-50" aria-label="خصم 50 رصيد">' + ico('minus') + '</button>' +
             '<b dir="ltr">' + num(credits) + '</b>' +
@@ -665,9 +665,8 @@
           '</span>' + (pend.delta ? '<small class="a-delta"><bdi dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</bdi>' + (pend.fromPlan ? ' رصيد الخطة' : '') + '</small>' : '') + '</td>' +
           '<td class="a-dim" title="' + esc(when(u.created_at)) + '">' + esc(day(u.created_at)) + '</td>' +
           '<td>' + badge(suspended ? 'موقوف' : 'نشط', suspended ? 'err' : 'ok') + (pend.status ? '<small class="a-delta">معلّق</small>' : '') + '</td>' +
-          '<td class="end"><div class="a-rowacts">' +
-            '<button class="a-btn a-btn--sm ' + (suspended ? 'a-btn--secondary' : 'a-btn--danger-ghost') + '" data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
-            (suspended ? 'تنشيط' : 'إيقاف') + '</button></div></td>' +
+          // one button; its menu (rowMenu) holds the paid month and the suspension
+          '<td class="end"><button type="button" class="a-iconbtn a-rowbtn" data-act="rowmenu" data-id="' + esc(u.id) + '" aria-haspopup="menu" aria-expanded="' + (S.rowMenu === u.id) + '" aria-label="إجراءات الحساب">' + ico('more') + '</button></td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -704,19 +703,66 @@
     return cell(dash) + cell('<span class="a-dim">بلا نهاية</span>');
   }
 
-  // the payment column: where the paid month stands, and the button that records one after a payment (admin_plan_month:
-  // one month of the row's plan, the balance becomes its monthly credits)
-  function payCell(u, plan, pend, per, paid) {
+  // the payment column: where the paid month stands (the month itself is recorded from the row's menu)
+  function payCell(u, plan, pend, per) {
     var state;
-    if (pend.month) state = badge('شهر جديد', 'accent');
+    if (pend.unpaid) state = badge('غير مدفوع', 'err');
+    else if (pend.month) state = badge('شهر جديد', 'accent');
     else if (plan === 'free' || !S.periods) state = '<span class="a-dim">—</span>';
     else if (per && per.until && plan === u.plan) {
       var soon = new Date(per.until).getTime() - Date.now() < 3 * 86400000;
       state = soon ? badge('ينتهي قريباً', 'warn') : badge('مدفوع', 'ok');
     } else state = '<span title="باقة مدفوعة دون شهر مسجّل: سجّل الدفع بزر شهر مدفوع">' + badge('بلا دفع', 'warn') + '</span>';
-    var btn = paid ? '<button type="button" class="a-btn a-btn--sm a-btn--secondary' + (pend.month ? ' is-on' : '') + '" data-act="month" aria-pressed="' + !!pend.month + '" title="بعد استلام الدفع: شهر من هذه الباقة، والرصيد يصبح رصيدها الشهري">' +
-      ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء' : 'شهر مدفوع') + '</button>' : '';
-    return '<td class="a-pay"><div>' + state + btn + '</div></td>';
+    return '<td class="a-pay">' + state + '</td>';
+  }
+
+  /* the row menu: one floating list beside the shell (a menu inside the table would be clipped by its scroll box).
+     Its items stage changes like the row's own controls; nothing is saved until حفظ التغييرات. */
+  function rowMenu(btn) {
+    var shell = host.querySelector('.a-shell');
+    var id = btn.getAttribute('data-id');
+    var u = (S.users || []).filter(function (x) { return x.id === id; })[0];
+    if (!shell || !u) return;
+    var pend = S.pending[id] || {};
+    var plan = pend.plan || u.plan;
+    var suspended = (pend.status || u.status) === 'suspended';
+    var items = '';
+    // a paid month (admin_plan_month) needs a paid plan and the plan-periods SQL
+    if (!pend.unpaid && plan !== 'free' && S.periods) {
+      items += '<button type="button" role="menuitem" class="a-menu__item" data-act="month" data-id="' + esc(id) + '">' +
+        ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء الشهر المدفوع' : 'شهر مدفوع') + '</button>';
+    }
+    // a saved paid plan that was not paid: it ends now and the account moves to the free plan
+    if (u.plan !== 'free' && S.periods && !pend.plan) {
+      items += '<button type="button" role="menuitem" class="a-menu__item" data-act="unpaid" data-id="' + esc(id) + '" title="تنتهي الباقة الآن وينتقل الحساب إلى الباقة المجانية، ويبقى رصيده">' +
+        ico(pend.unpaid ? 'x' : 'alert') + (pend.unpaid ? 'تراجع عن غير مدفوع' : 'غير مدفوع') + '</button>';
+    }
+    if (items) items += '<div class="a-menu__sep"></div>';
+    items += '<button type="button" role="menuitem" class="a-menu__item' + (suspended ? '' : ' a-menu__item--danger') + '" data-act="status" data-id="' + esc(id) + '" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
+      ico(suspended ? 'check' : 'ban') + (suspended ? 'تنشيط الحساب' : 'إيقاف الحساب') + '</button>';
+    var m = document.getElementById('a-rowmenu');
+    if (!m) { m = document.createElement('div'); m.id = 'a-rowmenu'; m.className = 'a-menu a-rowmenu'; m.setAttribute('role', 'menu'); shell.appendChild(m); }
+    m.innerHTML = items;
+    m.hidden = false;
+    S.rowMenu = id;
+    btn.setAttribute('aria-expanded', 'true');
+    // under the button, its start edge on the button's start edge; above it when the page has no room below
+    var r = btn.getBoundingClientRect();
+    var h = m.offsetHeight, w = m.offsetWidth;
+    var top = r.bottom + 6 + h > window.innerHeight ? r.top - 6 - h : r.bottom + 6;
+    var left = document.documentElement.dir === 'rtl' || getComputedStyle(shell).direction === 'rtl' ? r.left : r.right - w;
+    m.style.top = Math.max(8, top) + 'px';
+    m.style.left = Math.max(8, Math.min(left, window.innerWidth - w - 8)) + 'px';
+    var first = m.querySelector('.a-menu__item');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeRowMenu(refocus) {
+    var m = document.getElementById('a-rowmenu');
+    var id = S.rowMenu;
+    S.rowMenu = null;
+    if (m) m.hidden = true;
+    var b = id && document.querySelector('#a-users [data-act="rowmenu"][data-id="' + id + '"]');
+    if (b) { b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus({ preventScroll: true }); }
   }
 
   function saveBar() {
@@ -755,6 +801,7 @@
     }
     if (act === 'set_plan' || act === 'admin_set_plan') return at('غيّر الخطة إلى ', 'Changed the plan to ') + planWord(d.plan || d.p_plan);
     if (act === 'plan_dates') return at('عدّل مدة الاشتراك: ', 'Edited the subscription: ') + (d.since ? day(d.since) + at(' حتى ', ' to ') : at('حتى ', 'until ')) + day(d.until);
+    if (act === 'plan_end') return at('أنهى الباقة لعدم الدفع (', 'Ended the plan as not paid (') + planWord(d.plan) + at(')، فانتقل الحساب إلى المجانية', '), the account moved to free');
     if (act === 'plan_month') return at('فعّل شهراً مدفوعاً من ', 'Granted a paid month of ') + planWord(d.plan) + (d.until ? at(' حتى ', ' until ') + day(d.until) : '');
     if (act === 'suspend' || (act === 'set_status' && String(d.status || d.p_status) === 'suspended')) return at('أوقف الحساب', 'Suspended the account');
     if (act === 'reactivate' || act === 'activate' || (act === 'set_status' && String(d.status || d.p_status) === 'active')) return at('فعّل الحساب من جديد', 'Reactivated the account');
@@ -769,6 +816,7 @@
     var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
     var st = String(d.status || d.p_status || '');
     if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates') return { icon: 'layers', tone: '' };
+    if (act === 'plan_end') return { icon: 'alert', tone: 'err' };
     if (act === 'add_credits' || act === 'admin_add_credits') return { icon: Number(d.delta || 0) < 0 ? 'minus' : 'coins', tone: '' };
     if (act === 'suspend' || st === 'suspended' || act === 'delete_user' || act === 'delete') return { icon: 'ban', tone: 'err' };
     if (act === 'reactivate' || act === 'activate' || st === 'active') return { icon: 'check', tone: 'ok' };
@@ -778,7 +826,7 @@
   // They read as one line, in the order they happened.
   function auditType(a) {
     var act = String(a.action || ''), d = a.details && typeof a.details === 'object' ? a.details : {};
-    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates') return 'plan';
+    if (act === 'set_plan' || act === 'admin_set_plan' || act === 'plan_month' || act === 'plan_dates' || act === 'plan_end') return 'plan';
     if (act === 'add_credits' || act === 'admin_add_credits') return 'credits';
     if (act === 'suspend' || act === 'reactivate' || act === 'activate' || act === 'set_status' || d.status || d.p_status) return 'status';
     return 'other';
@@ -963,20 +1011,29 @@
   }
 
   function stage(el) {
+    // a control in the row, or an item of the row's menu (which sits outside the table and names the account)
     var row = el.closest('tr');
-    if (!row || !S.users) return;
-    var id = row.getAttribute('data-id');
+    var id = el.getAttribute('data-id') || (row && row.getAttribute('data-id'));
+    if (!id || !S.users) return;
     var user = S.users.filter(function (u) { return u.id === id; })[0];
     if (!user) return;
     if (!S.pending[id]) S.pending[id] = {};
     var p = S.pending[id];
     var act = el.getAttribute('data-act');
-    if (act === 'month') {
+    if (act === 'unpaid') {
+      // the paid month ends now: free plan, no dates, credits kept (admin_end_plan); it replaces any other plan change
+      if (p.unpaid) delete p.unpaid;
+      else {
+        p.unpaid = true;
+        delete p.month; delete p.plan; delete p.since; delete p.until;
+        if (p.fromPlan) { delete p.delta; delete p.fromPlan; }
+      }
+    } else if (act === 'month') {
       // one paid month of the chosen plan: the balance becomes its monthly credits, as a plan change does
       if (p.month) { delete p.month; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
         p.month = true;
-        delete p.since; delete p.until;
+        delete p.since; delete p.until; delete p.unpaid;
         var go = function () {
           var mp = { plan: p.plan || user.plan };
           planCredits(user, mp);
@@ -999,6 +1056,7 @@
       // a new plan brings its monthly credits: the balance becomes that plan's allowance (still adjustable with ±50
       // before saving); going back to the current plan drops the change
       if (p.month && el.value === 'free') delete p.month;
+      delete p.unpaid;
       delete p.since; delete p.until;
       if (el.value === user.plan) { delete p.plan; if (p.fromPlan) { delete p.delta; delete p.fromPlan; } }
       else {
@@ -1048,7 +1106,8 @@
     ids.forEach(function (id) {
       var p = S.pending[id];
       // a paid month sets the plan, its end and the balance in one call; otherwise the plan and the credits as before
-      if (p.month) {
+      if (p.unpaid) call('admin_end_plan', { p_user: id });
+      else if (p.month) {
         var u0 = (S.users || []).filter(function (x) { return x.id === id; })[0];
         call('admin_plan_month', { p_user: id, p_plan: p.plan || (u0 && u0.plan) });
       } else {
@@ -1924,12 +1983,19 @@
     shell.addEventListener('click', function (e) {
       var t = e.target.closest('[data-act]');
       if (!t || t.getAttribute('data-act') !== 'user-menu') setMenu(false);
+      if (S.rowMenu && (!t || t.getAttribute('data-act') !== 'rowmenu')) closeRowMenu(false);
       if (!t) {
         if (e.target.closest('.a-nav') && S.drawer) setDrawer(false);
         return;
       }
       var act = t.getAttribute('data-act');
       if (act === 'user-menu') { setMenu(t.getAttribute('aria-expanded') !== 'true'); return; }
+      if (act === 'rowmenu') {
+        var again = S.rowMenu === t.getAttribute('data-id');
+        if (S.rowMenu) closeRowMenu(false);
+        if (!again) rowMenu(t);
+        return;
+      }
       if (act === 'drawer') { setDrawer(!S.drawer); }
       else if (act === 'drawer-close') { setDrawer(false); }
       else if (act === 'refresh') { S.plans = null; S.acc = null; S.accErr = ''; boot(); }
@@ -1939,7 +2005,11 @@
         history.replaceState(null, '', location.pathname);
         renderLogin(null);
       }
-      else if (act === 'credits' || act === 'status' || act === 'month') stage(t);
+      else if (act === 'credits' || act === 'status' || act === 'month' || act === 'unpaid') {
+        var fromMenu = !!t.closest('#a-rowmenu');
+        stage(t);
+        if (fromMenu) { var bk = document.querySelector('#a-users [data-act="rowmenu"][data-id="' + t.getAttribute('data-id') + '"]'); if (bk) bk.focus({ preventScroll: true }); }
+      }
       else if (act === 'cancel') { S.pending = {}; paintUsers(); }
       else if (act === 'sf-clear') { S.sf = Object.assign({}, SF_EMPTY); paintSessions(true); }
       else if (act === 'save') commit();
@@ -2062,8 +2132,19 @@
   document.addEventListener('click', function (e) {
     if (host && !e.target.closest('.a-usermenu')) setMenu(false);
   });
+  window.addEventListener('scroll', function () { if (S.rowMenu) closeRowMenu(false); }, true);
+  window.addEventListener('resize', function () { if (S.rowMenu) closeRowMenu(false); });
 
   document.addEventListener('keydown', function (e) {
+    var rm = S.rowMenu && document.getElementById('a-rowmenu');
+    if (rm && !rm.hidden) {
+      var its = Array.prototype.slice.call(rm.querySelectorAll('.a-menu__item'));
+      var k = its.indexOf(document.activeElement);
+      if (e.key === 'Escape') { closeRowMenu(true); return; }
+      if (e.key === 'Tab') { closeRowMenu(false); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); its[(k + 1) % its.length].focus(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); its[(k - 1 + its.length) % its.length].focus(); return; }
+    }
     var menu = host && host.querySelector('#a-usermenu-list');
     if (menu && !menu.hidden) {
       var items = Array.prototype.slice.call(menu.querySelectorAll('.a-menu__item'));
