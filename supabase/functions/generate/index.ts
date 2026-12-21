@@ -168,7 +168,7 @@ async function activeModel(admin: any) {
 
 // The casting list. model_key comes from the wizard (src/data.ts ids); the look is fixed per model so the
 // same person comes back in every session. gender is taken from here, never from the client.
-type Cast = { gender: 'f' | 'm'; age: number; hijab?: boolean; look: string };
+type Cast = { gender: 'f' | 'm'; age: number; hijab?: boolean; niqab?: boolean; plans?: string[]; look: string };
 const CAST: Record<string, Cast> = {
   m1: { gender: 'f', age: 25, look: 'a slim woman in her mid twenties, 172 cm, light olive skin, long dark wavy hair worn loose, soft natural make-up' },
   m2: { gender: 'f', age: 28, hijab: true, look: 'a woman in her late twenties, 168 cm, light-medium skin, calm elegant expression, subtle make-up' },
@@ -181,7 +181,8 @@ const CAST: Record<string, Cast> = {
   m9: { gender: 'm', age: 8, look: 'a cheerful boy about eight years old, 128 cm, light-tan skin, short neat dark hair' },
   m10: { gender: 'm', age: 48, look: 'a dignified man in his late forties, 180 cm, medium-tan skin, short salt-and-pepper beard, calm confident expression; when the garment is a thobe or bisht he wears a red-and-white checked shemagh with a black agal' },
   m11: { gender: 'f', age: 14, hijab: true, look: 'a teenage girl about fourteen years old, 158 cm, light skin, gentle natural smile' },
-  m12: { gender: 'f', age: 45, hijab: true, look: 'an elegant woman in her mid forties, 166 cm, warm medium skin, kind confident expression with natural fine lines, subtle make-up' }
+  m12: { gender: 'f', age: 45, hijab: true, look: 'an elegant woman in her mid forties, 166 cm, warm medium skin, kind confident expression with natural fine lines, subtle make-up' },
+ m13: { gender: 'f', age: 32, hijab: true, niqab: true, plans: ['starter'], look: 'a woman in her early thirties, 170 cm, medium olive skin, calm confident eyes with subtle kohl and natural eye make-up' }
 };
 
 // The garment type, from the product's category. A folded or cropped product photo hides the length and shape,
@@ -234,7 +235,10 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
   const background = BACKGROUND[bgKey] || DEFAULT_BACKGROUND;
 
   const rules: string[] = [];
-  if (cast?.hijab) {
+  if (cast?.niqab) {
+    rules.push('She wears a black niqab: a hijab covers her hair, ears and neck, and a face veil covers everything below her eyes, so only her eyes are visible. Modest styling: a full-length opaque garment; if it leaves arms or legs bare, add modest layers underneath in a matching neutral colour.');
+  }
+  if (cast?.hijab && !cast?.niqab) {
     rules.push('She wears a plain hijab that fully covers her hair, ears and neck, in a neutral colour that suits the garment. ' +
       'Modest styling: if the garment leaves arms or legs bare, add simple modest layers underneath in a matching neutral colour.');
   }
@@ -599,6 +603,11 @@ Deno.serve(async (req) => {
   // the plan's limits; a retry repeats a job that was already allowed, so it is not checked again
   if (!prior) {
     const lim = await planLimits(admin, userId);
+    // a model can be held to some plans; the picker hides it too, so this is the backstop that makes it true
+    if (cast?.plans && !cast.plans.includes(lim.plan)) {
+      await closeSession(admin, sessionId, userId, 'plan_model');
+      return json({ ok: false, reason: 'plan_model' }, 403);
+    }
     if (QUALITY_RANK.indexOf(quality) > QUALITY_RANK.indexOf(lim.quality)) {
       await closeSession(admin, sessionId, userId, 'plan_quality');
       return json({ ok: false, reason: 'plan_quality', plan_quality: lim.quality }, 403);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { IMAGE_CREDITS, isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
+import { IMAGE_CREDITS, isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, useAccount, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -211,6 +211,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [fsrc, setFsrc] = useState<'all' | 'manual' | 'shopify' | 'demo'>('all')
   const [mineName, setMineName] = useState('')
   const cl = useCloud()
+  const { acct } = useAccount()
+  /** The plan codes the generate function works with: a profile on 'free' is on 'starter'. */
+  const planCode = acct?.plan === 'pro' || acct?.plan === 'business' ? acct.plan : 'starter'
   const [real, setReal] = useState(false)
   const [resultUrls, setResultUrls] = useState<string[]>([])
   const [genErr, setGenErr] = useState('')
@@ -253,6 +256,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
 
   const product = products.find((p) => p.id === productId)!
   const model = models.find((m) => m.id === modelId)!
+  // a model the plan does not allow is never left selected (a plan can change between visits)
+  useEffect(() => {
+    if (model.plans && !model.plans.includes(planCode)) {
+      const m = models.find((x) => !x.plans || x.plans.includes(planCode))
+      if (m) setModelId(m.id)
+    }
+  }, [model, planCode])
   const sourceImg = upload ?? product.img
 
   const cats = useMemo(() => {
@@ -281,10 +291,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     const hit = (m: (typeof models)[number]) => m.name.includes(q) || m.note.includes(q) ||
       t(m.name).toLowerCase().includes(ql) || t(m.note).toLowerCase().includes(ql)
     return models
-      .filter((m) => (group === 'الكل' || m.group === group) && (country === 'all' || m.country === country) && (!q || hit(m)) && (!onlySuited || suits(m)))
+      .filter((m) => (!m.plans || m.plans.includes(planCode)) && (group === 'الكل' || m.group === group) && (country === 'all' || m.country === country) && (!q || hit(m)) && (!onlySuited || suits(m)))
       .sort((a, b) => Number(suits(b)) - Number(suits(a)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mq, group, country, onlySuited, productId, upload, t])
+  }, [mq, group, country, onlySuited, productId, upload, t, planCode])
   const modelFiltersOn = !!mq || group !== 'الكل' || country !== 'all' || onlySuited
   const clearModelFilters = () => { setMq(''); setGroup('الكل'); setCountry('all'); setOnlySuited(false) }
   /** Picking a product also picks a model suited to it, unless the current one already suits. */
@@ -394,6 +404,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     if (why === 'credits') return t('الرصيد لا يكفي لهذه الصورة.', 'Not enough credits for this image.')
     if (why === 'plan_quality') return t('هذه الجودة غير متاحة في باقتك.', 'This quality is not in your plan.')
     if (why === 'plan_poses') return t('تجاوزت عدد الوضعيات المتاح في باقتك.', 'Your plan does not allow this many poses.')
+    if (why === 'plan_model') return t('هذا العارض متاح على باقة المبتدئة فقط.', 'This model is on the Starter plan only.')
     if (why === 'auth') return t('انتهت جلستك.', 'Your session ended.')
     if (why === 'timeout') return t('استغرقت وقتاً أطول من المتوقع.', 'It took longer than expected.')
     return t('تعذّر إنشاء هذه الصورة.', 'This image could not be created.')
@@ -612,6 +623,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         ? t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')
         : why === 'credits'
         ? t('رصيدك لا يكفي لإنشاء هذه الإطلالة. لم يُخصم رصيد.', 'You do not have enough credits for this look. No credits were used.')
+        : why === 'plan_model'
+        ? t('هذا العارض متاح على باقة المبتدئة فقط. اختر عارضاً آخر أو رقِّ الباقة. لم يُخصم رصيد.', 'This model is available on the Starter plan only. Pick another model or upgrade your plan. No credits were used.')
         : t('تعذّر إنشاء الصورة. لم يُخصم رصيد. حاول مرة أخرى.', 'We could not create the image. No credits were used. Please try again.'))
       setRunning(false)
       setReal(false)

@@ -8,6 +8,9 @@ export type Model = {
   img: string
   height: string
   note: string
+  /** Plan codes that may use this model, written the way the generate function writes them
+   * (a profile on 'free' is on 'starter'). Omitted means every plan. */
+  plans?: string[]
 }
 
 export type Look = {
@@ -43,6 +46,7 @@ export const models: Model[] = [
   { id: 'm10', gender: 'm', name: 'خالد', country: 'السعودية', group: 'رجال', img: '/img/model-10.jpg', height: '180 سم', note: 'أثواب رسمية وشماغ' },
   { id: 'm11', gender: 'f', name: 'سارة', country: 'البحرين', group: 'أطفال', img: '/img/model-11.jpg', height: '158 سم', note: 'أزياء الفتيات بالحجاب 13-15 سنة' },
   { id: 'm12', gender: 'f', name: 'أمل', country: 'السعودية', group: 'نساء', img: '/img/model-12.jpg', height: '166 سم', note: 'عبايات يومية وأزياء محتشمة' },
+  { id: 'm13', gender: 'f', name: 'مروة', country: 'السعودية', group: 'نساء', img: '/img/model-13.jpg', height: '170 سم', note: 'عبايات وأزياء محتشمة بالنيقاب', plans: ['starter'] },
 ]
 
 export const looks: Look[] = [
