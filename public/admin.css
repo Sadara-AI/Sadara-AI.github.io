@@ -328,6 +328,14 @@
 .a-step:hover { background: var(--muted); color: var(--ink); }
 .a-step .a-ico { width: 14px; height: 14px; }
 .a-delta { display: block; margin-top: 3px; font-size: .72rem; font-weight: 600; color: var(--accent-strong); }
+/* users table: the plan's month under its dropdown, and the row's actions side by side */
+.a-planmeta { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; color: var(--secondary); white-space: nowrap; }
+.a-planmeta .a-ico { width: 12px; height: 12px; }
+.a-planmeta.is-pending, .a-planmeta.is-soon { color: var(--accent-strong); font-weight: 600; }
+.a-rowacts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.a-rowacts .a-btn { white-space: nowrap; }
+.a-rowacts .a-btn .a-ico { width: 14px; height: 14px; }
+.a-btn--secondary.is-on { border-color: var(--accent); color: var(--accent-strong); }
 
 /* toolbar + savebar */
 .a-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line); }

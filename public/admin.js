@@ -105,6 +105,7 @@
     sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    calendarPlus: '<path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/>',
     layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
     arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
     arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
@@ -639,24 +640,37 @@
           '<td><select class="a-select' + (pend.plan ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
             ['free', 'pro', 'business'].map(function (p) {
               return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
-            }).join('') + '</select>' +
-            (pend.month ? '<small class="a-delta">شهر مدفوع حتى ' + esc(day(monthEnd(u, plan))) + '</small>'
-              : until && plan === u.plan && plan !== 'free' ? '<small class="a-delta a-dim">حتى ' + esc(day(until)) + '</small>' : '') +
-            (paid ? '<button type="button" class="a-btn a-btn--sm ' + (pend.month ? 'a-btn--secondary' : 'a-btn--ghost') + '" data-act="month" aria-pressed="' + !!pend.month + '" title="بعد استلام الدفع: شهر من هذه الباقة، والرصيد يصبح رصيدها الشهري">' +
-              (pend.month ? 'إلغاء الشهر' : 'شهر مدفوع') + '</button>' : '') +
-          '</td>' +
+            }).join('') + '</select>' + planMeta(u, plan, pend, until) + '</td>' +
           '<td class="num"><span class="a-credits">' +
             '<button class="a-step" data-act="credits" data-delta="-50" aria-label="خصم 50 رصيد">' + ico('minus') + '</button>' +
             '<b dir="ltr">' + num(credits) + '</b>' +
             '<button class="a-step" data-act="credits" data-delta="50" aria-label="إضافة 50 رصيد">' + ico('plus') + '</button>' +
           '</span>' + (pend.delta ? '<small class="a-delta"><bdi dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</bdi>' + (pend.fromPlan ? ' رصيد الخطة' : '') + '</small>' : '') + '</td>' +
-          '<td>' + (u.role === 'admin' ? badge('مالك', 'accent') : '<span class="a-dim">' + esc(u.role || 'user') + '</span>') + '</td>' +
+          '<td>' + (u.role === 'admin' ? badge('مالك', 'accent') : '<span class="a-dim">' + esc(ROLE_LABEL[u.role] || u.role || 'تاجر') + '</span>') + '</td>' +
           '<td class="a-dim">' + when(u.created_at) + '</td>' +
           '<td>' + badge(suspended ? 'موقوف' : 'نشط', suspended ? 'err' : 'ok') + (pend.status ? '<small class="a-delta">معلّق</small>' : '') + '</td>' +
-          '<td class="end"><button class="a-btn a-btn--sm ' + (suspended ? 'a-btn--secondary' : 'a-btn--danger-ghost') + '" data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
-            (suspended ? 'تنشيط' : 'إيقاف') + '</button></td>' +
+          '<td class="end"><div class="a-rowacts">' +
+            // after a payment: one month of the row's plan, the balance becomes its monthly credits (admin_plan_month)
+            (paid ? '<button type="button" class="a-btn a-btn--sm a-btn--secondary' + (pend.month ? ' is-on' : '') + '" data-act="month" aria-pressed="' + !!pend.month + '" title="بعد استلام الدفع: شهر من هذه الباقة، والرصيد يصبح رصيدها الشهري">' +
+              ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء الشهر' : 'شهر مدفوع') + '</button>' : '') +
+            '<button class="a-btn a-btn--sm ' + (suspended ? 'a-btn--secondary' : 'a-btn--danger-ghost') + '" data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
+            (suspended ? 'تنشيط' : 'إيقاف') + '</button></div></td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
+  }
+
+  var ROLE_LABEL = { merchant: 'تاجر', user: 'تاجر', admin: 'مالك' };
+  // the line under a plan: a month waiting to be saved, the end of the paid month, or a paid plan with no end
+  // (set with the dropdown alone). Nothing under the free plan.
+  function planMeta(u, plan, pend, until) {
+    if (pend.month) return '<small class="a-planmeta is-pending">' + ico('calendarPlus') + 'شهر مدفوع حتى ' + esc(day(monthEnd(u, plan))) + '</small>';
+    if (plan === 'free') return '';
+    if (!S.periods) return '';
+    if (until && plan === u.plan) {
+      var soon = new Date(until).getTime() - Date.now() < 3 * 86400000;
+      return '<small class="a-planmeta' + (soon ? ' is-soon' : '') + '">' + (soon ? 'تنتهي ' : 'مدفوعة حتى ') + esc(day(until)) + '</small>';
+    }
+    return '<small class="a-planmeta">بلا تاريخ انتهاء</small>';
   }
 
   function saveBar() {
