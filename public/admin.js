@@ -325,7 +325,7 @@
   }
 
   // the studio's fashion models: sessions store the id (model_key). Keep in step with `models` in src/data.ts
-  var CAST = { m1: 'ليان', m2: 'مريم', m3: 'هيا', m4: 'دانة', m5: 'نور', m6: 'فيصل', m7: 'عمر', m8: 'جنى', m9: 'يوسف', m10: 'خالد', m11: 'سارة', m12: 'أمل' };
+  var CAST = { m1: 'ليان', m2: 'مريم', m3: 'هيا', m4: 'دانة', m5: 'نور', m6: 'فيصل', m7: 'عمر', m8: 'جنى', m9: 'يوسف', m10: 'خالد', m11: 'سارة', m12: 'أمل', m13: 'رزان' };
   function castName(key) { return key ? (CAST[key] || String(key)) : ''; }
   // a model id from OpenRouter, shown by its name from the settings list when it has one
   function modelName(id) {

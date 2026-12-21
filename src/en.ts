@@ -19,6 +19,7 @@ export const EN_DICT: Record<string, string> = {
   'خالد': 'Khalid',
   'سارة': 'Sara',
   'أمل': 'Amal',
+  'رزان': 'Razan',
 
   // countries
   'السعودية': 'Saudi Arabia',
@@ -56,6 +57,7 @@ export const EN_DICT: Record<string, string> = {
   'أثواب رسمية وشماغ': 'Formal thobes and shemagh',
   'أزياء الفتيات بالحجاب 13-15 سنة': "Girls' hijab fashion, ages 13-15",
   'عبايات يومية وأزياء محتشمة': 'Everyday abayas and modest wear',
+  'عبايات وأزياء محتشمة بالنقاب': 'Abayas and modest wear with a niqab',
 
   // model groups and filter values
   'الكل': 'All',

@@ -100,7 +100,10 @@ export const RATIO_OPTS = [
   { id: '16:9', label: L('عريض', 'Wide'), note: L('غلاف المتجر والبانرات', 'Store cover and banners') },
 ]
 // planQuality and maxPoses are the account's plan limits, sent by the server (null maxPoses: every pose)
-type Caps = { ratios: string[]; qualities: string[]; planQuality?: string; maxPoses?: number | null }
+// the free model's offer; the generate function (FREE_MONTHLY, FREE_QUALITY) is what counts
+const FREE_MONTHLY = 10
+const FREE_QUALITY = 'HD'
+type Caps = { ratios: string[]; qualities: string[]; planQuality?: string; maxPoses?: number | null; freeLeft?: number }
 const Q_RANK = ['HD', '2K', '4K']
 
 /**
@@ -238,6 +241,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [ratio, setRatio] = useState(RATIO_OPTS.some((r) => r.id === prefs.ratio) ? prefs.ratio! : '3:4')
   // what the active image model accepts; null until known (signed out, or the request failed): then all show
   const [caps, setCaps] = useState<Caps | null>(null)
+  // bumped by «new session» so the free images left this month are read again
+  const [cfgTick, setCfgTick] = useState(0)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(false)
@@ -318,19 +323,20 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     let gone = false
     ;(async () => {
       try {
-        const r = await callFn<{ ok?: boolean; ratios?: string[]; qualities?: string[]; plan_quality?: string; max_poses?: number | null }>('generate', { action: 'config' })
+        const r = await callFn<{ ok?: boolean; ratios?: string[]; qualities?: string[]; plan_quality?: string; max_poses?: number | null; free?: { left?: number } }>('generate', { action: 'config' })
         const j = r.data
         if (!gone && j?.ok && Array.isArray(j.ratios) && Array.isArray(j.qualities)) {
           setCaps({
             ratios: j.ratios, qualities: j.qualities,
             planQuality: typeof j.plan_quality === 'string' && Q_RANK.includes(j.plan_quality) ? j.plan_quality : undefined,
             maxPoses: typeof j.max_poses === 'number' && j.max_poses > 0 ? j.max_poses : null,
+            freeLeft: typeof j.free?.left === 'number' ? Math.max(0, j.free.left) : undefined,
           })
         }
       } catch { /* keep every option; the server still checks each request */ }
     })()
     return () => { gone = true }
-  }, [cl.status, cl.sb])
+  }, [cl.status, cl.sb, cfgTick])
   /** The account's own products, so a photo saved on the products page can start a session here. */
   const fqNorm = fq.trim().toLowerCase()
   const mineView = useMemo(() => mine.filter((p) => (fsrc === 'all' || fsrc === p.src) && (!fqNorm || (p.name + ' ' + p.sku).toLowerCase().includes(fqNorm))), [mine, fsrc, fqNorm])
@@ -404,7 +410,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     if (why === 'credits') return t('الرصيد لا يكفي لهذه الصورة.', 'Not enough credits for this image.')
     if (why === 'plan_quality') return t('هذه الجودة غير متاحة في باقتك.', 'This quality is not in your plan.')
     if (why === 'plan_poses') return t('تجاوزت عدد الوضعيات المتاح في باقتك.', 'Your plan does not allow this many poses.')
-    if (why === 'plan_model') return t('هذا العارض متاح على باقة المبتدئة فقط.', 'This model is on the Starter plan only.')
+    if (why === 'plan_model') return t('هذا العارض غير متاح في باقتك.', 'This model is not in your plan.')
     if (why === 'auth') return t('انتهت جلستك.', 'Your session ended.')
     if (why === 'timeout') return t('استغرقت وقتاً أطول من المتوقع.', 'It took longer than expected.')
     return t('تعذّر إنشاء هذه الصورة.', 'This image could not be created.')
@@ -624,21 +630,25 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         : why === 'credits'
         ? t('رصيدك لا يكفي لإنشاء هذه الإطلالة. لم يُخصم رصيد.', 'You do not have enough credits for this look. No credits were used.')
         : why === 'plan_model'
-        ? t('هذا العارض متاح على باقة المبتدئة فقط. اختر عارضاً آخر أو رقِّ الباقة. لم يُخصم رصيد.', 'This model is available on the Starter plan only. Pick another model or upgrade your plan. No credits were used.')
+        ? t('هذا العارض غير متاح في باقتك. اختر عارضاً آخر أو رقِّ الباقة. لم يُخصم رصيد.', 'This model is not in your plan. Pick another model or upgrade your plan. No credits were used.')
         : t('تعذّر إنشاء الصورة. لم يُخصم رصيد. حاول مرة أخرى.', 'We could not create the image. No credits were used. Please try again.'))
       setRunning(false)
       setReal(false)
     }
   }
 
-  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked(startPoses()); setSavedId(false); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta(''); setShootId('') }
+  const reset = () => { clearProductFilters(); clearModelFilters(); setBgKind('الكل'); setStep(0); setDone(false); setRunning(false); setProgress(0); setUpload(null); setNote(''); setPicked(startPoses()); setSavedId(false); setReal(false); setResultUrls([]); setGenErr(''); setResultMeta(''); setShootId(''); setCfgTick((n) => n + 1) }
   const results = looks.slice(0, Math.max(2, picked.length))
   const shown = resultUrls.length ? resultUrls.map((u, i) => ({ id: 'gen-' + i, img: u })) : results
   // how many images of the run have settled, and how many failed: both are read off the tiles, never counted ahead
   const settledCount = tiles.filter((tl) => tl.status === 'done' || tl.status === 'fail').length
   const failedCount = tiles.filter((tl) => tl.status === 'fail').length
   const unit = QUALITY.find((q) => q.id === quality)?.cost ?? 30
-  const cost = picked.length * unit
+  // a free model costs nothing at HD while the month's free images last (the server counts them; signed out, it says 10)
+  const freeOn = !!model.free && quality === FREE_QUALITY
+  const freeLeft = caps?.freeLeft ?? FREE_MONTHLY
+  const freeImgs = freeOn ? Math.min(picked.length, freeLeft) : 0
+  const cost = (picked.length - freeImgs) * unit
   const short = !embedded && balance !== null && cost > balance
   // every pose on means the one-tap control clears them, otherwise it selects them all
   const allPoses = poses.every((p) => picked.includes(p))
@@ -835,7 +845,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   <button key={m.id} className={`mpick${on ? ' is-on' : ''}`} onClick={() => setModelId(m.id)} aria-pressed={on}>
                     <span className="mpick__img"><Photo src={m.img} /></span>
                     <span className="mpick__meta">
-                      <b>{t(m.name)}</b>
+                      <b>{t(m.name)}{m.free && <span className="tag tag--pine mpick__free"><Ico name="gift" />{t('مجاناً', 'Free')}</span>}</b>
                       <small>{t(m.country)} · {tHeight(m.height)}</small>
                       <small className="mpick__note">{t(m.note)}</small>
                     </span>
@@ -952,7 +962,9 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               ) : (
                 <button key={q.id} role="radio" aria-checked={quality === q.id} className={`qopt${quality === q.id ? ' is-on' : ''}`} onClick={() => setQuality(q.id)}>
                   <b>{q.id}</b>
-                  <span>{t(`${q.cost} رصيداً للصورة`, `${q.cost} credits per image`)}</span>
+                  {model.free && q.id === FREE_QUALITY && freeLeft > 0
+                    ? <span>{t(`مجاناً مع ${model.name}`, `Free with ${t(model.name)}`)}</span>
+                    : <span>{t(`${q.cost} رصيداً للصورة`, `${q.cost} credits per image`)}</span>}
                   <small>{t(q.note)}</small>
                 </button>
               ))}
@@ -977,7 +989,12 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                 <div className="kv"><span className="muted">{t('الخلفية', 'Background')}</span><b>{tv(bg)}</b></div>
                 <div className="kv"><span className="muted">{t('المقاس', 'Shape')}</span><b dir="ltr">{ratio}</b></div>
                 <div className="kv"><span className="muted">{t('الجودة', 'Quality')}</span><b>{quality}</b></div>
-                <div className="kv review__total"><span>{t('التكلفة', 'Cost')}</span><b>{t(`${cost} رصيداً`, `${cost} credits`)}</b></div>
+                <div className="kv review__total"><span>{t('التكلفة', 'Cost')}</span><b>{freeImgs && !cost ? t('مجاناً', 'Free') : t(`${cost} رصيداً`, `${cost} credits`)}</b></div>
+                {model.free && (
+                  <p className="tiny muted review__free">{freeOn
+                    ? t(`${model.name} مجانية بجودة HD. الصور المجانية المتبقية هذا الشهر: ${freeLeft} من ${FREE_MONTHLY}.`, `${t(model.name)} is free in HD. Free images left this month: ${freeLeft} of ${FREE_MONTHLY}.`)
+                    : t(`${model.name} مجانية بجودة HD فقط. الجودة الأعلى بسعرها المعتاد.`, `${t(model.name)} is free in HD only. Higher qualities cost the usual credits.`)}</p>
+                )}
               </div>
             </div>
             {!embedded && (
@@ -1101,8 +1118,14 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         <hr className="hr" style={{ margin: '12px 0' }} />
         <div className="rail-cost">
           <span className="tiny muted">{t('التكلفة التقديرية', 'Estimated cost')}</span>
-          <b><span className="num">{cost}</span> {t('رصيداً', 'credits')}</b>
-          <small className="tiny muted">{picked.length} × {unit} {t('رصيداً', 'credits')}</small>
+          {freeImgs && !cost
+            ? <b>{t('مجاناً', 'Free')}</b>
+            : <b><span className="num">{cost}</span> {t('رصيداً', 'credits')}</b>}
+          <small className="tiny muted">{freeImgs
+            ? (cost
+              ? t(`${freeImgs} مجاناً + ${picked.length - freeImgs} × ${unit} رصيداً`, `${freeImgs} free + ${picked.length - freeImgs} × ${unit} credits`)
+              : t(`${model.name} مجانية بجودة HD`, `${t(model.name)} is free in HD`))
+            : <>{picked.length} × {unit} {t('رصيداً', 'credits')}</>}</small>
         </div>
         {!embedded && (
           <div className={`rail-bal${short ? ' is-short' : ''}`}>

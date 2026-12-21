@@ -168,7 +168,7 @@ async function activeModel(admin: any) {
 
 // The casting list. model_key comes from the wizard (src/data.ts ids); the look is fixed per model so the
 // same person comes back in every session. gender is taken from here, never from the client.
-type Cast = { gender: 'f' | 'm'; age: number; hijab?: boolean; niqab?: boolean; plans?: string[]; look: string };
+type Cast = { gender: 'f' | 'm'; age: number; hijab?: boolean; niqab?: boolean; plans?: string[]; free?: boolean; look: string };
 const CAST: Record<string, Cast> = {
   m1: { gender: 'f', age: 25, look: 'a slim woman in her mid twenties, 172 cm, light olive skin, long dark wavy hair worn loose, soft natural make-up' },
   m2: { gender: 'f', age: 28, hijab: true, look: 'a woman in her late twenties, 168 cm, light-medium skin, calm elegant expression, subtle make-up' },
@@ -182,7 +182,8 @@ const CAST: Record<string, Cast> = {
   m10: { gender: 'm', age: 48, look: 'a dignified man in his late forties, 180 cm, medium-tan skin, short salt-and-pepper beard, calm confident expression; when the garment is a thobe or bisht he wears a red-and-white checked shemagh with a black agal' },
   m11: { gender: 'f', age: 14, hijab: true, look: 'a teenage girl about fourteen years old, 158 cm, light skin, gentle natural smile' },
   m12: { gender: 'f', age: 45, hijab: true, look: 'an elegant woman in her mid forties, 166 cm, warm medium skin, kind confident expression with natural fine lines, subtle make-up' },
- m13: { gender: 'f', age: 32, hijab: true, niqab: true, plans: ['starter'], look: 'a woman in her early thirties, 170 cm, medium olive skin, calm confident eyes with subtle kohl and natural eye make-up' }
+  // رزان: the free niqab model (owner, 2026-12-21), on every plan; see FREE_MONTHLY
+  m13: { gender: 'f', age: 32, hijab: true, niqab: true, free: true, look: 'a woman in her early thirties, 170 cm, medium olive skin, calm confident eyes with subtle kohl and natural eye make-up' }
 };
 
 // The garment type, from the product's category. A folded or cropped product photo hides the length and shape,
@@ -236,7 +237,8 @@ function buildPrompt(cast: Cast | null, gender: string | null, bgKey: string, po
 
   const rules: string[] = [];
   if (cast?.niqab) {
-    rules.push('She wears a black niqab: a hijab covers her hair, ears and neck, and a face veil covers everything below her eyes, so only her eyes are visible. Modest styling: a full-length opaque garment; if it leaves arms or legs bare, add modest layers underneath in a matching neutral colour.');
+    rules.push('She wears a black niqab: a black head cover comes down over her forehead to just above the eyebrows and covers her hair, ears and neck, ' +
+      'and an opaque face veil covers everything from just below her eyes, so only her eyes show through one narrow opening; no forehead, cheeks or skin around it. Modest styling: a full-length opaque garment; if it leaves arms or legs bare, add modest layers underneath in a matching neutral colour.');
   }
   if (cast?.hijab && !cast?.niqab) {
     rules.push('She wears a plain hijab that fully covers her hair, ears and neck, in a neutral colour that suits the garment. ' +
@@ -281,6 +283,21 @@ const PLAN_LIMITS: Record<string, { quality: string; poses: number | null }> = {
   business: { quality: '4K', poses: null },
 };
 const QUALITY_RANK = ['HD', '2K', '4K'];
+
+// a free model (cast.free) costs no credits at HD, for this many images per account per calendar month (UTC);
+// past that, or at 2K/4K, it costs what any model costs. Free jobs are the only jobs with credits = 0.
+const FREE_MONTHLY = 10;
+const FREE_QUALITY = 'HD';
+
+/** How many free images this account has left this month. Failed jobs do not count. */
+async function freeLeft(admin: any, userId: string) {
+  const now = new Date();
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const { count, error } = await admin.from('jobs').select('id', { count: 'exact', head: true })
+    .eq('user_id', userId).eq('credits', 0).neq('status', 'failed').gte('created_at', since);
+  if (error) return 0;
+  return Math.max(0, FREE_MONTHLY - (count ?? 0));
+}
 
 /** The user's plan limits; 'free' is the starter plan and an unknown plan gets the starter limits. Admins follow their
  * own plan too, so the owner can test each plan by changing it in /admin. */
@@ -339,7 +356,8 @@ async function stage(admin: any, jobId: string, name: string, extra: Record<stri
 
 async function runJob(admin: any, job: any) {
   const { id: jobId, user_id: userId, session_id: sessionId } = job;
-  const cost = Number(job.credits) || creditCost(String(job.quality ?? 'HD'));
+  // 0 is a real price (a free model's image), so only a missing value falls back to the quality's price
+  const cost = job.credits != null && Number.isFinite(Number(job.credits)) ? Number(job.credits) : creditCost(String(job.quality ?? 'HD'));
   try {
     await admin.from('jobs').update({ status: 'running', updated_at: new Date().toISOString() }).eq('id', jobId);
 
@@ -501,10 +519,10 @@ async function runJob(admin: any, job: any) {
       status: 'failed',
       stage: 'failed',
       error: message,
-      refunded: true,
+      refunded: cost > 0,
       updated_at: new Date().toISOString()
     }).eq('id', jobId);
-    await admin.rpc('refund_credits', {
+    if (cost > 0) await admin.rpc('refund_credits', {
       p_user: userId, p_cost: cost, p_session: sessionId, p_reason: 'refund_failed'
     });
     // another pose of the same shoot may already have an image: that session stays done
@@ -534,7 +552,9 @@ Deno.serve(async (req) => {
     const caps = await modelCaps(await activeModel(admin));
     const lim = await planLimits(admin, userId);
     return json({ ok: true, ratios: caps.ratios, qualities: caps.qualities, default_ratio: DEFAULT_RATIO,
-      plan: lim.plan, plan_quality: lim.quality, max_poses: lim.poses });
+      plan: lim.plan, plan_quality: lim.quality, max_poses: lim.poses,
+      free: { models: Object.keys(CAST).filter((k) => CAST[k].free), quality: FREE_QUALITY,
+        monthly: FREE_MONTHLY, left: await freeLeft(admin, userId) } });
   }
 
   // a retry names the failed job and reuses everything it was created with: photo, shape, quality and garment
@@ -622,25 +642,33 @@ Deno.serve(async (req) => {
       }
     }
   }
-  const cost = creditCost(quality);
+  // the free model costs nothing at HD while the month's free images last
+  const cost = cast?.free && quality === FREE_QUALITY && (await freeLeft(admin, userId)) > 0 ? 0 : creditCost(quality);
   // one session holds every pose of a shoot, so each request names its pose; a known key only. A request without
   // one (an older wizard, a session made before shoots were grouped) uses the pose stored on the session row.
   const pose: string | null = prior
     ? (prior.pose ?? session.pose_key ?? null)
     : (typeof body.pose === 'string' && POSE[body.pose] ? body.pose : (session.pose_key ?? null));
 
-  const reserved = await admin.rpc('reserve_credits', {
-    p_user: userId, p_cost: cost, p_session: sessionId
-  });
-  if (reserved.error) {
-    await closeSession(admin, sessionId, userId, 'credits');
-    return json({ ok: false, reason: 'credits', detail: reserved.error.message }, 500);
+  let creditsLeft: number;
+  if (cost > 0) {
+    const reserved = await admin.rpc('reserve_credits', {
+      p_user: userId, p_cost: cost, p_session: sessionId
+    });
+    if (reserved.error) {
+      await closeSession(admin, sessionId, userId, 'credits');
+      return json({ ok: false, reason: 'credits', detail: reserved.error.message }, 500);
+    }
+    if (reserved.data === null) {
+      await closeSession(admin, sessionId, userId, 'credits');
+      return json({ ok: false, reason: 'credits' }, 402);
+    }
+    creditsLeft = Number(reserved.data);
+  } else {
+    // a free image reserves nothing, so there is nothing to refund if it fails
+    const { data: prof } = await admin.from('profiles').select('credits').eq('id', userId).maybeSingle();
+    creditsLeft = Number(prof?.credits ?? 0);
   }
-  if (reserved.data === null) {
-    await closeSession(admin, sessionId, userId, 'credits');
-    return json({ ok: false, reason: 'credits' }, 402);
-  }
-  const creditsLeft = Number(reserved.data);
 
   const { data: job, error: jobErr } = await admin.from('jobs').insert({
     user_id: userId,
@@ -657,7 +685,7 @@ Deno.serve(async (req) => {
 
   if (jobErr || !job) {
     await closeSession(admin, sessionId, userId, 'job');
-    await admin.rpc('refund_credits', {
+    if (cost > 0) await admin.rpc('refund_credits', {
       p_user: userId, p_cost: cost, p_session: sessionId, p_reason: 'refund_no_job'
     });
     return json({ ok: false, reason: 'job', detail: jobErr?.message ?? null }, 500);
