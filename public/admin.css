@@ -333,6 +333,9 @@
 .a-table--users th, .a-table--users td { padding-inline: 10px; }
 .a-date .is-pending, .a-date .is-soon { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-strong); font-weight: 600; }
 .a-date .a-ico { width: 13px; height: 13px; }
+.a-pay > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.a-pay .a-btn { white-space: nowrap; }
+.a-pay .a-btn .a-ico { width: 14px; height: 14px; }
 .a-rowacts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
 .a-rowacts .a-btn { white-space: nowrap; }
 .a-rowacts .a-btn .a-ico { width: 14px; height: 14px; }

@@ -160,7 +160,7 @@
     var l = document.createElement('link');
     l.id = 'adm-css';
     l.rel = 'stylesheet';
-    l.href = '/admin.css?v=8'; // raise with every admin.css change: browsers keep a version for days
+    l.href = '/admin.css?v=9'; // raise with every admin.css change: browsers keep a version for days
     document.head.appendChild(l);
   }
   function mount() {
@@ -623,7 +623,7 @@
     });
     if (!rows.length) return empty('search', 'لا مستخدمين مطابقين', 'جرّب بريداً أو اسماً آخر.');
     return '<div class="a-tablewrap"><table class="a-table a-table--users">' +
-      '<thead><tr><th>المستخدم</th><th>الباقة</th><th>البداية</th><th>النهاية</th><th class="num">الرصيد</th><th>الدور</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
+      '<thead><tr><th>المستخدم</th><th>الباقة</th><th>البداية</th><th>النهاية</th><th>الدفع</th><th class="num">الرصيد</th><th>التسجيل</th><th>الحالة</th><th class="end">إجراءات</th></tr></thead><tbody>' +
       rows.map(function (u) {
         var pend = S.pending[u.id] || {};
         var plan = pend.plan || u.plan;
@@ -636,30 +636,26 @@
         var paid = plan !== 'free' && !!S.periods;
         return '<tr data-id="' + esc(u.id) + '"' + (dirty ? ' class="is-dirty"' : '') + '>' +
           '<td><span class="a-cell-user"><span class="a-avatar a-avatar--sm">' + esc(initials(u.email)) + '</span>' +
-            '<span><b>' + esc(u.full_name || '—') + '</b><small dir="ltr">' + esc(u.email || '—') + '</small></span></span></td>' +
+            // the owner gets a tag beside the name; every other account is a store (no role column)
+            '<span><b>' + esc(u.full_name || '—') + (u.role === 'admin' ? ' ' + badge('مالك', 'accent') : '') + '</b><small dir="ltr">' + esc(u.email || '—') + '</small></span></span></td>' +
           '<td><select class="a-select' + (pend.plan ? ' is-changed' : '') + '" data-act="plan" aria-label="الباقة">' +
             ['free', 'pro', 'business'].map(function (p) {
               return '<option value="' + p + '"' + (plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>';
-            }).join('') + '</select></td>' + planDates(u, plan, pend, per) +
+            }).join('') + '</select></td>' + planDates(u, plan, pend, per) + payCell(u, plan, pend, per, paid) +
           '<td class="num"><span class="a-credits">' +
             '<button class="a-step" data-act="credits" data-delta="-50" aria-label="خصم 50 رصيد">' + ico('minus') + '</button>' +
             '<b dir="ltr">' + num(credits) + '</b>' +
             '<button class="a-step" data-act="credits" data-delta="50" aria-label="إضافة 50 رصيد">' + ico('plus') + '</button>' +
           '</span>' + (pend.delta ? '<small class="a-delta"><bdi dir="ltr">' + (pend.delta > 0 ? '+' : '') + num(pend.delta) + '</bdi>' + (pend.fromPlan ? ' رصيد الخطة' : '') + '</small>' : '') + '</td>' +
-          '<td>' + (u.role === 'admin' ? badge('مالك', 'accent') : '<span class="a-dim">' + esc(ROLE_LABEL[u.role] || u.role || 'تاجر') + '</span>') + '</td>' +
           '<td class="a-dim" title="' + esc(when(u.created_at)) + '">' + esc(day(u.created_at)) + '</td>' +
           '<td>' + badge(suspended ? 'موقوف' : 'نشط', suspended ? 'err' : 'ok') + (pend.status ? '<small class="a-delta">معلّق</small>' : '') + '</td>' +
           '<td class="end"><div class="a-rowacts">' +
-            // after a payment: one month of the row's plan, the balance becomes its monthly credits (admin_plan_month)
-            (paid ? '<button type="button" class="a-btn a-btn--sm a-btn--secondary' + (pend.month ? ' is-on' : '') + '" data-act="month" aria-pressed="' + !!pend.month + '" title="بعد استلام الدفع: شهر من هذه الباقة، والرصيد يصبح رصيدها الشهري">' +
-              ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء' : 'شهر مدفوع') + '</button>' : '') +
             '<button class="a-btn a-btn--sm ' + (suspended ? 'a-btn--secondary' : 'a-btn--danger-ghost') + '" data-act="status" data-status="' + (suspended ? 'active' : 'suspended') + '">' +
             (suspended ? 'تنشيط' : 'إيقاف') + '</button></div></td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
 
-  var ROLE_LABEL = { merchant: 'تاجر', user: 'تاجر', admin: 'مالك' };
   // the start and end columns: the month waiting to be saved, the paid month, or a paid plan with no end (set with the
   // dropdown alone). Empty for the free plan, and until the plan-periods SQL is in place.
   function planDates(u, plan, pend, per) {
@@ -678,6 +674,21 @@
         cell('<span' + (soon ? ' class="is-soon" title="تنتهي خلال 3 أيام"' : '') + '>' + esc(day(per.until)) + '</span>');
     }
     return cell(dash) + cell('<span class="a-dim">بلا نهاية</span>');
+  }
+
+  // the payment column: where the paid month stands, and the button that records one after a payment (admin_plan_month:
+  // one month of the row's plan, the balance becomes its monthly credits)
+  function payCell(u, plan, pend, per, paid) {
+    var state;
+    if (pend.month) state = badge('شهر جديد', 'accent');
+    else if (plan === 'free' || !S.periods) state = '<span class="a-dim">—</span>';
+    else if (per && per.until && plan === u.plan) {
+      var soon = new Date(per.until).getTime() - Date.now() < 3 * 86400000;
+      state = soon ? badge('ينتهي قريباً', 'warn') : badge('مدفوع', 'ok');
+    } else state = '<span title="باقة مدفوعة دون شهر مسجّل: سجّل الدفع بزر شهر مدفوع">' + badge('بلا دفع', 'warn') + '</span>';
+    var btn = paid ? '<button type="button" class="a-btn a-btn--sm a-btn--secondary' + (pend.month ? ' is-on' : '') + '" data-act="month" aria-pressed="' + !!pend.month + '" title="بعد استلام الدفع: شهر من هذه الباقة، والرصيد يصبح رصيدها الشهري">' +
+      ico(pend.month ? 'x' : 'calendarPlus') + (pend.month ? 'إلغاء' : 'شهر مدفوع') + '</button>' : '';
+    return '<td class="a-pay"><div>' + state + btn + '</div></td>';
   }
 
   function saveBar() {
