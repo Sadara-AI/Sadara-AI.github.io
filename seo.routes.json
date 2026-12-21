@@ -40,11 +40,11 @@
     }
   },
   "/integrations": {
-    "title": "التكاملات: سلة وشوبيفاي — استوديو صدارة",
-    "description": "تطبيق صدارة لمتجر سلة، واستيراد كتالوج كامل من رابط متجر شوبيفاي، مع إرجاع الصور إلى المنتجات.",
+    "title": "التكاملات: شوبيفاي، وسلة قريباً — استوديو صدارة",
+    "description": "اجلب منتجاتك وصورها من رابط متجرك على شوبيفاي واختر ما تريد تصويره. الربط مع سلة قريباً.",
     "en": {
-      "title": "Integrations: Salla and Shopify — Sadara Studio",
-      "description": "The Sadara app for Salla stores, and full catalog import from a Shopify store link, with images sent back to your products."
+      "title": "Integrations: Shopify, and Salla soon — Sadara Studio",
+      "description": "Bring in your products and their photos from your Shopify store link and pick what to shoot. The Salla connection is coming soon."
     }
   },
   "/studio": {

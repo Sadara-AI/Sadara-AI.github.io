@@ -244,8 +244,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="footer__bottom">
-          <span>{t('© 2026 استوديو صدارة. جميع الحقوق محفوظة.', '© 2026 Sadara Studio. All rights reserved.')}</span>
-          <span>{t('صُنع في القاهرة · نسخة تجريبية للعرض', 'Made in Cairo · Demo preview')}</span>
+          <span>{t('© 2026 استوديو صدارة. جميع الحقوق محفوظة.', '© 2026 Sadara Studio. All rights reserved.')}</span>
         </div>
       </div>
     </footer>

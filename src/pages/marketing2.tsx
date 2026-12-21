@@ -60,20 +60,20 @@ export function UseCases() {
 export function Integrations() {
   const t = useT()
   const items = [
-    { n: L('صدارة لسلة', 'Sadara for Salla'), d: L('تطبيق داخل لوحة سلة: اختر المنتجات، أنشئ الصور، وأرجعها إلى المنتج دون مغادرة المتجر.', 'An app inside your Salla dashboard: pick products, create the images, and send them back to the product without leaving your store.'), tags: [L('سلة', 'Salla'), L('الأكثر طلباً', 'Most requested')] },
-    { n: L('صدارة لشوبيفاي', 'Sadara for Shopify'), d: L('استيراد المنتجات من رابط المتجر أو عبر الكتالوج، مع صورها.', 'Import products from your store link or through the catalog, with their photos.'), tags: [L('شوبيفاي', 'Shopify')] },
-    { n: L('واجهة برمجية (API)', 'API'), d: L('للوكالات والأنظمة: إنشاء جلسات وإدارة الرصيد برمجياً عبر REST، مع مفاتيح منفصلة لكل فريق.', 'For agencies and systems: create sessions and manage credits in code over REST, with separate keys for each team.'), tags: [L('REST', 'REST'), L('وكالات', 'Agencies')] },
+    { n: L('صدارة لشوبيفاي', 'Sadara for Shopify'), d: L('الصق رابط متجرك فتُجلب منتجاتك العامة بصورها، دون تركيب أي تطبيق، ثم اختر ما تحفظه وتصوّره.', 'Paste your store link to bring in your public products with their photos, with no app to install, then choose what to save and shoot.'), tags: [L('شوبيفاي', 'Shopify'), L('متاح الآن', 'Available now')] },
+    { n: L('صدارة لسلة', 'Sadara for Salla'), d: L('ربط متجرك على سلة لجلب منتجاتك وصورها. نعمل عليه الآن، وحتى ذلك الحين ارفع صورة المنتج مباشرة.', 'Connect your Salla store to bring in your products and their photos. We are working on it; until then, upload the product photo directly.'), tags: [L('سلة', 'Salla'), L('قريباً', 'Coming soon')] },
+    { n: L('واجهة برمجية (API)', 'API'), d: L('للوكالات والأنظمة: إنشاء جلسات التصوير برمجياً.', 'For agencies and systems: create photo sessions in code.'), tags: [L('REST', 'REST'), L('قريباً', 'Coming soon')] },
   ]
   const steps = [
-    [L('اربط المتجر', 'Connect your store'), L('تثبيت تطبيق صدارة من متجر تطبيقات سلة، أو ربط دومين شوبيفاي.', 'Install the Sadara app from the Salla app store, or connect your Shopify domain.')],
-    [L('اختر المنتجات', 'Pick products'), L('تظهر منتجاتك بصورها الحالية داخل صدارة، مع إمكانية التصفية.', 'Your products appear in Sadara with their current photos, and you can filter them.')],
-    [L('أنشئ وأرجع', 'Create and send back'), L('تُنشأ الصور وتُضاف إلى المنتج كصورة إضافية أو تُستبدل الأولى.', 'The images are created and added to the product as an extra image, or they replace the first one.')],
+    [L('الصق رابط المتجر', 'Paste your store link'), L('من صفحة المنتجات في حسابك، الصق رابط متجرك على شوبيفاي.', 'On the Products page in your account, paste your Shopify store link.')],
+    [L('اختر المنتجات', 'Pick products'), L('تظهر منتجاتك بصورها الحالية داخل صدارة، فتحفظ ما تريد تصويره.', 'Your products appear in Sadara with their current photos, and you save the ones you want to shoot.')],
+    [L('أنشئ ونزّل', 'Create and download'), L('أنشئ الصور في جلسة تصوير، ثم نزّلها وارفعها إلى صفحة المنتج في متجرك.', 'Create the images in a photo session, then download them and add them to the product page in your store.')],
   ]
   return (
     <>
       <PageHead
-        title={t('صدارة من داخل متجرك', 'Sadara from inside your store')}
-        sub={t('لا تحتاج ملفات ولا روابط مشاركة. اختر المنتج في متجرك، وأنشئ صورته، وارجع إلى صفحة المنتج.', 'No files and no share links. Pick the product in your store, create its image, and go back to the product page.')}
+        title={t('اجلب منتجاتك من متجرك', 'Bring in your products from your store')}
+        sub={t('الصق رابط متجرك على شوبيفاي واختر المنتجات التي تريد تصويرها. الربط مع سلة قريباً.', 'Paste your Shopify store link and pick the products you want to shoot. The Salla connection is coming soon.')}
         crumbs={[{ label: t('الرئيسية', 'Home'), to: '/' }, { label: t('التكاملات', 'Integrations') }]}
       />
       <section className="section">
@@ -102,7 +102,7 @@ export function Integrations() {
               ))}
             </div>
             <div className="notice" style={{ marginTop: 20 }}>
-              {t('التكاملات هنا موصوفة كجزء من واجهة المنتج التجريبية. لا يوجد ربط فعلي بمتجر في هذه النسخة.', 'The integrations here are described as part of the product demo. There is no real store connection in this version.')}
+              {t('لا نعدّل متجرك: نقرأ الكتالوج العام فقط، وأنت من ينزّل الصور ويرفعها إلى منتجاتك.', 'We never change your store: we only read its public catalog, and you download the images and add them to your products.')}
             </div>
           </div>
         </div>
@@ -228,7 +228,7 @@ export function Help() {
     [L('البداية السريعة', 'Quick start'), L('من صورة المنتج إلى أول إطلالة في أربع خطوات.', 'From a product photo to your first look in four steps.'), '/blog/how-to-prepare-product-photos'],
     [L('الجودة والدقة', 'Quality and accuracy'), L('ماذا تفعل إن جاءت الصورة غير دقيقة.', 'What to do if an image comes out inaccurate.'), '/faq'],
     [L('الحساب والرصيد', 'Account and credits'), L('كيف يُحسب الرصيد وكيف يُستهلك.', 'How credits are counted and spent.'), '/faq'],
-    [L('التكاملات', 'Integrations'), L('سلة وشوبيفاي وواجهة البرمجة.', 'Salla, Shopify and the API.'), '/integrations'],
+    [L('التكاملات', 'Integrations'), L('شوبيفاي الآن، وسلة والواجهة البرمجية قريباً.', 'Shopify now; Salla and the API soon.'), '/integrations'],
   ]
   return (
     <>

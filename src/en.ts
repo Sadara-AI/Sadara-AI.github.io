@@ -213,7 +213,7 @@ export const faqsEn: Faq[] = [
   },
   {
     q: 'Does it work with Salla and Shopify?',
-    a: 'Yes. The Sadara app for Salla stores lets you choose products from inside your Salla dashboard, create images and send them straight back to the product. For Shopify, use the import from your store link.',
+    a: 'Shopify, yes: paste your store link to bring in your products and their photos, then pick what to shoot. The Salla connection is coming soon; until then, upload the product photo directly, which works with any store.',
     group: 'Integrations',
   },
   {
@@ -339,5 +339,4 @@ export const whatsNewEn: { date: string; title: string; body: string; tag: strin
   { date: '8 December 2026', title: 'Import a whole catalog', body: 'Paste your store link to bring in all its products with their photos, then choose which of them to photograph.', tag: 'Improved' },
   { date: '28 November 2026', title: 'Invisible mannequin', body: 'Turn mannequin photos into clean flat shots on a white background, ready for the product page.', tag: 'New' },
   { date: '19 November 2026', title: '4K quality on the Business plan', body: '4K downloads suited to billboards and print, alongside 2K on the Pro plan.', tag: 'Improved' },
-  { date: '6 November 2026', title: 'The Sadara app for Salla', body: 'Choose products from inside your Salla dashboard, then create images and send them back to the product without leaving your store.', tag: 'New' },
 ]
