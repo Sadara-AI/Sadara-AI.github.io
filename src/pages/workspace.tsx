@@ -1509,7 +1509,7 @@ function moveLabel(raw: unknown, delta: number) {
   const k = String(raw || '').toLowerCase()
   const MAP: Record<string, string> = {
     signup: 'رصيد الترحيب', welcome: 'رصيد الترحيب', grant: 'رصيد مضاف', bonus: 'رصيد هدية', admin: 'تعديل من الإدارة',
-    admin_add: 'تعديل من الإدارة', monthly: 'تجديد الرصيد الشهري', renewal: 'تجديد الرصيد الشهري', refund: 'استرجاع رصيد',
+    admin_add: 'تعديل من الإدارة', monthly: 'تجديد الرصيد الشهري', plan: 'تجديد الرصيد الشهري', renewal: 'تجديد الرصيد الشهري', refund: 'استرجاع رصيد',
     session: 'جلسة تصوير', image: 'صورة مولّدة', generate: 'صورة مولّدة', generation: 'صورة مولّدة', sample: 'عيّنة مجانية', purchase: 'شراء رصيد',
   }
   for (const key of Object.keys(MAP)) if (k.includes(key)) return MAP[key]
@@ -1569,6 +1569,17 @@ export function Billing() {
       }, () => setMoves([]))
   }, [cl, page])
 
+  // the end of the paid month (profiles.plan_until, see supabase/sql/2026-12-21-plan-periods.sql); read on its own so a
+  // database without that column yet only hides this line
+  const [until, setUntil] = useState<string | null>(null)
+  useEffect(() => {
+    if (cl.status !== 'in') { setUntil(null); return }
+    let alive = true
+    cl.sb.from('profiles').select('plan_until').eq('id', cl.user!.id).maybeSingle()
+      .then((r: { error?: unknown; data?: { plan_until?: string | null } | null }) => { if (alive) setUntil(r.error ? null : r.data?.plan_until ?? null) }, () => {})
+    return () => { alive = false }
+  }, [cl, acct?.plan])
+
   const plans = usePlans()
   // prices in the visitor's currency, as on /pricing (the same remembered country)
   const [country] = useCountry()
@@ -1618,6 +1629,12 @@ export function Billing() {
                 <div><small>{t('الرصيد الشهري', 'Monthly credits')}</small><span>{cur.allowance}</span></div>
                 <div><small>{t('مستخدم هذا الشهر', 'Used this month')}</small><span>{moves ? usedMonth : '—'}</span></div>
               </div>
+              {until && acct && acct.plan !== 'free' && (
+                <p className="tiny muted" style={{ margin: '-4px 0 12px' }}>
+                  {t(`باقتك مدفوعة حتى ${fd(until)}. إن لم تُجدَّد تعود بعدها إلى الباقة المجانية، ويبقى رصيدك المتبقي.`,
+                    `Your plan is paid until ${fd(until)}. If it is not renewed, you move to the free plan after that and keep the credits you have left.`)}
+                </p>
+              )}
               <div className="meter" role="img" aria-label={t(`متبقٍ ${pct}% من الرصيد الشهري`, `${pct}% of monthly credits left`)}><i style={{ width: `${pct}%` }} /></div>
               <p className="tiny muted" style={{ marginTop: 8 }}>
                 {lang === 'en'

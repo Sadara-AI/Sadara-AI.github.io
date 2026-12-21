@@ -167,6 +167,9 @@ and its `/en` twin, or a direct visit or a refresh on it gets the 404 page.
   See `looksLabel()` in `studio.tsx`.
 - **Prices:** plans in USD, with SAR and EGP per plan (see `planPrice()`). Credits per image: HD 30, 2K 40, 4K 90
   (`creditCost()` in the `generate` function and `IMAGE_CREDITS` in `src/cloud.ts`; change both together).
+- **Plan periods:** a paid plan is one month (`profiles.plan_until`). `grant_plan_month()` in SQL starts or renews it and resets
+  the balance to the plan's credits; /admin «شهر مدفوع» calls it through `admin_plan_month`, and the payment webhook will too.
+  `expire_plans()` (pg_cron, hourly) moves an ended month to the free plan and keeps the credits. Monthly prices only for now.
 - **Plan limits:** the best quality and the poses per session of each plan live in `PLAN_LIMITS` in the `generate`
   function, which refuses anything above them; the wizard learns them from `action: 'config'` and only shows them
   (locked qualities link to billing). The plan bullets in `src/data.ts` must stay true to what the app does.
