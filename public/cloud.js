@@ -232,17 +232,33 @@
 
       ev.stopImmediatePropagation();
       ev.preventDefault();
-      btn.disabled = true;
-      var label = btn.textContent;
-      btn.textContent = L('جارٍ...', 'Working...');
+      // the whole form is shut while the request is in flight, and the button says what is happening: an idle
+      // looking button for a second or two is what makes people press it again.
+      var label = btn.innerHTML;
+      var shut = [];
+      var lockForm = function (text) {
+        var els = form.querySelectorAll('input, select, textarea, button');
+        for (var i = 0; i < els.length; i++) {
+          if (!els[i].disabled) { shut.push(els[i]); els[i].disabled = true; }
+        }
+        btn.setAttribute('aria-busy', 'true');
+        btn.innerHTML = '<span class="spin" aria-hidden="true"></span>' + text;
+      };
+      var unlockForm = function () {
+        for (var i = 0; i < shut.length; i++) { try { shut[i].disabled = false; } catch (e) {} }
+        shut = [];
+        btn.removeAttribute('aria-busy');
+        btn.innerHTML = label;
+      };
+      lockForm(signup ? L('جارٍ إنشاء الحساب…', 'Creating your account…') : L('جارٍ تسجيل الدخول…', 'Signing you in…'));
 
       ready(function () {
         var c = sb();
-        if (!c) { btn.disabled = false; btn.textContent = label; toast(L('تعذر الاتصال بالخدمة. أعد المحاولة.', 'Could not reach the service. Please try again.')); return; }
+        if (!c) { unlockForm(); toast(L('تعذر الاتصال بالخدمة. أعد المحاولة.', 'Could not reach the service. Please try again.')); return; }
         var nameEl = field(form, 'input[type=text]') || field(form, 'input:not([type])') || field(form, 'input[type=text i]');
         var fullName = nameEl ? (nameEl.value || '').trim() : '';
         if (signup && nameEl && !fullName) {
-          btn.disabled = false; btn.textContent = label;
+          unlockForm();
           toast(L('اكتب اسمك أو اسم متجرك أولاً.', 'Enter your name or your store name first.'));
           return;
         }
@@ -253,8 +269,7 @@
         });
         op.then(function (r) {
           captchaReset();
-          btn.disabled = false;
-          btn.textContent = label;
+          unlockForm();
           if (r.error) { formError(form, btn, authMessage(r.error.message)); return; }
           // with email confirmation on, a sign-up for an existing email "succeeds" with no identities and sends nothing
           if (signup && r.data && r.data.user && Array.isArray(r.data.user.identities) && r.data.user.identities.length === 0) {
@@ -278,8 +293,7 @@
           }
         }).catch(function () {
           captchaReset();
-          btn.disabled = false;
-          btn.textContent = label;
+          unlockForm();
           formError(form, btn, L('تعذر إكمال الطلب. أعد المحاولة.', 'The request could not be completed. Please try again.'));
         });
       });
