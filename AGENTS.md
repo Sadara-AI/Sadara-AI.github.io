@@ -315,6 +315,7 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
   - Allow only `https:` URLs in `src`/`href`. Never use `dangerouslySetInnerHTML` with data.
 - **Storage:** `localStorage` holds UI flags only (`sadara.session`, `sadara.lastPath`, `sadara.notesSeen` and similar),
   never tokens or personal data. Do not restore the old unowned `sadara.store`, `sadara.prefs`, or `sadara.hdr` values.
+  Uploaded product images are displayed through short-lived signed URLs; product routes pass only an account-scoped ID.
 - **Privacy:** do not put emails or personal data in URLs or logs. Do not add new third-party scripts or trackers without asking.
 - **Real data:** a real Supabase account may be signed in during browser testing.
   Look, but do not mutate: no saving plans or credits in `/admin`, no sign-out, no deletes. Inject mocks if you need to test writes.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { productImageUrls } from '../product-images'
 import { IMAGE_CREDITS, isHttps, writePrefs, freshToken, callFn, authFail, endSession, useCloud, useAccount, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
@@ -183,10 +184,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const tv = (v: string) => t(v, SHOW_EN[v])
   /** A model height such as '172 سم' in the page language. */
   const tHeight = (h: string) => (lang === 'en' ? h.replace('سم', 'cm') : h)
-  // links from the products page: ?product=<demo id> or ?src=<https image>&name=<title>
+  // Demo links carry a preset ID; account links carry only an ID resolved under the signed-in owner.
   const qs = new URLSearchParams(loc.search)
   const qsProduct = products.find((p) => p.id === qs.get('product'))
-  const qsSrc = isHttps(qs.get('src')) ? qs.get('src') : null
+  const itemId = embedded ? null : qs.get('item')
   const cl = useCloud()
   const prefs = (!embedded && cl.user?.prefs) || {}
   const [step, setStep] = useState(0)
@@ -197,11 +198,10 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [step])
   const [productId, setProductId] = useState<string>((qsProduct ?? products[0]).id)
-  const [upload, setUpload] = useState<string | null>(qsSrc)
+  const [upload, setUpload] = useState<string | null>(null)
   // the sample garments are an offer, never the default: nothing is preselected unless he asks for a trial
   const [demoMode, setDemoMode] = useState(!!qsProduct)
   const [chosenId, setChosenId] = useState<string | null>(qsProduct ? qsProduct.id : null)
-  const [uploadName] = useState(qsSrc ? (qs.get('name') || '').slice(0, 120) : '')
   // the store identity (settings) is where every session starts; without one, a model suited to the product
   const [modelId, setModelId] = useState(() => models.some((m) => m.id === prefs.model) ? prefs.model!
     : (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
@@ -345,13 +345,28 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const demoView = useMemo(() => (!demoMode || (fsrc !== 'all' && fsrc !== 'demo') ? [] : filteredProducts.slice(0, limit)), [demoMode, fsrc, filteredProducts, limit])
   const loadMine = () => {
     if (cl.status !== 'in' || !cl.sb) { setMine([]); return }
-    cl.sb.from('products').select('id,title,image_url,created_at,source,sku').eq('user_id', cl.user!.id).order('created_at', { ascending: false }).limit(200)
-      .then((r: { error?: unknown; data?: { id: string; title?: string; image_url?: string; source?: string; sku?: string }[] }) => {
+    const uid = cl.user!.id
+    cl.sb.from('products').select('id,title,image_url,created_at,source,sku').eq('user_id', uid).order('created_at', { ascending: false }).limit(200)
+      .then(async (r: { error?: unknown; data?: { id: string; title?: string; image_url?: string; source?: string; sku?: string }[] }) => {
         if (r.error) return
-        setMine((r.data || []).filter((p) => isHttps(p.image_url)).map((p) => ({ id: String(p.id), name: String(p.title || ''), img: String(p.image_url), src: p.source === 'shopify' || p.source === 'salla' ? 'shopify' : 'manual', sku: String(p.sku || '') })))
+        const url = await productImageUrls(cl.sb, uid, (r.data || []).map((p) => p.image_url))
+        setMine((r.data || []).map((p) => ({ id: String(p.id), name: String(p.title || ''), img: url(p.image_url), src: p.source === 'shopify' || p.source === 'salla' ? 'shopify' : 'manual', sku: String(p.sku || '') })).filter((p) => p.img))
       })
   }
   useEffect(() => { loadMine() }, [cl.status, cl.user?.id])
+  useEffect(() => {
+    if (!itemId || !cl.sb || !cl.user) return
+    const uid = cl.user.id
+    let alive = true
+    cl.sb.from('products').select('id,title,image_url').eq('user_id', uid).eq('id', itemId).maybeSingle()
+      .then(async (r: { data?: { title?: string; image_url?: string } | null }) => {
+        if (!alive || !r.data) return
+        const url = await productImageUrls(cl.sb, uid, [r.data.image_url])
+        const img = url(r.data.image_url)
+        if (alive && img) { setUpload(img); setChosenId(itemId); setMineName(r.data.title || ''); setDemoMode(false) }
+      }).catch(() => {})
+    return () => { alive = false }
+  }, [itemId, cl.sb, cl.user?.id])
   // a choice the model cannot make moves to one it can: the first shape, the best quality
   useEffect(() => {
     if (!caps) return
@@ -797,7 +812,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               {(upload || chosenId) && (
                 <span className="wizard__sel">
                   <img src={sourceImg} alt="" />
-                  <span><small>{t('المنتج المختار', 'Selected product')}</small><b>{upload ? (uploadName || mineName || t('صورة من جهازك', 'Photo from your device')) : t(product.name)}</b>{demoMode && <em className="pick__badge pick__badge--demo">{t('تجريبي', 'Sample')}</em>}</span>
+                  <span><small>{t('المنتج المختار', 'Selected product')}</small><b>{upload ? (mineName || t('صورة من جهازك', 'Photo from your device')) : t(product.name)}</b>{demoMode && <em className="pick__badge pick__badge--demo">{t('تجريبي', 'Sample')}</em>}</span>
                 </span>
               )}
               <button className="btn btn--clay" onClick={() => setStep(1)} disabled={!upload && !chosenId}>{t('التالي: العارض', 'Next: model')}<Ico name="arrowLeft" /></button>
@@ -983,7 +998,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             <div className="review">
               <div className="review__img"><Photo src={sourceImg} alt={t('المنتج', 'Product')} /></div>
               <div className="card review__card">
-                <div className="kv"><span className="muted">{t('المنتج', 'Product')}</span><b>{upload ? (uploadName || mineName || t('صورة مرفوعة', 'Uploaded photo')) : t(product.name)}</b></div>
+                <div className="kv"><span className="muted">{t('المنتج', 'Product')}</span><b>{upload ? (mineName || t('صورة مرفوعة', 'Uploaded photo')) : t(product.name)}</b></div>
                 <div className="kv"><span className="muted">{t('العارض', 'Model')}</span><b>{t(model.name)} · {t(model.country)}</b></div>
                 <div className="kv"><span className="muted">{t('الوضعيات', 'Poses')}</span><b>{picked.length}</b></div>
                 <div className="kv"><span className="muted">{t('الخلفية', 'Background')}</span><b>{tv(bg)}</b></div>

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { looks, models, products as demoProducts } from '../data'
 import { AppShell, Ico } from '../components'
+import { ownedProductPath, productImageUrls } from '../product-images'
 import { BulkUpload, type BulkController } from '../bulkupload'
 import { ProductCard } from '../productcard'
 import { L, Link, localPath, stripLang, useLang, useNav, useT, withLang, type Lang } from '../i18n'
@@ -102,7 +103,7 @@ const SOURCE_LABEL: Record<string, string> = { shopify: 'شوبيفاي', salla:
 /* products                                                            */
 /* ------------------------------------------------------------------ */
 
-type Item = { id: string; name: string; sku: string; group: string; img: string; date?: string | null; demo: boolean; studio: string }
+type Item = { id: string; name: string; sku: string; group: string; img: string; date?: string | null; demo: boolean; studio: string; storagePath?: string | null }
 type ShopItem = { id: string; title: string; sku: string; img: string }
 
 function ImportPanel({ existing, onSaved, onClose }: { existing: Set<string>; onSaved: () => void; onClose: () => void }) {
@@ -247,13 +248,15 @@ export function Products() {
 
   const load = useCallback(() => {
     if (cl.status !== 'in') return
-    cl.sb.from('products').select('*').eq('user_id', cl.user!.id).limit(1000).then((r: { error?: unknown; data?: Record<string, unknown>[] }) => {
+    const uid = cl.user!.id
+    cl.sb.from('products').select('*').eq('user_id', uid).limit(1000).then(async (r: { error?: unknown; data?: Record<string, unknown>[] }) => {
       if (r.error) { setLoadErr(true); setRows([]); return }
+      const image = await productImageUrls(cl.sb, uid, (r.data || []).map((p) => p.image_url))
       const list = (r.data || []).map((p) => {
-        const img = isHttps(p.image_url) ? p.image_url : ''
+        const img = image(p.image_url)
         const name = String(p.title || 'منتج')
-        const qs = new URLSearchParams({ name, ...(img ? { src: img } : {}) })
-        return { id: String(p.id), name, sku: String(p.sku || ''), group: SOURCE_LABEL[String(p.source)] || 'يدوي', img, date: (p.created_at as string) || null, demo: false, studio: `/app/studio?${qs}` }
+        const qs = new URLSearchParams({ item: String(p.id) })
+        return { id: String(p.id), name, sku: String(p.sku || ''), group: SOURCE_LABEL[String(p.source)] || 'يدوي', img, date: (p.created_at as string) || null, demo: false, studio: `/app/studio?${qs}`, storagePath: ownedProductPath(p.image_url, uid) }
       })
       setIds(new Set((r.data || []).map((p) => String(p.source_id || '')).filter(Boolean)))
       setRows(list)
@@ -285,8 +288,7 @@ export function Products() {
     const { error } = await cl.sb.from('products').delete().eq('id', del.id).eq('user_id', cl.user!.id)
     if (error) { setDelBusy(false); setDelErr(t('تعذّر الحذف. أعد المحاولة.', 'Could not delete it. Try again.')); return }
     // the stored photo goes with it; a missing file never blocks the delete
-    const m = /\/storage\/v1\/object\/public\/products\/(.+)$/.exec(del.img || '')
-    if (m) { try { await cl.sb.storage.from('products').remove([decodeURIComponent(m[1])]) } catch { /* best effort */ } }
+    if (del.storagePath) { try { await cl.sb.storage.from('products').remove([del.storagePath]) } catch { /* best effort */ } }
     setDelBusy(false); setDel(null); load()
   }
   const filtersOn = !!q || group !== 'الكل'
