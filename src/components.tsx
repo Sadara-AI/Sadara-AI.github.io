@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { L, LangSwitch, Link, NavLink, localPath, tNow, useT, type Bi } from './i18n'
-import { jobBadgeStore, jobBusyStore, planInfo, reapStalledJobs, usePlans, useAccount, useCloud, type Job } from './cloud'
+import { jobBadgeStore, jobBusyStore, healThumbnails, planInfo, reapStalledJobs, usePlans, useAccount, useCloud, type Job } from './cloud'
 
 /** The one public contact address (forwarded to the team inbox by Cloudflare Email Routing). */
 export const CONTACT_EMAIL = 'support@sadara-ai.com'
@@ -625,6 +625,7 @@ let toastPrimed = false
 let toastUid: string | undefined
 // finished jobs waiting for the rest of their shoot, so one shoot gives one toast; held at most this long
 const toastWait: { job: FinJob; at: number }[] = []
+let thumbAskedAt = 0
 const TOAST_HOLD = 90000
 
 /** Page actions belong inside the page, never in the header: the header must stay one row on phones. */
@@ -688,6 +689,14 @@ export function AppShell({ title, children }: { title: string; children: React.R
         .lt('updated_at', new Date(Date.now() - 3 * 60000).toISOString()).limit(1)
       if (stop) return
       if (!quiet.error && (quiet.data || []).length) void reapStalledJobs()
+      // a row with no small copy gets one made by the server, once a minute, without anyone asking for it
+      if (Date.now() - thumbAskedAt > 60000) {
+        thumbAskedAt = Date.now()
+        const miss = await cl.sb.from('images').select('id', { count: 'exact', head: true })
+          .eq('user_id', uid).is('deleted_at', null).is('thumb_url', null)
+        if (stop) return
+        if (!miss.error && (miss.count || 0) > 0) void healThumbnails()
+      }
       // images still being made keep the spinner on «صوري»; a job older than 30 minutes is stuck, not working
       const since = new Date(Date.now() - 30 * 60000).toISOString()
       const w = await cl.sb.from('jobs').select('id', { count: 'exact', head: true }).eq('user_id', uid).in('status', ['queued', 'running']).gte('created_at', since)

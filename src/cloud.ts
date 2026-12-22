@@ -586,6 +586,16 @@ export async function reapStalledJobs(): Promise<void> {
   try { await callFn('generate', { action: 'reap' }) } catch { /* the next poll asks again */ }
 }
 
+/* A picture whose small copy is missing (its worker was killed mid-step, or it was written before thumbnails existed)
+   still needs a usable card. The server makes one per call, so this is asked for at most once a minute while any row
+   has no thumbnail; nothing about it needs the owner to notice. */
+let thumbAt = 0
+export async function healThumbnails(): Promise<void> {
+  if (Date.now() - thumbAt < 60000) return
+  thumbAt = Date.now()
+  try { await callFn('generate', { action: 'thumbs' }) } catch { /* the next poll asks again */ }
+}
+
 // one badge count shared by every panel: a job that finishes while he is elsewhere shows up in the nav
 let jobBadgeCount = 0
 const badgeSubs = new Set<(n: number) => void>()

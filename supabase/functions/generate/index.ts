@@ -503,16 +503,9 @@ async function runJob(admin: any, job: any) {
     });
     await markSessionDone(admin, sessionId);
 
-    try {
-      const { Image } = await import('https://deno.land/x/imagescript@1.2.17/mod.ts');
-      const img = await Image.decode(bytes);
-      const longest = Math.max(img.width, img.height);
-      if (longest > 480) img.resize(Math.round((img.width * 480) / longest), Math.round((img.height * 480) / longest));
-      const jpg = await img.encodeJPEG(70);
-      const tp = `${userId}/thumbs/${imageId}.jpg`;
-      const up2 = await admin.storage.from(BUCKET).upload(tp, jpg, { contentType: 'image/jpeg', upsert: true });
-      if (!up2.error) await admin.from('images').update({ thumb_url: tp }).eq('id', imageId);
-    } catch (_) { /* no thumbnail: the app signs the full image instead */ }
+    // The small copy is not made here at all. Decoding a 2K or 4K JPEG costs more CPU than the rest of this job, and
+    // a worker that is killed for it must never be the reason a picture or a job is lost. Thumbnails are made by the
+    // «thumbs» action below, one image per call, and the app asks for them while any row is missing one.
   } catch (e) {
     const message = String((e as Error)?.message ?? e).slice(0, 300);
     await admin.from('jobs').update({
@@ -586,6 +579,40 @@ Deno.serve(async (req) => {
       }
     }
     return json({ ok: true, reaped });
+  }
+
+  // Rows whose small copy never got made (an older worker was killed inside that step) are filled here, one image
+  // at a time, so no single call can run into the CPU limit. The app asks for it, and it reports what is left.
+  if (body.action === 'thumbs') {
+    const { data: rows } = await admin.from('images')
+      .select('id,url')
+      .eq('user_id', userId).is('deleted_at', null).is('thumb_url', null).not('url', 'is', null)
+      .order('created_at', { ascending: false }).limit(1);
+    let made = 0;
+    let failed = 0;
+    for (const r of rows ?? []) {
+      const path = String((r as any).url || '');
+      if (!path || /^https?:/i.test(path)) continue;
+      const tp = `${userId}/thumbs/${(r as any).id}.jpg`;
+      const dl = await admin.storage.from(BUCKET).download(path);
+      if (dl.error || !dl.data) { failed++; continue; }
+      try {
+        const { Image } = await import('https://deno.land/x/imagescript@1.2.17/mod.ts');
+        const img = await Image.decode(new Uint8Array(await dl.data.arrayBuffer()));
+        const longest = Math.max(img.width, img.height);
+        if (longest > 480) img.resize(Math.round((img.width * 480) / longest), Math.round((img.height * 480) / longest));
+        const jpg = await img.encodeJPEG(70);
+        const up = await admin.storage.from(BUCKET).upload(tp, jpg, { contentType: 'image/jpeg', upsert: true });
+        if (up.error) { failed++; continue; }
+        const upd = await admin.from('images').update({ thumb_url: tp }).eq('id', (r as any).id);
+        if (upd.error) { failed++; continue; }
+        made++;
+      } catch (_) { failed++; }
+    }
+    const { count } = await admin.from('images')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).is('deleted_at', null).is('thumb_url', null).not('url', 'is', null);
+    return json({ ok: true, made, failed, left: count ?? 0 });
   }
 
   // a retry names the failed job and reuses everything it was created with: photo, shape, quality and garment
