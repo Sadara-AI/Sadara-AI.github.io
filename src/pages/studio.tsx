@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { IMAGE_CREDITS, isHttps, readPrefs, writePrefs, freshToken, callFn, authFail, endSession, useCloud, useAccount, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
+import { IMAGE_CREDITS, isHttps, writePrefs, freshToken, callFn, authFail, endSession, useCloud, useAccount, invalidateAccount, jobPct, jobBusyStore, type Job } from '../cloud'
 import { viewableImage } from '../heic'
 import { L, Link, useLang, useT, type Lang } from '../i18n'
 
@@ -187,7 +187,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const qs = new URLSearchParams(loc.search)
   const qsProduct = products.find((p) => p.id === qs.get('product'))
   const qsSrc = isHttps(qs.get('src')) ? qs.get('src') : null
-  const prefs = readPrefs()
+  const cl = useCloud()
+  const prefs = (!embedded && cl.user?.prefs) || {}
   const [step, setStep] = useState(0)
   // a new step starts at the top: «التالي» sits at the bottom of a long list, and the page kept that scroll
   const firstStep = useRef(true)
@@ -204,7 +205,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   // the store identity (settings) is where every session starts; without one, a model suited to the product
   const [modelId, setModelId] = useState(() => models.some((m) => m.id === prefs.model) ? prefs.model!
     : (models.find((m) => (SUITS[(qsProduct ?? products[0]).category] || []).some((k) => m.note.includes(k))) ?? models[0]).id)
-  const startPoses = () => { const p = (readPrefs().poses || []).filter((x) => poses.includes(x)); return p.length ? p : [poses[0], poses[1]] }
+  const startPoses = () => { const p = (prefs.poses || []).filter((x) => poses.includes(x)); return p.length ? p : [poses[0], poses[1]] }
   const [picked, setPicked] = useState<string[]>(startPoses)
   const [savedId, setSavedId] = useState<false | 'ok' | 'auth' | 'err'>(false)
   // the products saved in the account: the wizard offers them first, and the bulk box adds to them
@@ -213,7 +214,6 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
   const [fq, setFq] = useState('')
   const [fsrc, setFsrc] = useState<'all' | 'manual' | 'shopify' | 'demo'>('all')
   const [mineName, setMineName] = useState('')
-  const cl = useCloud()
   const { acct } = useAccount()
   /** The plan codes the generate function works with: a profile on 'free' is on 'starter'. */
   const planCode = acct?.plan === 'pro' || acct?.plan === 'business' ? acct.plan : 'starter'
@@ -556,13 +556,13 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
         invalidateAccount()
         // the job runs on the server: poll its real stage instead of guessing with a timer
         for (let i = 0; i < 240; i++) {
-          const { data: job } = await sb.from('jobs').select('*').eq('id', j.job_id).single()
+          const { data: job } = await sb.from('jobs').select('*').eq('user_id', uid).eq('id', j.job_id).single()
           if (job) {
             tile.job = job as Job
             publishTiles()
             if (job.status === 'failed') throw new Error(String(job.error || 'failed'))
             if (job.status === 'done' && job.image_id) {
-              const im = await sb.from('images').select('url,resolution').eq('id', job.image_id).single()
+              const im = await sb.from('images').select('url,resolution').eq('user_id', uid).eq('id', job.image_id).single()
               const signed = await sb.storage.from('generated').createSignedUrl(String(im.data?.url || ''), 3600)
               if (!signed.data?.signedUrl) throw new Error('sign')
               tile.status = 'done'
@@ -983,7 +983,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
             <div className="review">
               <div className="review__img"><Photo src={sourceImg} alt={t('المنتج', 'Product')} /></div>
               <div className="card review__card">
-                <div className="kv"><span className="muted">{t('المنتج', 'Product')}</span><b>{upload ? (uploadName || t('صورة مرفوعة', 'Uploaded photo')) : t(product.name)}</b></div>
+                <div className="kv"><span className="muted">{t('المنتج', 'Product')}</span><b>{upload ? (uploadName || mineName || t('صورة مرفوعة', 'Uploaded photo')) : t(product.name)}</b></div>
                 <div className="kv"><span className="muted">{t('العارض', 'Model')}</span><b>{t(model.name)} · {t(model.country)}</b></div>
                 <div className="kv"><span className="muted">{t('الوضعيات', 'Poses')}</span><b>{picked.length}</b></div>
                 <div className="kv"><span className="muted">{t('الخلفية', 'Background')}</span><b>{tv(bg)}</b></div>
@@ -1001,7 +1001,7 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
               <div className="row gap-8 wrapflex" style={{ marginTop: 12 }}>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={async () => {
                   setSavedId(false)
-                  const r = await writePrefs({ ...readPrefs(), model: modelId, bg, ratio, quality, poses: picked })
+                  const r = await writePrefs(cl, { ...prefs, model: modelId, bg, ratio, quality, poses: picked })
                   setSavedId(r === 'ok' ? 'ok' : r === 'auth' ? 'auth' : 'err')
                   // a session that is gone cannot save to the account: say so instead of blaming the connection
                   if (r === 'auth') { setGenErr(t('انتهت جلستك. لم يُخصم رصيد. سجّل الدخول من جديد ثم أعد المحاولة.', 'Your session ended. No credits were used. Sign in again, then try once more.')); await endSession() }
@@ -1009,8 +1009,8 @@ export function Studio({ embedded = false }: { embedded?: boolean }) {
                   <Ico name="bookmark" />{t('احفظ هذه الاختيارات كهوية المتجر', 'Save these choices as your store identity')}
                 </button>
                 {savedId === 'ok' && <span className="small muted" role="status">{t('تم الحفظ في حسابك. ستبدأ كل جلسة جديدة بها.', 'Saved to your account. Every new session will start with them.')} <Link to="/app/identity" className="underlined">{t('عرض الهوية', 'View identity')}</Link></span>}
-                {savedId === 'auth' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('انتهت جلستك. حُفظت على هذا الجهاز فقط. سجّل الدخول من جديد لتحفظها في حسابك.', 'Your session ended. Saved on this device only; sign in again to save it to your account.')}</span>}
-                {savedId === 'err' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('حُفظت على هذا الجهاز فقط، وتعذّر حفظها في حسابك. حاول مرة أخرى.', 'Saved on this device only; it could not be saved to your account. Try again.')}</span>}
+                {savedId === 'auth' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('انتهت جلستك. سجّل الدخول من جديد لتحفظها في حسابك.', 'Your session ended. Sign in again to save it to your account.')}</span>}
+                {savedId === 'err' && <span className="small" style={{ color: 'var(--clay)' }} role="status">{t('تعذّر حفظها في حسابك. حاول مرة أخرى.', 'Could not save to your account. Try again.')}</span>}
               </div>
             )}
             {short && (

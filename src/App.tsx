@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate as RouterNavigate, Route, Routes, useLocation }
 import { DocLang, Navigate, langOf, stripLang, useT, withLang } from './i18n'
 import { faqsEn, postsEn } from './en'
 import { SiteFooter, SiteHeader } from './components'
-import { useCloud } from './cloud'
+import { useCloud, WorkspaceAccount } from './cloud'
 import { faqs, posts } from './data'
 import { Home, Pricing, Models, Gallery, UseCases, Integrations, About, Faq, Help, WhatsNew, Legal, NotFound } from './pages/marketing'
 import { useReveal } from './reveal'
@@ -177,7 +177,8 @@ function Marketing({ children }: { children: React.ReactNode }) {
 
 /** Every /app route needs a real Supabase session. No session: straight to the login form. */
 function RequireAuth({ children }: { children: React.ReactElement }) {
-  const { status } = useCloud()
+  const account = useCloud()
+  const { status } = account
   // never sit on a skeleton forever: if the session check has not answered in 6s, treat it as signed out
   const [late, setLate] = useState(false)
   useEffect(() => {
@@ -195,7 +196,7 @@ function RequireAuth({ children }: { children: React.ReactElement }) {
     )
   }
   if (state === 'out') return <Navigate to="/login" replace />
-  return children
+  return <WorkspaceAccount.Provider key={account.user?.id} value={account}>{children}</WorkspaceAccount.Provider>
 }
 
 const g = (el: JSX.Element) => <RequireAuth>{el}</RequireAuth>

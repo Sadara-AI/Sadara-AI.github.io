@@ -31,9 +31,7 @@ The vanilla runtime has these parts:
 - `boot.js` loads `cloud.js` with a cache-busting stamp.
 - `cloud.js` handles:
   - real Supabase auth on the site's own forms
-  - real numbers inside `/app`
   - the suspension gate
-  - the owner link
 
   It exposes `window.SadaraCloud` (`sb()`, `ready()`). React reaches it only through `useCloud()` in `src/cloud.ts`.
 - `admin.js` with `admin.css` is the whole owner dashboard at `/admin`. It is loaded by `cloud.js`, not by React, and React renders `null` on that route.
@@ -41,10 +39,8 @@ The vanilla runtime has these parts:
 
 **How the layers talk to each other**
 - The overview stat cards, the recent sessions table and the sidebar/header credits are React now (`StatCards` and
-  `RecentSessions` in `app.tsx`, `useAccount()` in `components.tsx`). `cloud.js` no longer reads `data-sync`.
-- `cloud.js` still writes some real numbers into React-rendered pages, found by text label: the number next to
-  `الرصيد المتاح` / `الرصيد المتبقي` (credits) and next to `صور هذا الشهر` (images this month).
-- **If you rename one of those labels, update `cloud.js` in the same change.**
+  `RecentSessions` in `app.tsx`, `useAccount()` in `components.tsx`). React is the sole writer of those values;
+  the sidebar and its account menu also render the owner shortcuts only after the server confirms `is_admin()`.
 - On every route change, `cloud.js` fires a `sd:route` event (it patches `history`). Entering or leaving `/admin` reloads the page on purpose.
 - `src/pages/studio.tsx` reads the balance from `.credit-pill b`.
 
@@ -57,7 +53,7 @@ src/entry-server.tsx build-time pre-render of one public page to HTML (StaticRou
 src/cloud.ts         useCloud() (Supabase session from cloud.js), useAccount() (plan code and credits, cached 30s),
                      usePlans() + planInfo() (the plans from public.plans, data.ts as the fallback; used by /pricing,
                      billing and the sidebar), planPrice() + useCountry() (a plan's price in SA/EG from plans.prices,
-                     set in /admin «الخطط»; the /pricing switcher always shows, and a plan with no price in the chosen country keeps its own price), local UI prefs (sadara.prefs, sadara.store),
+                     set in /admin «الخطط»; the /pricing switcher always shows, and a plan with no price in the chosen country keeps its own price), signed-in Auth metadata for Shopify and store identity,
                      storeDomain(), isHttps(), fmtDate()
 src/i18n.tsx         English under /en: useT() / t('عربي','English'), L() pairs, tNow(), Link/NavLink/Navigate/useNav
                      that keep the /en prefix, localPath(), LangSwitch, DocLang (html lang/dir)
@@ -296,7 +292,7 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
   - **Never** add a service-role key, a password, a token or a `.env` file to the repo or to `public/`.
   - Everything in `public/` and `dist/` is world-readable.
 - **Authorization lives on the server:**
-  - Who is an admin is `profiles.role = 'admin'`, read by the SQL function `is_admin()`. `admin.js` (the `/admin` gate) and the owner link in `cloud.js` ask the server; never add an email list to client JS. Those UI checks only hide screens; anyone can edit client JS.
+  - Who is an admin is `profiles.role = 'admin'`, read by the SQL function `is_admin()`. `admin.js` (the `/admin` gate) and `AppShell` ask the server; never add an email list to client JS. Those UI checks only hide screens; anyone can edit client JS.
   - Every privileged action must go through a Supabase RPC that checks admin rights in SQL (`admin_*`) and is protected by RLS.
   - Never "secure" anything with client-side checks alone.
 - **Sign-in protection:**
@@ -318,7 +314,7 @@ That is a known false alarm; on Linux it passes. Every other file it reports is 
   - Better still, use `textContent` or React (which escapes automatically).
   - Allow only `https:` URLs in `src`/`href`. Never use `dangerouslySetInnerHTML` with data.
 - **Storage:** `localStorage` holds UI flags only (`sadara.session`, `sadara.lastPath`, `sadara.notesSeen` and similar),
-  never tokens or personal data. Sign-out must clear the `sadara.*` keys.
+  never tokens or personal data. Do not restore the old unowned `sadara.store`, `sadara.prefs`, or `sadara.hdr` values.
 - **Privacy:** do not put emails or personal data in URLs or logs. Do not add new third-party scripts or trackers without asking.
 - **Real data:** a real Supabase account may be signed in during browser testing.
   Look, but do not mutate: no saving plans or credits in `/admin`, no sign-out, no deletes. Inject mocks if you need to test writes.

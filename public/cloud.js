@@ -294,95 +294,7 @@
     }, false);
   }
 
-  /* ---------- real numbers inside the customer app ---------- */
-  var SYNCED_PATH = '';
-
-  function setLeaf(el, v) {
-    var t = String(v);
-    if (el && el.textContent.trim() !== t) el.textContent = t;
-  }
-
-  function syncAppNumbers() {
-    ready(function () {
-      var c = sb();
-      if (!c) return;
-      c.auth.getSession().then(function (s) {
-        var session = s && s.data ? s.data.session : null;
-        if (!session) return;
-        var uid = session.user.id;
-        Promise.all([
-          c.from('profiles').select('credits,plan').eq('id', uid).single(),
-          c.from('sessions').select('id,status,gender,created_at', { count: 'exact' })
-            .eq('user_id', uid).order('created_at', { ascending: false }).limit(5),
-          c.from('images').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-          c.from('products').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-          c.from('credit_ledger').select('delta').eq('user_id', uid).lt('delta', 0)
-        ]).then(function (res) {
-          var profile = res[0].data || {};
-          var sessions = res[1].data || [];
-          var sessionCount = res[1].count || sessions.length || 0;
-          var images = res[2].count || 0;
-          var products = res[3].count || 0;
-          var used = (res[4].data || []).reduce(function (a, r) { return a + Math.abs(Number(r.delta) || 0); }, 0);
-          applyNumbers({
-            credits: Number(profile.credits || 0),
-            plan: profile.plan || 'free',
-            sessions: sessions,
-            sessionCount: sessionCount,
-            images: images,
-            products: products,
-            used: used
-          });
-        }).catch(function () {});
-      });
-    });
-  }
-
-  function applyNumbers(n) {
-    var leaves = [].slice.call(document.querySelectorAll('b, strong, .mono, div, span, td'));
-    leaves.forEach(function (el) {
-      if (el.children.length) return;
-      var t = (el.textContent || '').trim();
-      if (!/^[0-9][0-9,]*$/.test(t)) return;
-      var ctx = ((el.parentElement && el.parentElement.textContent) || '').trim();
-      if (ctx.indexOf('الرصيد المتبقي') > -1 || ctx.indexOf('الرصيد المتاح') > -1 || ctx.indexOf('Credits left') > -1 || ctx.indexOf('Available credits') > -1) {
-        setLeaf(el, n.credits);
-      }
-    });
-
-    // (the products header is rendered in React; the old text-rewriting block that hardcoded "4 models" is gone)
-
-    // images-this-month stat
-    [].slice.call(document.querySelectorAll('*')).forEach(function (el) {
-      if (el.children.length) return;
-      var t = (el.textContent || '').trim();
-      if (t.indexOf('صور هذا الشهر') === -1 && t.indexOf('Images this month') === -1) return;
-      var box = el.parentElement;
-      if (!box) return;
-      var leaves = [].slice.call(box.querySelectorAll('*')).filter(function (x) {
-        return !x.children.length && /^[0-9][0-9,]*$/.test((x.textContent || '').trim());
-      });
-      if (leaves.length) setLeaf(leaves[0], n.images);
-    });
-
-    // app home: the stat cards are rendered in React from the account's own rows
-
-  }
-
-  function startAppSync() {
-    var last = '';
-    setInterval(function () {
-      var p = path();
-      if (p.indexOf('/app') !== 0) return;
-      if (p !== last) { last = p; SYNCED_PATH = ''; }
-      if (SYNCED_PATH === p) return;
-      if (!document.querySelector('table') && !document.querySelector('.mono')) return;
-      SYNCED_PATH = p;
-      syncAppNumbers();
-    }, 900);
-  }
-
-  /* ---------- shared helpers (also used by the demo + app sync above) ---------- */
+  /* ---------- shared helpers ---------- */
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -460,11 +372,9 @@
     window.addEventListener('popstate', function () { setTimeout(fire, 0); });
   }
 
-  var syncing = false;
 
   function onRoute(p) {
     if (p.indexOf('/app') === 0) {
-      if (!syncing) { syncing = true; startAppSync(); }
       ready(function () { sb(); }); // keep the session warm on app routes
     }
   }
@@ -611,64 +521,5 @@
       });
     });
   }
-
-})();
-
-/* ---------- owner panel sidebar + admin shortcut in the app ---------- */
-(function () {
-  var U = window.SadaraCloud;
-  if (!U) return;
-
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function ico(name) {
-    var P = {
-      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-      camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
-      dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
-      settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
-      arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'
-    };
-    return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || '') + '</svg>';
-  }
-
-  function isAdmin(cb) {
-    U.ready(function () {
-      var c = U.sb();
-      if (!c) return;
-      c.auth.getSession().then(function (r) {
-        var s = r.data && r.data.session;
-        if (!s) return;
-        c.from('profiles').select('role').eq('id', s.user.id).maybeSingle().then(function (res) {
-          cb(!!(res.data && res.data.role === 'admin'));
-        });
-      });
-    });
-  }
-
-  /* show "لوحة المالك" in the app sidebar for admins only */
-  var admin = null;
-  var t = null;
-  function show() {
-    var link = document.getElementById('sd-owner-link');
-    if (link && admin) link.style.display = '';
-    return !!link;
-  }
-  function run() {
-    clearInterval(t);
-    if (!/^(\/en)?\/app(\/|$)/.test(location.pathname)) return;
-    if (admin === null) isAdmin(function (v) { admin = v; show(); });
-    var tries = 0;
-    t = setInterval(function () {
-      tries++;
-      if (show() || tries > 80) clearInterval(t);
-    }, 200);
-  }
-  run();
-  window.addEventListener('sd:route', run);
 
 })();

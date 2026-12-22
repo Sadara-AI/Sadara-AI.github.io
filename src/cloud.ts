@@ -1,5 +1,5 @@
 // Bridge to the vanilla cloud layer (public/cloud.js), which loads the Supabase client after the bundle.
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { plans, type Plan } from './data'
 import { plansEn } from './en'
 
@@ -15,7 +15,8 @@ type Cloud = {
 }
 const cloud = () => (window as unknown as { SadaraCloud?: Cloud }).SadaraCloud
 
-export type CloudUser = { id: string; email: string }
+type AuthUser = { id: string; email?: string; user_metadata?: Record<string, unknown> }
+export type CloudUser = { id: string; email: string; store: string; prefs: StudioPrefs }
 
 /** A Cloudflare Turnstile token for the next auth request (see cloud.js); undefined when none could be issued. */
 export function captchaToken(): Promise<string | undefined> {
@@ -45,20 +46,12 @@ export function googleEnabled(): Promise<boolean> {
 
 let accountCache: { at: number; uid: string; v: { plan: string; credits: number } } | null = null
 
-/* ---------- last-known header values: first paint matches the loaded state ---------- */
-export type Hdr = { email?: string; name?: string; credits?: number; plan?: string }
-const HDR = 'sadara.hdr'
-export function readHdr(): Hdr {
-  try { return JSON.parse(localStorage.getItem(HDR) || '{}') as Hdr } catch { return {} }
-}
-export function writeHdr(patch: Hdr): void {
-  try { localStorage.setItem(HDR, JSON.stringify({ ...readHdr(), ...patch })) } catch { /* storage blocked */ }
-}
-
 /** Wipes every last-known value that stood in for a session. Called whenever there is no live session. */
 export function clearStale(): void {
   try {
-    localStorage.removeItem(HDR)
+    localStorage.removeItem('sadara.hdr')
+    localStorage.removeItem('sadara.store')
+    localStorage.removeItem('sadara.prefs')
     localStorage.removeItem('sd.admin.hdr')
     localStorage.removeItem('sadara.session')
     sessionStorage.removeItem('sadara.lastPath')
@@ -67,6 +60,7 @@ export function clearStale(): void {
   try { accountCache = null } catch { /* never block the caller */ }
 }
 export type CloudState = { status: 'loading' | 'out' | 'in'; sb: Sb | null; user: CloudUser | null }
+export const WorkspaceAccount = createContext<CloudState | null>(null)
 
 const ENDED = 'sd.session.ended'
 
@@ -89,10 +83,14 @@ export function takeSessionEnded(): boolean {
 
 /** Waits for cloud.js, then reports the signed-in Supabase user (or 'out'). */
 export function useCloud(): CloudState {
+  const workspace = useContext(WorkspaceAccount)
   const [st, setSt] = useState<CloudState>({ status: 'loading', sb: null, user: null })
   useEffect(() => {
+    if (workspace) return
     let alive = true
     let tries = 0
+    let unsubscribe: (() => void) | undefined
+    let currentId: string | undefined
     const out = (c: Sb | null = null) => { clearStale(); if (alive) setSt({ status: 'out', sb: c, user: null }) }
     const giveUp = window.setTimeout(() => out(), 10000)
     const t = window.setInterval(() => {
@@ -103,18 +101,37 @@ export function useCloud(): CloudState {
       U.ready(() => {
         const c = U.sb()
         if (!c) return out()
-        c.auth.getSession()
-          .then((r: { data?: { session?: { user?: { id: string; email?: string; user_metadata?: { store_identity?: unknown } } } | null } }) => {
-            window.clearTimeout(giveUp)
-            const u = r?.data?.session?.user
-            // before any page reads it: RequireAuth only renders the app once this has run
-            if (u) syncIdentity(c, u.user_metadata?.store_identity)
-            if (!alive) return
-            setSt(u ? { status: 'in', sb: c, user: { id: u.id, email: u.email || '' } } : { status: 'out', sb: c, user: null })
-            // a local token proves nothing: ask the server once, so a session revoked elsewhere ends here too
-            if (u) c.auth.getUser().then((g: { error?: unknown }) => { if (g?.error && authFail(g.error)) void endSession() }).catch(() => {})
-          })
-          .catch(() => out(c))
+        if (!alive) return
+        // Legacy keys were never bound to an account. Delete them; never migrate them to the next sign-in.
+        try { for (const key of ['sadara.store', 'sadara.prefs', 'sadara.hdr', 'sd.admin.hdr']) localStorage.removeItem(key) } catch { /* storage blocked */ }
+        const publish = (u?: AuthUser) => {
+          if (!alive) return
+          window.clearTimeout(giveUp)
+          if (!u) { currentId = undefined; out(c); return }
+          currentId = u.id
+          const meta = u.user_metadata
+          const user = {
+            id: u.id, email: u.email || '',
+            store: typeof meta?.shopify_store_domain === 'string' ? storeDomain(meta.shopify_store_domain) : '',
+            prefs: cleanPrefs(meta?.store_identity),
+          }
+          setSt((prev) => prev.user && prev.sb === c && JSON.stringify(prev.user) === JSON.stringify(user)
+            ? prev : { status: 'in', sb: c, user })
+        }
+        const { data } = c.auth.onAuthStateChange((_event: string, session: { user?: AuthUser } | null) => {
+          const uid = session?.user?.id
+          publish(session?.user)
+          if (uid && _event === 'INITIAL_SESSION') {
+            // Do not call auth methods inline in this callback: Supabase holds the auth lock here.
+            window.setTimeout(() => {
+              if (!alive || currentId !== uid) return
+              c.auth.getUser().then((g: { error?: unknown }) => {
+                if (alive && currentId === uid && g?.error && authFail(g.error)) void endSession()
+              }).catch(() => {})
+            }, 0)
+          }
+        })
+        unsubscribe = () => data.subscription.unsubscribe()
       })
     }, 200)
     // coming back to the tab is when a session that died in the meantime shows up: re-ask the server, at most once a minute
@@ -124,7 +141,9 @@ export function useCloud(): CloudState {
       lastCheck = Date.now()
       const c = cloud()?.sb()
       if (!c) return
-      c.auth.getUser().then((g: { error?: unknown }) => { if (g?.error && authFail(g.error)) void endSession() }).catch(() => {})
+      const uid = currentId
+      if (!uid) return
+      c.auth.getUser().then((g: { error?: unknown }) => { if (alive && uid === currentId && g?.error && authFail(g.error)) void endSession() }).catch(() => {})
     }
     const ended = () => { if (alive) setSt({ status: 'out', sb: cloud()?.sb() ?? null, user: null }) }
     document.addEventListener('visibilitychange', recheck)
@@ -134,28 +153,19 @@ export function useCloud(): CloudState {
       alive = false
       window.clearInterval(t)
       window.clearTimeout(giveUp)
+      unsubscribe?.()
       document.removeEventListener('visibilitychange', recheck)
       window.removeEventListener('focus', recheck)
       window.removeEventListener('sd:session-ended', ended)
     }
-  }, [])
-  return st
+  }, [!!workspace])
+  return workspace ?? st
 }
 
 /* ---------- small local UI preferences (never tokens or personal data) ---------- */
 
 /** Store identity: the look every new session starts from (model id, background id, ratio, pose names, quality). */
 export type StudioPrefs = { quality?: string; bg?: string; model?: string; ratio?: string; poses?: string[] }
-const PREFS = 'sadara.prefs'
-const STORE = 'sadara.store'
-
-export function readPrefs(): StudioPrefs {
-  try { return JSON.parse(localStorage.getItem(PREFS) || '{}') as StudioPrefs } catch { return {} }
-}
-function cachePrefs(p: StudioPrefs) {
-  try { localStorage.setItem(PREFS, JSON.stringify(p)) } catch { /* storage blocked */ }
-  try { window.dispatchEvent(new Event('sd:prefs')) } catch { /* never block the caller */ }
-}
 /** Keeps only the known keys, as plain values: the account copy is user-editable, so it is never trusted as-is. */
 function cleanPrefs(v: unknown): StudioPrefs {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
@@ -218,49 +228,26 @@ export async function callFn<T = Record<string, unknown>>(name: string, body: un
   return { status: res.status, auth: res.status === 401, data }
 }
 
-/**
- * The store identity belongs to the account (Supabase user metadata, which only that user can write),
- * with a copy on the device so pages can read it at once. 'auth' means the session is gone, not the network.
- */
-export async function writePrefs(p: StudioPrefs): Promise<'ok' | 'auth' | 'err'> {
-  const clean = cleanPrefs(p)
-  cachePrefs(clean)
-  const c = cloud()?.sb()
-  if (!c) return 'ok'
+/** Save only to the current user's Auth record. Never fall back to an unowned browser cache. */
+async function saveAccountMetadata(cl: CloudState, data: Record<string, unknown>): Promise<'ok' | 'auth' | 'err'> {
+  const { sb, user } = cl
+  if (!sb || !user) return 'auth'
   try {
-    const s = await c.auth.getSession()
-    if (!s?.data?.session) return 'ok' // signed out (the public demo): the device copy is all there is
-    let r = await c.auth.updateUser({ data: { store_identity: clean } })
-    if (r?.error && authFail(r.error)) {
-      // one refresh, one retry: the same rule the generate call follows
-      const fresh = await freshToken(true)
-      if (fresh) r = await c.auth.updateUser({ data: { store_identity: clean } })
+    const save = async () => {
+      const s = await sb.auth.getSession()
+      if (s?.data?.session?.user?.id !== user.id) return null
+      return sb.auth.updateUser({ data })
     }
-    if (!r?.error) return 'ok'
+    let r = await save()
+    if (r?.error && authFail(r.error) && await freshToken(true)) r = await save()
+    if (!r) return 'auth'
+    if (!r.error) return r.data?.user?.id === user.id ? 'ok' : 'auth'
     return authFail(r.error) ? 'auth' : 'err'
   } catch { return 'err' }
 }
-let identityMoved = false
-/** On sign-in the account copy wins; an identity set up on this device before it moved to the account goes up once. */
-function syncIdentity(c: Sb, meta: unknown) {
-  if (meta && typeof meta === 'object') { cachePrefs(cleanPrefs(meta)); return }
-  const local = readPrefs()
-  if (identityMoved || !Object.keys(local).length) return
-  identityMoved = true
-  c.auth.updateUser({ data: { store_identity: cleanPrefs(local) } }).catch(() => { identityMoved = false })
-}
 
-/** The public domain of the last Shopify store the user imported from. */
-export function readStore(): string {
-  try { return localStorage.getItem(STORE) || '' } catch { return '' }
-}
-export function writeStore(domain: string) {
-  try {
-    if (domain) localStorage.setItem(STORE, domain)
-    else localStorage.removeItem(STORE)
-    window.dispatchEvent(new CustomEvent('sd:store'))
-  } catch { /* storage blocked */ }
-}
+export const writePrefs = (cl: CloudState, prefs: StudioPrefs) => saveAccountMetadata(cl, { store_identity: cleanPrefs(prefs) })
+export const writeStore = (cl: CloudState, domain: string) => saveAccountMetadata(cl, { shopify_store_domain: storeDomain(domain) || null })
 
 /** Normalizes "store.com", "https://store.com/x" etc. to a bare hostname, or '' if it is not one. */
 export function storeDomain(v: string): string {
@@ -294,10 +281,8 @@ export type Account = { plan: string; credits: number }
 /** The signed-in user's plan and credit balance (cached for 30s across pages). */
 export function useAccount(): { cl: CloudState; acct: Account | null; reload: () => void } {
   const cl = useCloud()
-  const [acct, setAcct] = useState<Account | null>(() => {
-    const h = readHdr()
-    return typeof h.credits === 'number' ? { plan: h.plan || 'free', credits: h.credits } : null
-  })
+  const [balance, setBalance] = useState<{ uid: string; value: Account } | null>(null)
+  const acct = balance && cl.user?.id === balance.uid ? balance.value : null
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const on = () => setTick((t) => t + 1)
@@ -305,16 +290,16 @@ export function useAccount(): { cl: CloudState; acct: Account | null; reload: ()
     return () => window.removeEventListener('sd:account', on)
   }, [])
   useEffect(() => {
-    if (cl.status === 'out') { setAcct(null); return }
+    if (cl.status === 'out') { setBalance(null); return }
     if (cl.status !== 'in') return
     const uid = cl.user!.id
-    if (!tick && accountCache && accountCache.uid === uid && Date.now() - accountCache.at < 30000) { setAcct(accountCache.v); return }
+    if (!tick && accountCache && accountCache.uid === uid && Date.now() - accountCache.at < 30000) { setBalance({ uid, value: accountCache.v }); return }
     let alive = true
     cl.sb.from('profiles').select('credits,plan').eq('id', uid).maybeSingle().then((r: { data?: { credits?: number; plan?: string } | null }) => {
       if (!alive || !r.data) return
       const v = { plan: r.data.plan || 'free', credits: Number(r.data.credits || 0) }
       accountCache = { at: Date.now(), uid, v }
-      setAcct(v)
+      setBalance({ uid, value: v })
     })
     return () => { alive = false }
   }, [cl, tick])

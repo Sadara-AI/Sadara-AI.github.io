@@ -15,7 +15,7 @@ const LEDGER_PAGE = 10
 const SB_URL = 'https://fraobbflchzcpeidxutx.supabase.co'
 const SB_KEY = 'sb_publishable_GwsghaolH92QDjlOKotncQ_oQsVheDT'
 import { BGS, POSE_IMG, QUALITY, RATIO_OPTS, poses as POSES } from './studio'
-import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, usePlans, planPrice, priceText, useCountry, IMAGE_CREDITS, imagesAr, type LivePlan, readPrefs, type StudioPrefs, readStore, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
+import { captchaReset, captchaToken, fmtDate, isHttps, planInfo, usePlans, planPrice, priceText, useCountry, IMAGE_CREDITS, imagesAr, type LivePlan, type StudioPrefs, storeDomain, useAccount, useCloud, writePrefs, writeStore, callFn, endSession, type Sb, jobPct, jobStageLabel, jobBadgeStore, invalidateAccount, type Job } from '../cloud'
 
 /* ------------------------------------------------------------------ */
 /* shared bits                                                         */
@@ -105,8 +105,11 @@ const SOURCE_LABEL: Record<string, string> = { shopify: 'شوبيفاي', salla:
 type Item = { id: string; name: string; sku: string; group: string; img: string; date?: string | null; demo: boolean; studio: string }
 type ShopItem = { id: string; title: string; sku: string; img: string }
 
-function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; uid: string | null; existing: Set<string>; onSaved: () => void; onClose: () => void }) {
-  const [url, setUrl] = useState(readStore())
+function ImportPanel({ existing, onSaved, onClose }: { existing: Set<string>; onSaved: () => void; onClose: () => void }) {
+  const cl = useCloud()
+  const { sb } = cl
+  const uid = cl.user?.id
+  const [url, setUrl] = useState(cl.user?.store || '')
   const [busy, setBusy] = useState<'' | 'read' | 'save'>('')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err' | ''; text: string }>({ tone: '', text: '' })
   const [found, setFound] = useState<ShopItem[]>([])
@@ -153,17 +156,20 @@ function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; u
   const save = async () => {
     if (!sb || !uid) { setMsg({ tone: 'err', text: t('سجّل الدخول لحفظ المنتجات في حسابك.', 'Sign in to save products to your account.') }); return }
     const rows = found.filter((p) => pick.has(p.id)).map((p) => ({ user_id: uid, title: p.title, sku: p.sku, source: 'shopify', source_id: p.id, image_url: p.img || null }))
-    if (!rows.length) return
+    if (!rows.length && !found.some((p) => existing.has(p.id))) return
     setBusy('save')
-    const r = await sb.from('products').insert(rows)
+    const r = rows.length ? await sb.from('products').insert(rows) : { error: null }
+    if (r.error) { setBusy(''); setMsg({ tone: 'err', text: t('تعذّر الحفظ. حاول مرة أخرى بعد قليل.', 'Could not save. Please try again in a moment.') }); return }
+    const connected = await writeStore(cl, domain)
     setBusy('')
-    if (r.error) { setMsg({ tone: 'err', text: t('تعذّر الحفظ. حاول مرة أخرى بعد قليل.', 'Could not save. Please try again in a moment.') }); return }
-    writeStore(domain)
-    setMsg({ tone: 'ok', text: t(`حفظنا ${nProducts(rows.length)} في حسابك.`, `Saved ${nProducts(rows.length, 'en')} to your account.`) })
+    setMsg(connected === 'ok'
+      ? { tone: 'ok', text: rows.length ? t(`حفظنا ${nProducts(rows.length)} في حسابك.`, `Saved ${nProducts(rows.length, 'en')} to your account.`) : t('تم حفظ رابط المتجر في حسابك.', 'Store link saved to your account.') }
+      : { tone: 'err', text: rows.length ? t('حُفظت المنتجات، لكن تعذّر حفظ رابط المتجر في حسابك.', 'Products were saved, but the store link could not be saved to your account.') : t('تعذّر حفظ رابط المتجر في حسابك.', 'Could not save the store link to your account.') })
     setFound([])
     onSaved()
   }
 
+  const canRelink = found.length > 0 && found.every((p) => existing.has(p.id))
   const allOn = found.length > 0 && found.every((p) => pick.has(p.id) || existing.has(p.id))
   return (
     <section className="panel" id="import" aria-labelledby="import-h">
@@ -205,8 +211,8 @@ function ImportPanel({ sb, uid, existing, onSaved, onClose }: { sb: Sb | null; u
           </div>
           <div className="wizard__actions">
             <span className="small muted">{t('تُحفظ المنتجات المحددة في حسابك ويمكنك إنشاء صورها من «جلسة جديدة».', 'Selected products are saved to your account, and you can create their images from "New session".')}</span>
-            <button type="button" className="btn btn--clay" disabled={!pick.size || busy !== ''} onClick={save}>
-              {busy === 'save' ? <><span className="spin" />{t('جارٍ الحفظ…', 'Saving…')}</> : pick.size ? t(`احفظ ${nProducts(pick.size)}`, `Save ${nProducts(pick.size, lang)}`) : t('اختر منتجات للحفظ', 'Choose products to save')}
+            <button type="button" className="btn btn--clay" disabled={(!pick.size && !canRelink) || busy !== ''} onClick={save}>
+              {busy === 'save' ? <><span className="spin" />{t('جارٍ الحفظ…', 'Saving…')}</> : pick.size ? t(`احفظ ${nProducts(pick.size)}`, `Save ${nProducts(pick.size, lang)}`) : canRelink ? t('احفظ رابط المتجر', 'Save the store link') : t('اختر منتجات للحفظ', 'Choose products to save')}
             </button>
           </div>
         </>
@@ -288,7 +294,7 @@ export function Products() {
 
   return (
     <AppShell title={t('المنتجات', 'Products')}>
-      {showImport && <ImportPanel sb={cl.sb} uid={cl.user?.id || null} existing={ids} onSaved={() => { setTab('mine'); load() }} onClose={() => setShowImport(false)} />}
+      {showImport && <ImportPanel existing={ids} onSaved={() => { setTab('mine'); load() }} onClose={() => setShowImport(false)} />}
 
       <div className="toolbar">
         <Tabs label={t('مصدر المنتجات', 'Product source')} value={tab} onChange={switchTab} items={[{ id: 'mine', label: t('منتجاتي', 'My products'), n: rows?.length ?? 0 }, { id: 'demo', label: t('منتجات تجريبية', 'Demo products'), n: demo.length }]} />
@@ -621,7 +627,7 @@ export function MyGallery() {
   useEffect(() => {
     if (!sid || cl.status !== 'in' || !cl.sb) { setSess(null); return }
     let alive = true
-    cl.sb.from('sessions').select('id,created_at').eq('id', sid).maybeSingle()
+    cl.sb.from('sessions').select('id,created_at').eq('user_id', cl.user!.id).eq('id', sid).maybeSingle()
       .then((r: { data?: Record<string, unknown> | null }) => {
         if (!alive) return
         setSess(r.data && r.data.created_at ? { created_at: String(r.data.created_at) } : null)
@@ -1142,7 +1148,17 @@ function PasswordSection({ sb, email }: { sb: Sb | null; email: string }) {
 function IntegrationsSection() {
   const nav = useNav()
   const t = useT()
-  const [store, setStore] = useState(readStore())
+  const cl = useCloud()
+  const store = cl.user?.store || ''
+  const [disconnecting, setDisconnecting] = useState(false)
+  const [disconnectError, setDisconnectError] = useState(false)
+  const disconnect = async () => {
+    setDisconnecting(true)
+    setDisconnectError(false)
+    const saved = await writeStore(cl, '')
+    setDisconnecting(false)
+    setDisconnectError(saved !== 'ok')
+  }
   const apps = [
     { id: 'shopify', name: t('شوبيفاي', 'Shopify'), d: t('استيراد المنتجات من الكتالوج العام لمتجرك عبر رابطه، بدون تركيب تطبيق.', 'Import products from your store\'s public catalog using its link, with no app to install.'), on: true },
     { id: 'salla', name: t('سلة', 'Salla'), d: t('تطبيق داخل لوحة سلة: اختر المنتجات، أنشئ الصور، وأرجعها إلى صفحة المنتج.', 'An app inside your Salla dashboard: pick products, create images, and send them back to the product page.'), on: false },
@@ -1166,7 +1182,7 @@ function IntegrationsSection() {
                 {a.id === 'shopify' ? (
                   <>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={() => nav('/app/products?import=1')}><Ico name="download" />{store ? t('استيراد مرة أخرى', 'Import again') : t('استيراد المنتجات', 'Import products')}</button>
-                    {store && <button type="button" className="linkbtn" onClick={() => { writeStore(''); setStore('') }}>{t('فصل المتجر', 'Disconnect store')}</button>}
+                    {store && <button type="button" className="linkbtn" disabled={disconnecting} onClick={disconnect}>{t('فصل المتجر', 'Disconnect store')}</button>}
                   </>
                 ) : (
                   <button type="button" className="btn btn--ghost btn--sm" disabled>{t('قريباً', 'Coming soon')}</button>
@@ -1175,7 +1191,8 @@ function IntegrationsSection() {
             </div>
           ))}
         </div>
-        <p className="tiny muted" style={{ marginTop: 10 }}>{t('فصل المتجر يزيله من هذا الجهاز فقط، ولا يحذف المنتجات المستوردة.', 'Disconnecting removes the store from this device only. It does not delete imported products.')}</p>
+        {disconnectError && <p role="status">{t('تعذّر فصل المتجر. حاول مرة أخرى.', 'Could not disconnect the store. Try again.')}</p>}
+        <p className="tiny muted" style={{ marginTop: 10 }}>{t('فصل المتجر يزيل رابطه من حسابك، ولا يحذف المنتجات المستوردة.', 'Disconnecting removes the store link from your account. It does not delete imported products.')}</p>
       </div>
     </section>
   )
@@ -1201,22 +1218,20 @@ const sameDraft = (a: IdDraft, b: IdDraft) => JSON.stringify(a) === JSON.stringi
  */
 export function Identity() {
   const t = useT()
-  const [saved, setSaved] = useState<IdDraft>(() => draftOf(readPrefs()))
+  const cl = useCloud()
+  const prefs = cl.user?.prefs
+  const [saved, setSaved] = useState<IdDraft>(() => draftOf(prefs ?? {}))
   const [d, setD] = useState<IdDraft>(saved)
   const [busy, setBusy] = useState(false)
   const [m, setM] = useState<Msg>({ tone: '', text: '' })
   const savedRef = useRef(saved)
   savedRef.current = saved
-  // the account copy can arrive after the page opened (sign-in sync): follow it while nothing is being edited
+  // Follow account metadata updates without throwing away a draft in progress.
   useEffect(() => {
-    const on = () => {
-      const n = draftOf(readPrefs())
-      setD((cur) => (sameDraft(cur, savedRef.current) ? n : cur))
-      setSaved(n)
-    }
-    window.addEventListener('sd:prefs', on)
-    return () => window.removeEventListener('sd:prefs', on)
-  }, [])
+    const n = draftOf(prefs ?? {})
+    setD((cur) => sameDraft(cur, savedRef.current) ? n : cur)
+    setSaved(n)
+  }, [prefs])
   const dirty = !sameDraft(d, saved)
   const set = (patch: Partial<IdDraft>) => { setD({ ...d, ...patch }); setM({ tone: '', text: '' }) }
   const togglePose = (x: string) => {
@@ -1227,7 +1242,7 @@ export function Identity() {
   const save = async () => {
     setBusy(true)
     const draft = d
-    const r = await writePrefs({ ...readPrefs(), model: draft.model || undefined, bg: draft.bg, ratio: draft.ratio, quality: draft.quality, poses: draft.poses })
+    const r = await writePrefs(cl, { ...prefs, model: draft.model || undefined, bg: draft.bg, ratio: draft.ratio, quality: draft.quality, poses: draft.poses })
     setBusy(false)
     if (r === 'ok') setSaved(draft)
     setM(r === 'ok' ? { tone: 'ok', text: t('تم الحفظ في حسابك. تبدأ بها كل جلسة تصوير جديدة، على أي جهاز.', 'Saved to your account. Every new photo session starts with it, on any device.') }

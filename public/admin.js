@@ -16,11 +16,7 @@
     { id: 'settings', label: 'الإعدادات', icon: 'settings' }
   ];
 
-  var HDRK = 'sd.admin.hdr';
-  function readHdr() { try { return JSON.parse(localStorage.getItem(HDRK) || '{}') || {}; } catch (e) { return {}; } }
-  function writeHdr(patch) {
-    try { localStorage.setItem(HDRK, JSON.stringify(Object.assign(readHdr(), patch))); } catch (e) { /* storage blocked */ }
-  }
+  try { localStorage.removeItem('sd.admin.hdr'); } catch (e) { /* storage blocked */ }
 
   var S = {
     session: null,
@@ -28,7 +24,7 @@
     sf: { q: '', qRaw: '', cast: '', status: '', source: '', model: '', period: '' },
     // action log filters on the users page: one account, one kind of action
     af: { who: '', kind: '', date: '' },
-    email: (readHdr().email || ''),
+    email: '',
     stats: null,
     latency: 0,
     view: 'overview',
@@ -2286,7 +2282,6 @@
             if (res.error) { renderLogin('قاعدة البيانات رفضت الطلب: ' + res.error.message); return; }
             S.session = session;
             S.email = email || '';
-            writeHdr({ email: S.email });
             S.stats = res.data || {};
             S.latency = Date.now() - t0;
             S.view = fromHash();

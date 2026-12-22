@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { L, LangSwitch, Link, NavLink, localPath, tNow, useT, type Bi } from './i18n'
-import { jobBadgeStore, jobBusyStore, planInfo, usePlans, readHdr, readStore, useAccount, useCloud, writeHdr, type Job } from './cloud'
+import { jobBadgeStore, jobBusyStore, planInfo, usePlans, useAccount, useCloud, type Job } from './cloud'
 
 /** The one public contact address (forwarded to the team inbox by Cloudflare Email Routing). */
 export const CONTACT_EMAIL = 'support@sadara-ai.com'
@@ -524,50 +524,28 @@ function Notifications() {
 }
 
 /** Account dropdown in the app header: who is signed in, quick links, and sign-out. */
-function UserMenu() {
+function UserMenu({ admin }: { admin: boolean }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [user, setUser] = useState<{ email: string; name: string }>(() => {
-    const h = readHdr()
-    return { email: h.email || '', name: h.name || '' }
-  })
+  const { sb, user } = useCloud()
+  const [name, setName] = useState('')
+  const email = user?.email || ''
+  const uid = user?.id
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const loc = useLocation()
 
   useEffect(() => { setOpen(false) }, [loc.pathname])
 
-  // The signed-in account comes from the cloud layer (public/cloud.js), which loads after the bundle.
   useEffect(() => {
+    if (!sb || !uid) return
     let alive = true
-    let tries = 0
-    const t = window.setInterval(() => {
-      const U = cloud()
-      if (!U && ++tries < 40) return
-      window.clearInterval(t)
-      if (!U) return
-      U.ready(() => {
-        const c = U.sb()
-        if (!c) return
-        c.auth.getSession().then((r) => {
-          const u = r.data.session?.user
-          if (!u || !alive) return
-          const email = u.email || ''
-          setUser((p) => ({ ...p, email }))
-          writeHdr({ email })
-          c.from('profiles').select('full_name').eq('id', u.id).maybeSingle().then((res) => {
-            if (alive && res.data?.full_name) {
-              const name = res.data.full_name as string
-              setUser((p) => ({ ...p, name }))
-              writeHdr({ name })
-            }
-          })
-        })
-      })
-    }, 250)
-    return () => { alive = false; window.clearInterval(t) }
-  }, [])
+    sb.from('profiles').select('full_name').eq('id', uid).maybeSingle().then((r: { data?: { full_name?: string } | null }) => {
+      if (alive) setName(r.data?.full_name || '')
+    })
+    return () => { alive = false }
+  }, [sb, uid])
 
   useEffect(() => {
     if (!open) return
@@ -588,7 +566,7 @@ function UserMenu() {
 
   // the settings page announces a saved name so the menu updates without a reload
   useEffect(() => {
-    const onName = (e: Event) => { const n = (e as CustomEvent<{ name?: string }>).detail?.name; if (n) setUser((p) => ({ ...p, name: n })) }
+    const onName = (e: Event) => { const n = (e as CustomEvent<{ name?: string }>).detail?.name; if (n) setName(n) }
     window.addEventListener('sd:profile', onName)
     return () => window.removeEventListener('sd:profile', onName)
   }, [])
@@ -607,30 +585,30 @@ function UserMenu() {
     window.location.replace(localPath('/'))
   }
 
-  const known = !!(user.name || user.email)
-  const label = user.name || t('حسابي', 'My account')
-  const sub = user.email || t('باقة Pro', 'Pro plan')
+  const known = !!(name || email)
+  const label = name || t('حسابي', 'My account')
+  const sub = email || t('باقة Pro', 'Pro plan')
 
   return (
     <div className="um" ref={wrap} onKeyDown={onKey}>
       <button ref={btn} className="um__btn" aria-haspopup="menu" aria-expanded={open} aria-controls="um-list" onClick={() => setOpen(!open)}>
-        <span className="um__avatar">{known ? initials(user.name || user.email) : ''}</span>
+        <span className="um__avatar">{known ? initials(name || email) : ''}</span>
         <span className="um__txt">{known
-          ? <><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{sub}</small></>
+          ? <><b>{label}</b><small dir={email ? 'ltr' : undefined}>{sub}</small></>
           : <><span className="skel skel--txt" aria-hidden="true" /><span className="skel skel--sub" aria-hidden="true" /></>}</span>
         <Ico name="chevronDown" className="um__chev" />
       </button>
       {open && (
         <div className="um__menu" id="um-list" role="menu">
           <div className="um__head">
-            <span className="um__avatar">{initials(user.name || user.email)}</span>
-            <span><b>{label}</b><small dir={user.email ? 'ltr' : undefined}>{user.email || t('حساب تجريبي', 'Demo account')}</small></span>
+            <span className="um__avatar">{initials(name || email)}</span>
+            <span><b>{label}</b><small dir={email ? 'ltr' : undefined}>{email || t('حساب تجريبي', 'Demo account')}</small></span>
           </div>
           <Link role="menuitem" to="/app" className="um__item"><Ico name="dashboard" />{t('نظرة عامة', 'Overview')}</Link>
           <Link role="menuitem" to="/app/billing" className="um__item"><Ico name="wallet" />{t('الاشتراك والرصيد', 'Plan & credits')}</Link>
           <Link role="menuitem" to="/app/settings" className="um__item"><Ico name="settings" />{t('الإعدادات', 'Settings')}</Link>
           <LangSwitch role="menuitem" className="um__item"><Ico name="languages" /></LangSwitch>
-          <Link role="menuitem" to="/" className="um__item"><Ico name="arrowLeft" />{t('العودة للموقع', 'Back to the website')}</Link>
+          {admin && <Link role="menuitem" to="/" className="um__item"><Ico name="arrowLeft" />{t('العودة للموقع', 'Back to the website')}</Link>}
           <div className="um__sep" role="separator" />
           <button role="menuitem" className="um__item um__item--danger" onClick={signOut} disabled={busy}>
             <Ico name="logout" />{busy ? t('جارٍ تسجيل الخروج...', 'Signing out...') : t('تسجيل الخروج', 'Sign out')}
@@ -644,6 +622,7 @@ function UserMenu() {
 // finished jobs the toast already knows about; module level, so it survives the shell remounting on each page
 const toastKnown = new Set<string>()
 let toastPrimed = false
+let toastUid: string | undefined
 // finished jobs waiting for the rest of their shoot, so one shoot gives one toast; held at most this long
 const toastWait: { job: FinJob; at: number }[] = []
 const TOAST_HOLD = 90000
@@ -653,8 +632,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const t = useT()
   const { acct } = useAccount()
   const cl = useCloud()
-  const [badge, setBadge] = useState(jobBadgeStore.get())
-  const [busy, setBusy] = useState(jobBusyStore.get())
+  const [badge, setBadge] = useState(() => toastUid === cl.user?.id ? jobBadgeStore.get() : 0)
+  const [busy, setBusy] = useState(() => toastUid === cl.user?.id && jobBusyStore.get())
   useEffect(() => jobBusyStore.sub(setBusy), [])
   // tone sets the colour and icon: ok = pine with a check, warn = clay-soft, err = dark clay with an alert
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'warn' | 'err' } | null>(null)
@@ -665,6 +644,14 @@ export function AppShell({ title, children }: { title: string; children: React.R
     let stop = false
     const tick = async () => {
       const uid = cl.user!.id
+      if (toastUid !== uid) {
+        toastUid = uid
+        toastKnown.clear()
+        toastWait.length = 0
+        toastPrimed = false
+        jobBadgeStore.set(0)
+        jobBusyStore.server(false)
+      }
       const r = await cl.sb.from('jobs').select('id,status,session_id').eq('user_id', uid).in('status', ['done', 'failed']).eq('seen', false).eq('cleared', false)
       if (stop || r.error) return
       const rows = (r.data || []) as FinJob[]
@@ -714,15 +701,20 @@ export function AppShell({ title, children }: { title: string; children: React.R
     const t = window.setTimeout(() => setToast(null), toast.tone === 'ok' ? 6000 : 9000)
     return () => window.clearTimeout(t)
   }, [toast])
-  useEffect(() => { if (acct) writeHdr({ credits: acct.credits, plan: acct.plan }) }, [acct])
   const plans = usePlans()
   const plan = planInfo(acct?.plan || 'free', plans)
-  const [store, setStore] = useState(readStore())
+  const store = cl.user?.store || ''
+  const uid = cl.user?.id
+  const [adminUid, setAdminUid] = useState<string | null>(null)
+  const admin = !!uid && adminUid === uid
   useEffect(() => {
-    const on = () => setStore(readStore())
-    window.addEventListener('sd:store', on)
-    return () => window.removeEventListener('sd:store', on)
-  }, [])
+    if (!uid || !cl.sb) return
+    let alive = true
+    cl.sb.rpc('is_admin').then((r: { data?: boolean; error?: unknown }) => {
+      if (alive) setAdminUid(!r.error && r.data === true ? uid : null)
+    }).catch(() => { if (alive) setAdminUid(null) })
+    return () => { alive = false }
+  }, [cl.sb, uid])
   const nav = [
     { to: '/app', label: t('نظرة عامة', 'Overview'), end: true, icon: 'dashboard' },
     { to: '/app/studio', label: t('جلسة جديدة', 'New session'), icon: 'camera' },
@@ -759,10 +751,12 @@ export function AppShell({ title, children }: { title: string; children: React.R
             {n.to === '/app/gallery' && badge > 0 && <b className="side__badge" aria-label={t(`${badge} صورة جديدة`, badge === 1 ? '1 new image' : `${badge} new images`)}>{badge}</b>}
           </NavLink>
         ))}
-        <div className="side__label">{t('أخرى', 'More')}</div>
-        {/* the owner dashboard is Arabic only, so it is a plain link that leaves the /en prefix */}
-        <a href="/admin" id="sd-owner-link" style={{ display: 'none' }}><Ico name="shield" /> {t('لوحة المالك', 'Owner dashboard')}</a>
-        <Link to="/"><Ico name="arrowLeft" /> {t('العودة للموقع', 'Back to the website')}</Link>
+        {admin && <>
+          <div className="side__label">{t('أخرى', 'More')}</div>
+          {/* The owner dashboard is Arabic only, so this deliberately leaves the /en prefix. */}
+          <a href="/admin"><Ico name="shield" /> {t('لوحة المالك', 'Owner dashboard')}</a>
+          <Link to="/"><Ico name="arrowLeft" /> {t('العودة للموقع', 'Back to the website')}</Link>
+        </>}
         <Link to="/app/settings#integrations" className="side__store">
           <span><Ico name="store" /></span>
           {store ? <div><b>{t('متجري · شوبيفاي', 'My store · Shopify')}</b><small dir="ltr">{store}</small></div> : <div><b>{t('اربط متجرك', 'Connect your store')}</b><small>{t('شوبيفاي · سلة قريباً', 'Shopify · Salla soon')}</small></div>}
@@ -785,7 +779,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
               ? <b className="mono">{acct.credits}</b>
               : <span className="skel skel--num" aria-hidden="true" />}</Link>
             <Notifications />
-            <UserMenu />
+            <UserMenu admin={admin} />
           </div>
         </div>
         <div className="appmain">{children}</div>

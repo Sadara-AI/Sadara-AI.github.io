@@ -72,7 +72,7 @@ function RecentSessions() {
         const ids = list.map((s) => String(s.id))
         if (ids.length) {
           const im = await cl.sb.from('images').select('session_id,url,thumb_url,created_at')
-            .in('session_id', ids).is('deleted_at', null).order('created_at', { ascending: true })
+            .eq('user_id', cl.user!.id).in('session_id', ids).is('deleted_at', null).order('created_at', { ascending: true })
           ;((im.data || []) as { session_id?: string; url?: string | null; thumb_url?: string | null }[]).forEach((x) => {
             const k = String(x.session_id || '')
             if (!k) return
