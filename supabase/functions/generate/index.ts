@@ -424,7 +424,9 @@ async function runJob(admin: any, job: any) {
           'HTTP-Referer': 'https://studio.sadara-ai.com',
           'X-Title': 'Sadara Studio'
         },
-        body: JSON.stringify({ model, prompt, input_references: refs, response_format: 'url', ...sizing })
+        body: JSON.stringify({ model, prompt, input_references: refs, response_format: 'url', ...sizing }),
+        // a provider that never answers must fail the image (and refund it), not leave the job running for hours
+        signal: AbortSignal.timeout(120000)
       });
       try { data = await r.json(); } catch (_) { data = null; }
       if (r.ok) break;
@@ -447,7 +449,7 @@ async function runJob(admin: any, job: any) {
     if (!mediaUrl) throw new Error('no_image_returned');
 
     await stage(admin, jobId, 'downloading');
-    const bin = await (await fetch(mediaUrl)).arrayBuffer();
+    const bin = await (await fetch(mediaUrl, { signal: AbortSignal.timeout(60000) })).arrayBuffer();
     const bytes = new Uint8Array(bin);
     let pxW = 0;
     let pxH = 0;
@@ -478,30 +480,17 @@ async function runJob(admin: any, job: any) {
     const up = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: mediaType, upsert: false });
     if (up.error) throw new Error(up.error.message);
 
-    await stage(admin, jobId, 'thumbnail');
-    let thumbPath: string | null = null;
-    try {
-      const { Image } = await import('https://deno.land/x/imagescript@1.2.17/mod.ts');
-      const img = await Image.decode(bytes);
-      const longest = Math.max(img.width, img.height);
-      if (longest > 480) img.resize(Math.round((img.width * 480) / longest), Math.round((img.height * 480) / longest));
-      const jpg = await img.encodeJPEG(70);
-      const tp = `${userId}/thumbs/${imageId}.jpg`;
-      const up2 = await admin.storage.from(BUCKET).upload(tp, jpg, { contentType: 'image/jpeg', upsert: true });
-      if (!up2.error) thumbPath = tp;
-    } catch (_) { thumbPath = null; }
-
-    const signed = await admin.storage.from(BUCKET).createSignedUrl(path, SIGNED_TTL);
-    if (signed.error || !signed.data?.signedUrl) throw new Error('sign_failed');
-
-    // the image row is the only thing that makes a job finished: nothing is marked done before it exists
+    // The image row and the finished status come first. A worker that dies later can no longer lose a picture the
+    // owner has already paid for: a 2K JPEG once pushed this isolate over its CPU limit inside the thumbnail step,
+    // which left the bytes in the bucket with no row and the job running at 95% for hours. The thumbnail is made
+    // afterwards, best effort, and can never fail the image; a row without one signs the full file instead.
     const ins = await admin.from('images').insert({
       id: imageId,
       session_id: sessionId,
       user_id: userId,
       kind: 'result',
       url: path,
-      thumb_url: thumbPath,
+      thumb_url: null,
       resolution: pxW && pxH ? `${pxW}x${pxH}` : quality,
       credits_spent: cost
     });
@@ -513,6 +502,17 @@ async function runJob(admin: any, job: any) {
       updated_at: new Date().toISOString()
     });
     await markSessionDone(admin, sessionId);
+
+    try {
+      const { Image } = await import('https://deno.land/x/imagescript@1.2.17/mod.ts');
+      const img = await Image.decode(bytes);
+      const longest = Math.max(img.width, img.height);
+      if (longest > 480) img.resize(Math.round((img.width * 480) / longest), Math.round((img.height * 480) / longest));
+      const jpg = await img.encodeJPEG(70);
+      const tp = `${userId}/thumbs/${imageId}.jpg`;
+      const up2 = await admin.storage.from(BUCKET).upload(tp, jpg, { contentType: 'image/jpeg', upsert: true });
+      if (!up2.error) await admin.from('images').update({ thumb_url: tp }).eq('id', imageId);
+    } catch (_) { /* no thumbnail: the app signs the full image instead */ }
   } catch (e) {
     const message = String((e as Error)?.message ?? e).slice(0, 300);
     await admin.from('jobs').update({
@@ -555,6 +555,37 @@ Deno.serve(async (req) => {
       plan: lim.plan, plan_quality: lim.quality, max_poses: lim.poses,
       free: { models: Object.keys(CAST).filter((k) => CAST[k].free), quality: FREE_QUALITY,
         monthly: FREE_MONTHLY, left: await freeLeft(admin, userId) } });
+  }
+
+  // A job whose worker died (a killed isolate, a lost connection) leaves its row «running» for ever. The app asks
+  // for this while it polls, so a stalled image fails visibly with its credits back instead of sitting at 95%.
+  // Six minutes is far beyond any stage this function writes: every stage refreshes updated_at, and the provider
+  // call and the download each carry their own deadline.
+  if (body.action === 'reap') {
+    const cutoff = new Date(Date.now() - 6 * 60000).toISOString();
+    const { data: stale } = await admin.from('jobs')
+      .select('id,session_id,credits')
+      .eq('user_id', userId).in('status', ['queued', 'running']).lt('updated_at', cutoff);
+    let reaped = 0;
+    for (const j of stale ?? []) {
+      const cost = Number((j as any).credits ?? 0);
+      const { error } = await admin.from('jobs').update({
+        status: 'failed',
+        stage: 'failed',
+        error: 'stalled',
+        refunded: cost > 0,
+        updated_at: new Date().toISOString()
+      }).eq('id', (j as any).id).in('status', ['queued', 'running']);
+      if (error) continue;
+      reaped++;
+      if (cost > 0) await admin.rpc('refund_credits', {
+        p_user: userId, p_cost: cost, p_session: (j as any).session_id, p_reason: 'refund_stalled'
+      });
+      if ((j as any).session_id) {
+        await admin.from('sessions').update({ status: 'failed' }).eq('id', (j as any).session_id).neq('status', 'done');
+      }
+    }
+    return json({ ok: true, reaped });
   }
 
   // a retry names the failed job and reuses everything it was created with: photo, shape, quality and garment

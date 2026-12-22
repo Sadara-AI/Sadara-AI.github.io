@@ -576,6 +576,16 @@ export function jobPct(job: Job | null | undefined): number {
   return Math.max(band[0], Math.min(96, Math.round(band[0] + creep)))
 }
 
+/* A worker that stopped (a killed isolate, a lost connection) leaves its job «running» for ever, and the card sits
+   at 95% with no end. The server closes anything that has not moved for minutes and gives the credits back; the app
+   asks at most once a minute, and only while it can see a job that has gone quiet. */
+let reapAt = 0
+export async function reapStalledJobs(): Promise<void> {
+  if (Date.now() - reapAt < 60000) return
+  reapAt = Date.now()
+  try { await callFn('generate', { action: 'reap' }) } catch { /* the next poll asks again */ }
+}
+
 // one badge count shared by every panel: a job that finishes while he is elsewhere shows up in the nav
 let jobBadgeCount = 0
 const badgeSubs = new Set<(n: number) => void>()

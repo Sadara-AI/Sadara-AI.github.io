@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { L, LangSwitch, Link, NavLink, localPath, tNow, useT, type Bi } from './i18n'
-import { jobBadgeStore, jobBusyStore, planInfo, usePlans, useAccount, useCloud, type Job } from './cloud'
+import { jobBadgeStore, jobBusyStore, planInfo, reapStalledJobs, usePlans, useAccount, useCloud, type Job } from './cloud'
 
 /** The one public contact address (forwarded to the team inbox by Cloudflare Email Routing). */
 export const CONTACT_EMAIL = 'support@sadara-ai.com'
@@ -682,6 +682,12 @@ export function AppShell({ title, children }: { title: string; children: React.R
       }
       // the «صوري» badge and the bell both count new images (a 3-pose shoot is 3), so they show the same number
       jobBadgeStore.set(rows.length)
+      // nothing has moved on a running job for three minutes: ask the server to close it, so a dead worker turns
+      // into «تعذّر التوليد» with a retry and its credits come back, instead of a bar that never reaches the end
+      const quiet = await cl.sb.from('jobs').select('id').eq('user_id', uid).in('status', ['queued', 'running'])
+        .lt('updated_at', new Date(Date.now() - 3 * 60000).toISOString()).limit(1)
+      if (stop) return
+      if (!quiet.error && (quiet.data || []).length) void reapStalledJobs()
       // images still being made keep the spinner on «صوري»; a job older than 30 minutes is stuck, not working
       const since = new Date(Date.now() - 30 * 60000).toISOString()
       const w = await cl.sb.from('jobs').select('id', { count: 'exact', head: true }).eq('user_id', uid).in('status', ['queued', 'running']).gte('created_at', since)
