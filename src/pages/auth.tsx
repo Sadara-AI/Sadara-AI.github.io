@@ -195,7 +195,7 @@ export function Login() {
           </div>
           {(err || arrival.failed) && <div className="field__err">{err || arrival.failed}</div>}
           <div className="row between">
-            <label className="check"><input type="checkbox" /> {t('تذكّرني', 'Remember me')}</label>
+            <label className="check"><input type="checkbox" disabled={blocked || busy} /> {t('تذكّرني', 'Remember me')}</label>
             <Link to="/forgot" state={{ email: email.trim() }} className="small underlined">{t('نسيت كلمة المرور؟', 'Forgot your password?')}</Link>
           </div>
           <div data-captcha className="captcha" />
