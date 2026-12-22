@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Link, useNav, useT, L, tNow, localPath, currentLang } from '../i18n'
 import { Brand } from '../components'
@@ -21,18 +21,51 @@ function GoogleMark() {
  * Supabase. The return address is fixed to this site's /login (never taken from the URL, so it cannot be used
  * to send someone elsewhere); cloud.js reads the session from it, clears the token and opens the app.
  */
+/**
+ * True while a sign-in that came back from Google or an email link is still being exchanged. cloud.js owns that
+ * work; the page reads its flag so the form is not shown as idle (and cannot be pressed again) during the wait.
+ */
+function useAuthArrival(): { waiting: boolean; failed: string } {
+  const read = () => {
+    const c = (window as unknown as { SadaraCloud?: { authPending?: () => boolean; authFailed?: () => string } }).SadaraCloud
+    return { waiting: !!(c && c.authPending && c.authPending()), failed: String((c && c.authFailed && c.authFailed()) || '') }
+  }
+  const [state, setState] = useState(read)
+  useEffect(() => {
+    const sync = () => setState(read())
+    sync()
+    const id = window.setInterval(sync, 250)
+    window.addEventListener('sd:authstate', sync)
+    const stop = window.setTimeout(() => window.clearInterval(id), 30000)
+    return () => { window.clearInterval(id); window.clearTimeout(stop); window.removeEventListener('sd:authstate', sync) }
+  }, [])
+  return state
+}
+
 const OWN_GOOGLE_ORIGIN = 'https://studio.sadara-ai.com'
 
-function GoogleButton({ sb }: { sb: Sb | null }) {
+function GoogleButton({ sb, onBusyChange }: { sb: Sb | null; onBusyChange: (b: boolean) => void }) {
   const t = useT()
   const [on, setOn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const watch = useRef<number | null>(null)
   useEffect(() => { let alive = true; googleEnabled().then((v) => { if (alive) setOn(v) }); return () => { alive = false } }, [])
+  useEffect(() => () => { if (watch.current) window.clearTimeout(watch.current) }, [])
   if (!on) return null
   const go = async () => {
     if (!sb) { setErr(t(ERR.net)); return }
+    // a second press must do nothing: the button is disabled, and this guard covers a press in the same tick
+    if (busy) return
     setBusy(true); setErr('')
+    onBusyChange(true)
+    // if the browser never leaves this page (a blocked redirect, a dead network), say so instead of spinning for ever
+    if (watch.current) window.clearTimeout(watch.current)
+    watch.current = window.setTimeout(() => {
+      setBusy(false)
+      onBusyChange(false)
+      setErr(t('تعذّر فتح تسجيل الدخول عبر Google. حاول مرة أخرى.', 'Could not open Google sign-in. Please try again.'))
+    }, 20000)
     if (window.location.origin === OWN_GOOGLE_ORIGIN) {
       // our own Google flow (functions/auth/google): Google's screen names this site, not Supabase.
       // The raw nonce stays in this tab; Google only sees its hash, and Supabase checks the pair.
@@ -49,12 +82,13 @@ function GoogleButton({ sb }: { sb: Sb | null }) {
       provider: 'google',
       options: { redirectTo: window.location.origin + localPath('/login'), queryParams: { prompt: 'select_account' } },
     }).catch(() => ({ error: true }))
-    if (r && r.error) { setBusy(false); setErr(t('تعذّر فتح تسجيل الدخول عبر Google. حاول مرة أخرى.', 'Could not open Google sign-in. Please try again.')) }
+    if (r && r.error) { setBusy(false); onBusyChange(false); setErr(t('تعذّر فتح تسجيل الدخول عبر Google. حاول مرة أخرى.', 'Could not open Google sign-in. Please try again.')) }
   }
   return (
     <>
-      <button type="button" className="btn btn--ghost btn--block btn--google" onClick={go} disabled={busy}>
-        <GoogleMark />{busy ? t('جارٍ التحويل إلى Google…', 'Opening Google…') : t('المتابعة عبر Google', 'Continue with Google')}
+      <button type="button" className="btn btn--ghost btn--block btn--google" onClick={go} disabled={busy} aria-busy={busy}>
+        {busy ? <span className="spin" aria-hidden="true" /> : <GoogleMark />}
+        {busy ? t('جارٍ تسجيل الدخول…', 'Signing you in…') : t('المتابعة عبر Google', 'Continue with Google')}
       </button>
       {err && <div className="field__err">{err}</div>}
       <div className="auth__or"><span>{t('أو بالبريد الإلكتروني', 'or with email')}</span></div>
@@ -102,6 +136,9 @@ export function Login() {
   const nav = useNav()
   const t = useT()
   const { status, sb } = useCloud()
+  const arrival = useAuthArrival()
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const blocked = googleBusy || arrival.waiting
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [err, setErr] = useState('')
@@ -140,22 +177,29 @@ export function Login() {
           <h1 style={{ fontSize: '1.9rem' }}>{t('أهلاً بعودتك', 'Welcome back')}</h1>
           <p className="small muted">{t('سجّل الدخول لمتابعة جلساتك وصورك.', 'Sign in to pick up your sessions and images.')}</p>
           {ended && <div className="notice notice--warn" role="status" style={{ marginBottom: 14 }}>{t('انتهت جلستك. سجّل الدخول من جديد لتكمل من حيث توقفت.', 'Your session ended. Sign in again to pick up where you left off.')}</div>}
-          <GoogleButton sb={sb} />
+          {arrival.waiting && (
+            <div className="auth__wait" role="status" aria-live="polite">
+              <span className="spin" aria-hidden="true" />
+              <b>{t('جارٍ تسجيل الدخول…', 'Signing you in…')}</b>
+              <span className="small muted">{t('لحظات وندخلك على حسابك.', 'One moment while we open your account.')}</span>
+            </div>
+          )}
+          <GoogleButton sb={sb} onBusyChange={setGoogleBusy} />
           <div className="field">
             <label htmlFor="email">{t('البريد الإلكتروني', 'Email')}</label>
-            <input id="email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" autoComplete="email" />
+            <input id="email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" autoComplete="email" disabled={blocked || busy} />
           </div>
           <div className="field">
             <label htmlFor="pass">{t('كلمة المرور', 'Password')}</label>
-            <input id="pass" className="input" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
+            <input id="pass" className="input" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="••••••••" autoComplete="current-password" disabled={blocked || busy} />
           </div>
-          {err && <div className="field__err">{err}</div>}
+          {(err || arrival.failed) && <div className="field__err">{err || arrival.failed}</div>}
           <div className="row between">
             <label className="check"><input type="checkbox" /> {t('تذكّرني', 'Remember me')}</label>
             <Link to="/forgot" state={{ email: email.trim() }} className="small underlined">{t('نسيت كلمة المرور؟', 'Forgot your password?')}</Link>
           </div>
           <div data-captcha className="captcha" />
-          <button className="btn btn--clay btn--block" type="submit" disabled={busy}>{busy ? t('جارٍ الدخول…', 'Signing in…') : t('تسجيل الدخول', 'Sign in')}</button>
+          <button className="btn btn--clay btn--block" type="submit" disabled={busy || blocked}>{busy ? <><span className="spin" aria-hidden="true" />{t('جارٍ تسجيل الدخول…', 'Signing you in…')}</> : t('تسجيل الدخول', 'Sign in')}</button>
           <p className="small muted center">{t('ليس لديك حساب؟', 'No account yet?')} <Link to="/signup" className="underlined">{t('ابدأ مجاناً', 'Start free')}</Link></p>
         </form>
       </div>
@@ -247,6 +291,9 @@ export function Forgot() {
 export function Signup() {
   const nav = useNav()
   const t = useT()
+  const arrival = useAuthArrival()
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const blocked = googleBusy || arrival.waiting
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
@@ -296,27 +343,34 @@ export function Signup() {
         <form className="auth__form" onSubmit={submit}>
           <h1 style={{ fontSize: '1.9rem' }}>{t('أنشئ حسابك', 'Create your account')}</h1>
           <p className="small muted">{t('5 صور مجانية عند التسجيل، بدون بطاقة.', '5 free images when you sign up, no card needed.')}</p>
-          <GoogleButton sb={sb} />
+          {arrival.waiting && (
+            <div className="auth__wait" role="status" aria-live="polite">
+              <span className="spin" aria-hidden="true" />
+              <b>{t('جارٍ تسجيل الدخول…', 'Signing you in…')}</b>
+              <span className="small muted">{t('لحظات وندخلك على حسابك.', 'One moment while we open your account.')}</span>
+            </div>
+          )}
+          <GoogleButton sb={sb} onBusyChange={setGoogleBusy} />
           <div className="field">
             <label htmlFor="s-name">{t('الاسم', 'Name')}</label>
-            <input id="s-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('اسمك أو اسم متجرك', 'Your name or your store name')} autoComplete="name" />
+            <input id="s-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('اسمك أو اسم متجرك', 'Your name or your store name')} autoComplete="name" disabled={blocked || busy} />
           </div>
           <div className="field">
             <label htmlFor="s-email">{t('البريد الإلكتروني', 'Email')}</label>
-            <input id="s-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" autoComplete="email" />
+            <input id="s-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@store.com" autoComplete="email" disabled={blocked || busy} />
           </div>
           <div className="field">
             <label htmlFor="s-pass">{t('كلمة المرور', 'Password')}</label>
-            <input id="s-pass" className="input" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder={t('6 أحرف على الأقل', 'At least 6 characters')} autoComplete="new-password" />
+            <input id="s-pass" className="input" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder={t('6 أحرف على الأقل', 'At least 6 characters')} autoComplete="new-password" disabled={blocked || busy} />
           </div>
           <label className="check">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} disabled={blocked || busy} />
             <span>{t('أوافق على', 'I agree to the')} <Link to="/terms" className="underlined">{t('شروط الخدمة', 'Terms of Service')}</Link>{t(' و', ' and the ')}<Link to="/privacy" className="underlined">{t('سياسة الخصوصية', 'Privacy Policy')}</Link>.</span>
           </label>
-          {err && <div className="field__err">{err}</div>}
+          {(err || arrival.failed) && <div className="field__err">{err || arrival.failed}</div>}
           {notice && <div className="field__ok" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: '#E7F0E6', color: '#2F5B34', fontSize: '.85rem', lineHeight: 1.7, textAlign: 'center' }}>{notice}</div>}
           <div data-captcha className="captcha" />
-          <button className="btn btn--clay btn--block" type="submit" disabled={busy}>{busy ? t('جارٍ الإنشاء…', 'Creating…') : t('ابدأ التجربة المجانية', 'Start your free trial')}</button>
+          <button className="btn btn--clay btn--block" type="submit" disabled={busy || blocked}>{busy ? <><span className="spin" aria-hidden="true" />{t('جارٍ الإنشاء…', 'Creating…')}</> : t('ابدأ التجربة المجانية', 'Start your free trial')}</button>
           <p className="small muted center">{t('لديك حساب؟', 'Have an account?')} <Link to="/login" className="underlined">{t('تسجيل الدخول', 'Sign in')}</Link></p>
         </form>
       </div>

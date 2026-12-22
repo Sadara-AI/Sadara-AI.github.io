@@ -383,6 +383,13 @@
      Supabase sends the visitor back with #access_token=... (or #error=...), ?code=... or ?token_hash=...&type=...
      Nothing else loads the library on the public pages, so without this the token was never read: the visitor
      stayed signed out and the token stayed in the address bar. */
+  // while a sign-in that came back from Google or an email link is being exchanged, the page must say so:
+  // the visitor otherwise sees an idle form for several seconds and presses the button again.
+  var authPending = false, authFailedMsg = '';
+  function setAuthPending(v, msg) {
+    authPending = !!v; if (msg !== undefined) authFailedMsg = String(msg || '');
+    try { window.dispatchEvent(new CustomEvent('sd:authstate')); } catch (e) {}
+  }
   function authLinkInUrl() {
     var h = location.hash || '', q = location.search || '';
     if (/[#&]sd_google=/.test(h)) return 'google';
@@ -404,11 +411,13 @@
   function handleAuthLink() {
     var kind = authLinkInUrl();
     if (!kind) return false;
+    setAuthPending(true, '');
     var h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
     var q = new URLSearchParams(location.search || '');
     var type = h.get('type') || q.get('type') || '';
     var code = h.get('error_code') || q.get('error_code') || '';
     var failed = function () {
+      setAuthPending(false, L('لم يكتمل تسجيل الدخول. حاول مرة أخرى.', 'Sign-in was not completed. Please try again.'));
       goSpa(lp('/login'));
       toast(/otp_expired|expired/i.test(code)
         ? L('رابط الدخول منتهي الصلاحية أو استُخدم من قبل. سجّل الدخول بكلمة المرور، أو اطلب رابطاً جديداً.',
@@ -429,6 +438,7 @@
       if (!c) { failed(); return; }
       var done = function (session) {
         if (!session) { failed(); return; }
+        setAuthPending(false, '');
         try { localStorage.setItem(GATE_KEY, JSON.stringify({ via: 'link', at: Date.now() })); } catch (e) {}
         // a recovery link signs the visitor in so they can set a new password; there is no separate reset page
         var to = type === 'recovery' ? lp('/app/settings') + '#password' : lp('/app');
@@ -485,7 +495,8 @@
     start();
   }
 
-  window.SadaraCloud = { sb: sb, logDemo: logDemo, ready: ready, captcha: captchaToken, captchaReset: captchaReset, captchaPrepare: captchaPrepare };
+  window.SadaraCloud = { sb: sb, logDemo: logDemo, ready: ready, captcha: captchaToken, captchaReset: captchaReset, captchaPrepare: captchaPrepare,
+    authPending: function () { return authPending; }, authFailed: function () { return authFailedMsg; } };
 })();
 
 /* ---------- user management (admin) + suspension gate ---------- */

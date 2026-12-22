@@ -935,6 +935,12 @@ a:hover > .plate::before, a:hover > .plate::after { opacity: 1; }
 .rail-bal b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .rail-bal.is-short { background: var(--clay-soft); color: var(--clay-2); }
 .rail-bal.is-short b { color: var(--clay); }
+/* the sign-in that came back from Google or a link is still being exchanged: say so, and keep the form shut */
+.auth__wait { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin: 2px 0 14px;
+  border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); background: var(--white); border-radius: var(--radius-sm); }
+.auth__wait .spin { color: var(--clay); }
+.auth__wait b { font-size: .92rem; }
+.auth__wait span.small { flex-basis: 100%; }
 .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-inline-end-color: transparent; animation: spin .7s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 700px) {
