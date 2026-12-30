@@ -490,8 +490,8 @@
             '<li><span>تجربة اليوم</span><b dir="ltr">' + num(Number(st.trial_used_today || 0)) + ' / ' + esc(String(settings.trial_daily_cap == null || settings.trial_daily_cap === '' ? '30' : settings.trial_daily_cap)) + '</b></li>' +
             '<li><span>توليد اليوم: زائر / مسجل / السقف</span><b dir="ltr">' + genGuest + ' / ' + genSigned + ' / ' + genCap + '</b></li>' +
           '</ul>' +
-          '<ul class="a-kv" id="a-or" aria-live="polite">''<p class="a-muted" style="font-size:12px;margin:8px 0 0;line-height:1.7">السقف يومي وللموقع كله: ' + genCap + ' تجربة في اليوم. الزائر التالي بعد امتلاء السقف يُرفض، ولا علاقة للسقف برصيد الحساب.</p>' +
-           + orRows() + '</ul>' +
+          '<ul class="a-kv" id="a-or" aria-live="polite">' + orRows() + '</ul>' + '<p class="a-muted" style="font-size:12px;margin:8px 0 0;line-height:1.7">السقف يومي وللموقع كله: ' + genCap + ' تجربة في اليوم. الزائر التالي بعد امتلاء السقف يُرفض، ولا علاقة للسقف برصيد الحساب.</p>' +
+          '' +
         '</div>' +
         '<div class="a-card">' +
           '<div class="a-card__head"><h2 class="a-h2">' + ico('users') + 'أحدث الحسابات</h2><a href="#users" class="a-link">إدارة' + ico('chevronLeft', 'a-ico') + '</a></div>' +
