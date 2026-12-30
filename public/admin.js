@@ -456,6 +456,11 @@
     var settings = st.settings || {};
     var users = st.recent_users || [];
     var orders = st.recent_orders || [];
+    // today's generations, split by whether the visitor was signed in when it started (2026-12-30)
+    var gen = S.gen || null;
+    var genGuest = gen ? num(gen.guest) : '—';
+    var genSigned = gen ? num(gen.signedin) : '—';
+    var genCap = gen && gen.cap != null ? num(gen.cap) : esc(String(settings.trial_daily_cap == null || settings.trial_daily_cap === '' ? '30' : settings.trial_daily_cap));
 
     return pageHead('نظرة عامة', 'أرقام حقيقية من قاعدة المشروع، تتحدث كلما دخل مستخدم أو جرّب الصفحة.',
         '<a href="#settings" class="a-btn a-btn--secondary">' + ico('settings') + 'الإعدادات</a>') +
@@ -483,8 +488,10 @@
             '<li><span>الموديل</span><b class="a-code" dir="ltr">' + esc(settings.generation_model || 'غير محدد') + '</b></li>' +
             '<li><span>رصيد الترحيب</span><b dir="ltr">' + esc(settings.trial_credits || '150') + '</b></li>' +
             '<li><span>تجربة اليوم</span><b dir="ltr">' + num(Number(st.trial_used_today || 0)) + ' / ' + esc(String(settings.trial_daily_cap == null || settings.trial_daily_cap === '' ? '30' : settings.trial_daily_cap)) + '</b></li>' +
+            '<li><span>توليد اليوم: زائر / مسجل / السقف</span><b dir="ltr">' + genGuest + ' / ' + genSigned + ' / ' + genCap + '</b></li>' +
           '</ul>' +
-          '<ul class="a-kv" id="a-or" aria-live="polite">' + orRows() + '</ul>' +
+          '<ul class="a-kv" id="a-or" aria-live="polite">''<p class="a-muted" style="font-size:12px;margin:8px 0 0;line-height:1.7">السقف يومي وللموقع كله: ' + genCap + ' تجربة في اليوم. الزائر التالي بعد امتلاء السقف يُرفض، ولا علاقة للسقف برصيد الحساب.</p>' +
+           + orRows() + '</ul>' +
         '</div>' +
         '<div class="a-card">' +
           '<div class="a-card__head"><h2 class="a-h2">' + ico('users') + 'أحدث الحسابات</h2><a href="#users" class="a-link">إدارة' + ico('chevronLeft', 'a-ico') + '</a></div>' +
@@ -2283,6 +2290,12 @@
             S.session = session;
             S.email = email || '';
             S.stats = res.data || {};
+            // a separate RPC so a slow count never holds up the whole dashboard
+            c.rpc('admin_generations_today').then(function (g) {
+              if (!g || g.error) return;
+              S.gen = g.data || null;
+              if (S.stats && S.view === 'overview') renderShell();
+            }).catch(function () {});
             S.latency = Date.now() - t0;
             S.view = fromHash();
             renderShell();
