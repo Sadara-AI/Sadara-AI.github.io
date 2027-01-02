@@ -64,13 +64,30 @@ function Uploader() {
     r.readAsDataURL(b)
   })
 
+  // The free try carries the photo inside the request, so it is redrawn smaller first: the same garment detail in a
+  // fraction of the bytes, a smaller upload for the visitor and a quicker image.
+  const sendable = async (b: Blob) => {
+    try {
+      const img = await createImageBitmap(b)
+      const long = Math.max(img.width, img.height)
+      const scale = long > 1600 ? 1600 / long : 1
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * scale)
+      c.height = Math.round(img.height * scale)
+      const ctx = c.getContext('2d')
+      if (!ctx) return await read64(b)
+      ctx.drawImage(img, 0, 0, c.width, c.height)
+      return c.toDataURL('image/jpeg', 0.9)
+    } catch { return await read64(b) }
+  }
+
   const generate = async () => {
     if (!preview || !blob || busy) return
     if (!gender) { setNeedGender(true); return }
     if (trialUsed()) { setPhase('exhausted'); return }
     setBusy(true); setWall(''); setOut(null)
     try {
-      const image = await read64(blob)
+      const image = await sendable(blob)
       const res = await fetch(SB_URL + '/functions/v1/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: SB_KEY },
@@ -192,10 +209,16 @@ function Uploader() {
             </div>
             {needGender && <p className="field__err" role="status" style={{ margin: '0 0 10px' }}>{t('اختر نوع العارض أولاً: رجل أو امرأة.', 'Choose the model type first: man or woman.')}</p>}
             <button type="button" className="btn btn--clay btn--block" onClick={generate} disabled={busy}>{busy ? t('جارٍ إنشاء الصورة… قد تأخذ نصف دقيقة', 'Creating your image… this can take half a minute') : t('اعرض النتيجة', 'Show me the result')}</button>
-            {wall === 'used' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('استخدمت تجربتك المجانية. أنشئ حساباً مجانياً لتحصل على 5 صور وتُحفظ في حسابك.', 'You have used your free try. Create a free account for 5 images, saved to your account.')}</div>}
-            {wall === 'cap' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('انتهت حصة التجربة لهذا اليوم. يمكنك إنشاء حساب مجاني وتكمل من هناك.', 'Today’s free tries are used up. You can create a free account and carry on from there.')}</div>}
-            {wall === 'closed' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('التجربة المجانية غير متاحة الآن. إنشاء الحساب يعمل كالمعتاد.', 'The free try is not available right now. Creating an account works as usual.')}</div>}
-            {wall === 'failed' && <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>{t('تعذّر إنشاء الصورة هذه المرة، ولم تُحسب تجربتك. جرّب مرة أخرى.', 'The image did not come through this time, and your try was not used. Please try again.')}</div>}
+            {wall !== '' && (
+              <div className="notice notice--warn" role="status" style={{ marginTop: 12 }}>
+                {wall === 'used' ? t('استخدمت تجربتك المجانية. أنشئ حساباً مجانياً لتحصل على 5 صور وتُحفظ في حسابك.', 'You have used your free try. Create a free account for 5 images, saved to your account.')
+                  : wall === 'cap' ? t('انتهت حصة التجربة لهذا اليوم. يمكنك إنشاء حساب مجاني وتكمل من هناك.', 'Today’s free tries are used up. You can create a free account and carry on from there.')
+                    : wall === 'closed' ? t('التجربة المجانية غير متاحة الآن. إنشاء الحساب يعمل كالمعتاد.', 'The free try is not available right now. Creating an account works as usual.')
+                      : t('تعذّر إنشاء الصورة هذه المرة، ولم تُحسب تجربتك. جرّب مرة أخرى.', 'The image did not come through this time, and your try was not used. Please try again.')}
+                {/* this is the highest-intent moment on the page, so the way out sits beside the message */}
+                <Link to="/signup" className="btn btn--clay btn--sm" style={{ display: 'inline-flex', marginTop: 10 }}>{t('أنشئ حساباً مجانياً', 'Create a free account')}</Link>
+              </div>
+            )}
             <div className="tiny muted center" style={{ marginTop: 10 }}>
               {t('صورة واحدة مجانية بدون حساب، من صورتك أنت.', 'One free image without an account, from your own photo.')}
             </div>
