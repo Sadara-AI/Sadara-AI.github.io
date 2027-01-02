@@ -199,6 +199,8 @@ export function SiteHeader() {
         {[...productLinks, ...resourceLinks, { to: '/pricing', label: L('الباقات', 'Pricing') }].map((l) => (
           <Link key={l.to} to={l.to}>{t(l.label)}</Link>
         ))}
+        {/* the header's sign-in button is hidden on phones, so the menu carries it for returning users */}
+        <Link to="/login">{t('تسجيل الدخول', 'Sign in')}</Link>
         <LangSwitch className="mobile-menu__lang"><Ico name="languages" /></LangSwitch>
       </div>
     </header>
@@ -244,7 +246,8 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="footer__bottom">
-          <span>{t('© 2026 استوديو صدارة. جميع الحقوق محفوظة.', '© 2026 Sadara Studio. All rights reserved.')}</span>
+          <span>{t('© 2026 استوديو صدارة. جميع الحقوق محفوظة.', '© 2026 Sadara Studio. All rights reserved.')}</span>
+
         </div>
       </div>
     </footer>
