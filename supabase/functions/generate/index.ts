@@ -621,6 +621,34 @@ async function trial(admin: any, req: Request, body: any) {
     const signed = await admin.storage.from(BUCKET).createSignedUrl(path, SIGNED_TTL);
     if (signed.error || !signed.data?.signedUrl) { await release(); return json({ ok: false, reason: 'trial_failed' }); }
 
+    // The same three rows the app path writes, so a trial image counts in the owner's figures instead of being
+    // invisible: a session (user_id null, which the trigger records as a guest), the image, and what the provider
+    // charged for it. Only on success, so a released claim never leaves a half-row behind. A miss here must never
+    // fail an image the visitor can already see.
+    try {
+      const sessionId = crypto.randomUUID();
+      const sess = await admin.from('sessions').insert({
+        id: sessionId, user_id: null, model_key: model, gender,
+        background_key: 'استوديو رمادي', pose_key: 'وقفة مسترخية',
+        status: 'done', source: 'trial', credits_spent: 0, completed_at: new Date().toISOString()
+      });
+      if (sess.error) throw new Error('trial_session: ' + sess.error.message);
+      const img = await admin.from('images').insert({
+        id: crypto.randomUUID(), session_id: sessionId, user_id: null, kind: 'result',
+        url: path, resolution: String((sizing as { size?: string }).size ?? quality), credits_spent: 0
+      });
+      if (img.error) throw new Error('trial_image: ' + img.error.message);
+      const usd = Number(data?.usage?.cost);
+      const cost = await admin.from('job_costs').insert({
+        job_id: crypto.randomUUID(), session_id: sessionId, model,
+        cost_usd: Number.isFinite(usd) ? usd : null
+      });
+      if (cost.error) throw new Error('trial_cost: ' + cost.error.message);
+    } catch (e) {
+      // the image is made and the visitor has it: the books can miss a trial, they must not break it
+      console.error('trial rows', String((e as Error)?.message ?? e));
+    }
+
     return json({ ok: true, url: signed.data.signedUrl });
   } catch (_) {
     await release();
