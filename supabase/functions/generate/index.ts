@@ -523,22 +523,132 @@ async function runJob(admin: any, job: any) {
   }
 }
 
+// ---- the free try on the home page -----------------------------------------------------------------------------
+// Owner, 2027-01-02: a visitor with no account gets one image, and that has to hold on the server, not in a cookie.
+// The database already owns the rule: trial_claim() takes one claim per visitor for good and refuses once the day's
+// claims reach trial_daily_cap (Africa/Cairo), and trial_release() gives a claim back. Clearing the browser's
+// storage therefore buys nothing. What it cannot see: a visitor on a new address is a new visitor, and one shared
+// address (an office, a carrier's NAT) counts as one visitor; trial_daily_cap is the backstop on the day's spend.
+const TRIAL_RATIO = '3:4';
+const TRIAL_QUALITY = 'HD';
+// the photo travels inside the request, so the page redraws it smaller first; anything still oversized is refused
+// here rather than spent on
+const TRIAL_MAX_BASE64 = 14000000;
+
+/**
+ * Who is asking, as the edge proxy saw it, hashed so the database never holds a raw address. Supabase appends the
+ * real client address LAST to X-Forwarded-For: anything before it was written by the client and cannot be trusted.
+ */
+async function visitorKey(req: Request) {
+  const xff = (req.headers.get('x-forwarded-for') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const ip = (req.headers.get('cf-connecting-ip') ?? '').trim() || xff[xff.length - 1] || '';
+  if (!ip) return '';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`sadara-trial:${ip}`));
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+  return hex;
+}
+
+/**
+ * One image for a visitor with no account. The claim is taken before the image is made and given back on every
+ * failure path, because the page promises the visitor their try was not used. The trial has its own image model in
+ * admin settings, so the owner can close it (no model set, or a cap of 0) without a deploy.
+ */
+async function trial(admin: any, req: Request, body: any) {
+  const { data: rows } = await admin.from('app_settings').select('key,value')
+    .in('key', ['trial_model', 'openrouter_api_key', 'generation_enabled']);
+  const map: Record<string, string> = {};
+  (rows ?? []).forEach((s: any) => { map[s.key] = String(s.value ?? ''); });
+  const model = (map.trial_model ?? '').trim();
+  const apiKey = (map.openrouter_api_key ?? '').trim();
+  if (map.generation_enabled === 'false' || !model || !apiKey) return json({ ok: false, reason: 'trial_closed' });
+
+  const image = String(body.image ?? '');
+  if (!/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/.test(image) || image.length > TRIAL_MAX_BASE64) {
+    return json({ ok: false, reason: 'image' }, 400);
+  }
+
+  const key = await visitorKey(req);
+  // an address we cannot read is an uncountable try, and an uncountable try is a free generator
+  if (!key) return json({ ok: false, reason: 'trial_closed' });
+
+  const claim = await admin.rpc('trial_claim', { p_ip: key });
+  if (claim.error) return json({ ok: false, reason: 'trial_failed' }, 500);
+  const verdict = String(claim.data ?? '');
+  if (verdict === 'used') return json({ ok: false, reason: 'trial_used' });
+  if (verdict !== 'ok') return json({ ok: false, reason: 'trial_cap' });
+
+  const release = async () => {
+    try { await admin.rpc('trial_release', { p_ip: key }); } catch (_) { /* the claim stays spent, and the page says so */ }
+  };
+
+  try {
+    const caps = await modelCaps(model);
+    const ratio = caps.ratios.includes(TRIAL_RATIO) ? TRIAL_RATIO : caps.ratios[0];
+    const quality = caps.qualities.includes(TRIAL_QUALITY) ? TRIAL_QUALITY : caps.qualities[0];
+    const sizing = takesPixels(model) ? { size: pixelSize(ratio, quality) } : { size: TIER[quality], aspect_ratio: ratio };
+    const gender = body.gender === 'm' ? 'm' : 'f';
+    const prompt = buildPrompt(null, gender, 'استوديو رمادي', 'وقفة مسترخية', {}, ratio, false);
+
+    // the visitor's own photo is the only reference, and it is not kept: it goes to the provider and no further
+    const r = await fetch('https://openrouter.ai/api/v1/images', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://studio.sadara-ai.com',
+        'X-Title': 'Sadara Studio'
+      },
+      body: JSON.stringify({
+        model, prompt, input_references: [{ type: 'image_url', image_url: { url: image } }],
+        response_format: 'url', ...sizing
+      }),
+      signal: AbortSignal.timeout(120000)
+    });
+    let data: any = null;
+    try { data = await r.json(); } catch (_) { data = null; }
+    const mediaUrl: string | null = data?.data?.[0]?.url ?? null;
+    if (!r.ok || !mediaUrl) { await release(); return json({ ok: false, reason: 'trial_failed' }); }
+
+    // kept privately like every other image, and handed over as a short-lived signed link
+    const mediaType: string = data?.data?.[0]?.media_type ?? 'image/png';
+    const ext = mediaType.includes('jpeg') || mediaType.includes('jpg') ? 'jpg' : 'png';
+    const bin = await (await fetch(mediaUrl, { signal: AbortSignal.timeout(60000) })).arrayBuffer();
+    const path = `trial/${crypto.randomUUID()}.${ext}`;
+    const up = await admin.storage.from(BUCKET).upload(path, new Uint8Array(bin), { contentType: mediaType, upsert: false });
+    if (up.error) { await release(); return json({ ok: false, reason: 'trial_failed' }); }
+    const signed = await admin.storage.from(BUCKET).createSignedUrl(path, SIGNED_TTL);
+    if (signed.error || !signed.data?.signedUrl) { await release(); return json({ ok: false, reason: 'trial_failed' }); }
+
+    return json({ ok: true, url: signed.data.signedUrl });
+  } catch (_) {
+    await release();
+    return json({ ok: false, reason: 'trial_failed' });
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, reason: 'method' }, 405);
 
   const url = Deno.env.get('SUPABASE_URL')!;
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  const authHeader = req.headers.get('Authorization') ?? '';
-  if (!authHeader.startsWith('Bearer ')) return json({ ok: false, reason: 'auth' }, 401);
-
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-  const { data: userData, error: userErr } = await admin.auth.getUser(authHeader.replace('Bearer ', ''));
-  if (userErr || !userData?.user) return json({ ok: false, reason: 'auth' }, 401);
-  const userId = userData.user.id;
 
   let body: any = {};
   try { body = await req.json(); } catch { return json({ ok: false, reason: 'body' }, 400); }
+
+  // The home page's free try (owner, 2027-01-02). It comes before the sign-in check on purpose: a visitor with no
+  // account has no token to send, and everything below this line is for signed-in users only.
+  if (body.action === 'trial') return await trial(admin, req, body);
+
+  const authHeader = req.headers.get('Authorization') ?? '';
+  if (!authHeader.startsWith('Bearer ')) return json({ ok: false, reason: 'auth' }, 401);
+
+  const { data: userData, error: userErr } = await admin.auth.getUser(authHeader.replace('Bearer ', ''));
+  if (userErr || !userData?.user) return json({ ok: false, reason: 'auth' }, 401);
+  const userId = userData.user.id;
 
   // the wizard asks which shapes and qualities to offer; the answer follows the image model set in admin settings
   if (body.action === 'config') {
