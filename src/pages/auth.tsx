@@ -4,6 +4,12 @@ import { Link, useNav, useT, L, tNow, localPath, currentLang } from '../i18n'
 import { Brand } from '../components'
 import { captchaPrepare, captchaReset, captchaToken, googleEnabled, takeSessionEnded, useCloud, type Sb } from '../cloud'
 
+/** The ?src= tag this visitor arrived with (kept by App's Source), so a post can be measured against the accounts it
+ * brought. Empty when there is none: the account is created without it rather than with a blank. */
+function srcTag() {
+  try { return (localStorage.getItem('sadara.src') || '').slice(0, 40) } catch (e) { return '' }
+}
+
 /** Google's own mark (brand colours are Google's, not ours). */
 function GoogleMark() {
   return (
@@ -318,7 +324,8 @@ export function Signup() {
     setBusy(true)
     try {
       const captcha = await captchaToken()
-      const r = await sb.auth.signUp({ email: email.trim(), password: pass, options: { data: { full_name: name.trim() }, captchaToken: captcha } })
+      const src = srcTag()
+      const r = await sb.auth.signUp({ email: email.trim(), password: pass, options: { data: { full_name: name.trim(), ...(src ? { signup_src: src } : {}) }, captchaToken: captcha } })
       if (r && r.error) { setErr(authError(r.error.message)); return }
       // with email confirmation on, a sign-up for an existing email "succeeds" with no identities and sends nothing
       const ids = r?.data?.user?.identities
