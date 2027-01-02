@@ -10,3 +10,8 @@
 alter table public.job_costs drop constraint if exists job_costs_job_id_fkey;
 
 comment on column public.job_costs.job_id is 'The job that made the image, or a fresh uuid for a guest trial image (which has no jobs row: jobs.user_id is NOT NULL).';
+
+-- The function writes those rows with the service role, and bypassing RLS does not bypass grants: sessions had no
+-- INSERT for service_role, so the first live trial made its image and then logged "permission denied for table
+-- sessions" while the visitor kept their picture. images and job_costs already had theirs.
+grant insert on public.sessions to service_role;
