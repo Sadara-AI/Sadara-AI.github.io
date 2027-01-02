@@ -33,6 +33,20 @@ function ScrollTop() {
 }
 
 
+// Which post brought this visitor: ?src= on any page is kept on the device, so sign-up can record it even when the
+// visitor lands on the home page and creates the account a page later. It is the only way to tell the posts apart.
+export const SRC_KEY = 'sadara.src'
+
+function Source() {
+  const { search } = useLocation()
+  useEffect(() => {
+    const src = new URLSearchParams(search).get('src')
+    if (!src) return
+    try { localStorage.setItem(SRC_KEY, src.slice(0, 40)) } catch (e) {}
+  }, [search])
+  return null
+}
+
 const SITE = 'https://studio.sadara-ai.com'
 
 const META: Record<string, { title: string; description: string }> = {
@@ -218,6 +232,7 @@ export function AppRoutes() {
   return (
     <>
       <ScrollTop />
+      <Source />
       <Seo />
       <SeoFaq />
       <DocLang />
